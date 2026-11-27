@@ -54,6 +54,12 @@ Apple GPUs. Directing's own are in [gotchas.md](gotchas.md).
   engine caps each inference pool at four CPU threads. Limiting OpenMP alone
   does not limit ONNX Runtime's own pools. On an integrated GPU, keep these
   memory-intensive tasks sequential as described below.
+  If a single frame takes minutes, time frame decoding and recognition separately.
+  When recognition accounts for the delay, try an isolated CPU process that sets
+  `session.set_denormal_as_zero` to `"1"` on the ONNX session options before
+  RapidOCR creates its first session. This can speed up models that calculate
+  extremely small floating-point values. Compare the text and boxes on the
+  same frames with a known-good scan before using that process for a whole part.
 - **With an AMD GPU (or on a Mac), Whisper runs on the CPU.** CTranslate2 has
   no backend for either, so the tools that only listen (`asr_words.py`,
   `voices.py check`, `lineqa.py`, `qa.py`, the window check in `fit.py` and
