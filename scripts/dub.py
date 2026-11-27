@@ -269,6 +269,25 @@ def flush_gpu():
         pass
 
 
+def backend_get(path, timeout=30, tries=4, pause=5.0, **kwargs):
+    """A status read from the backend, patient with a busy one.
+
+    The backend answers these reads from the process that also renders and loads
+    models, and every job on the machine shares it: under another tool's load a
+    read can outlast its timeout though nothing is wrong. Reading again changes
+    nothing, so a timeout or a dropped connection is tried again after a growing
+    wait, and only the last failure is raised. Not for requests that start work."""
+    for attempt in range(1, tries + 1):
+        try:
+            return requests.get(f"{API}{path}", timeout=timeout, **kwargs)
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as error:
+            if attempt == tries:
+                raise
+            wait = pause * attempt
+            print(f"  backend slow to answer {path} ({type(error).__name__}); reading again in {wait:.0f} s")
+            time.sleep(wait)
+
+
 def sse(resp):
     """Yield (event, data) pairs from a server-sent-events response."""
     resp.encoding = "utf-8"
@@ -329,7 +348,7 @@ def ensure_diarizer(prefer="pyannote"):
 
 def use_tts_engine(engine):
     """Select VoiceStudio's TTS engine (a global setting); returns the one it replaced."""
-    prev = requests.get(f"{API}/engines/tts", timeout=30).json().get("active")
+    prev = backend_get("/engines/tts").json().get("active")
     if engine and engine != prev:
         r = requests.post(f"{API}/engines/select", json={"family": "tts", "backend_id": engine}, timeout=120)
         if r.status_code >= 400:
@@ -477,7 +496,7 @@ def require_shared_media():
     and forks jobs; an older checkout would separate with htdemucs, transcribe that
     and upload every voice again."""
     try:
-        paths = requests.get(f"{API}/openapi.json", timeout=30).json().get("paths", {})
+        paths = backend_get("/openapi.json").json().get("paths", {})
     except (requests.RequestException, ValueError):
         return  # can't tell: the requests below fail on their own if it's missing
     if "/dub/stems/{job_id}" not in paths or "/dub/fork/{job_id}" not in paths:
@@ -541,13 +560,13 @@ def ensure_voice(key):
     cache_path = profiles_file()
     cache = load_json(cache_path, {})
     old = cache.get(key)
-    if old and old["sig"] == sig and requests.get(f"{API}/profiles/{old['id']}", timeout=30).ok:
+    if old and old["sig"] == sig and backend_get(f"/profiles/{old['id']}").ok:
         return old["id"]
     lender = voice_home(key)
     if lender != cache_path.parent:
         # A borrowed voice: the profile its own job uploaded serves, while it is still there.
         lent = load_json(lender / "profiles.json", {}).get(key)
-        if lent and lent.get("sig") == sig and requests.get(f"{API}/profiles/{lent['id']}", timeout=30).ok:
+        if lent and lent.get("sig") == sig and backend_get(f"/profiles/{lent['id']}").ok:
             return lent["id"]
 
     ref = voice_wav(key, rebuild=True)
@@ -607,7 +626,7 @@ def seeded_voice(work, key, seed):
     cache = load_json(path, {})
     old = cache.get(sig)
     if old:
-        response = requests.get(f"{API}/profiles/{old['id']}", timeout=30)
+        response = backend_get(f"/profiles/{old['id']}")
         if response.ok and response.json().get("seed") == seed and response.json().get("ref_text") == text:
             return old["id"]
     with ref.open("rb") as stream:
