@@ -207,7 +207,15 @@ Keeping original audio is independent of translating visual text. With
 `--signs` or `--auto-text`, every part still gets a text scan, including empty-line
 parts, and delivery waits for those scans. Review film titles, credits,
 introductory cards and other meaningful text even over music or silence.
-Exclude unrelated commercial clutter only after reviewing the picture.
+Exclude unrelated commercial clutter only after reviewing the picture. When a
+part's picture has nothing to translate (promos for other programmes after the
+show, a staff roll), record that instead of scanning it:
+`scripts/signs.py <part> --video <part.mp4> --source ja --target en --none
+"<what it shows and why none of it is translated>"`. It writes the same
+`signs.json` a scan would, with no candidates and the reason, so the runner
+skips the scan (several GPU minutes for a block of promos) and delivery doesn't
+wait for it. Look at frames across the whole part first: a title card or a
+next-episode notice can sit between two commercials.
 An unprepped part can be scanned with
 `scripts/signs.py <part> --video <part.mp4> --source ja --target en` in the OCR
 environment; it needs no voice job or audio preparation. The scan saves its

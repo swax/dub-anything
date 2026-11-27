@@ -3,6 +3,7 @@
 Usage: scripts/signs.py <clip> [--fps 2] [--from T0] [--to T1]   (after `dub.py prep`; subs.py's environment, see AGENTS.md)
        scripts/signs.py <clip> --video <part.mp4> --source ja --target en   (without audio prep)
        scripts/signs.py <clip> --preview [SIGN ...]
+       scripts/signs.py <clip> [--video <part.mp4> --source ja --target en] --none "<reason>"
 
 Candidates for the director to translate into a part's "signs" (see
 docs/directing/translate.md, "Translate the text in the picture"). Most text in a picture is clutter; the director
@@ -370,6 +371,12 @@ def main():
         metavar="SIGN",
         help="draw the script's signs into their frames (all, or these by number)",
     )
+    ap.add_argument(
+        "--none",
+        metavar="REASON",
+        help="record that the director looked at this part's picture and it has nothing to translate "
+        "(promos for other shows, a credits roll), with why: no scan is made",
+    )
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     work = part_dir(args.clip)
@@ -386,6 +393,24 @@ def main():
     src, tgt = args.source or src, args.target or tgt
     video = pathlib.Path(video) if pathlib.Path(video).is_absolute() else ROOT / video
     work.mkdir(parents=True, exist_ok=True)
+    if args.none is not None:
+        if not args.none.strip():
+            ap.error("--none needs the reason: what the picture shows and why none of it is translated")
+        # The same file a scan writes, so the runner and assembly find the part's video and
+        # languages, and delivery doesn't wait for a scan nobody will read.
+        save_json(
+            work / "signs.json",
+            {
+                "video": str(video),
+                "source_lang": src,
+                "target_lang": tgt,
+                "cuts": [],
+                "candidates": [],
+                "skipped": args.none.strip(),
+            },
+        )
+        print(f"{args.clip}: no scan; recorded as reviewed with nothing to translate ({args.none.strip()})")
+        return
     w, h = subs.size(video)
     if args.preview is not None:
         return preview(work, video, w, h, set(args.preview), target=tgt)

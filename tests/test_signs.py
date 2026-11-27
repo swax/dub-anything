@@ -78,3 +78,33 @@ class OriginalAudioSignsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewedWithoutSignsTests(unittest.TestCase):
+    def run_none(self, root, *extra):
+        argv = ["signs.py", "sample-11", "--video", "promos.mp4", "--source", "ja", "--target", "en", *extra]
+        with (
+            patch.object(signs, "ROOT", root),
+            patch.object(core, "WORK", root / "work"),
+            patch.object(sys, "argv", argv),
+            patch.object(sys, "stdout", Mock()),
+            contextlib.redirect_stderr(io.StringIO()),
+            patch.object(signs.subs, "size", side_effect=AssertionError("the picture was read")),
+            patch.object(signs.subs, "engine", side_effect=AssertionError("the reader was loaded")),
+        ):
+            signs.main()
+
+    def test_none_records_a_reviewed_part_without_reading_its_picture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.run_none(root, "--none", "promos for other shows")
+            work = root / "work/sample-11"
+            doc = json.loads((work / "signs.json").read_text(encoding="utf-8"))
+            self.assertEqual((doc["candidates"], doc["cuts"]), ([], []))
+            self.assertEqual(doc["skipped"], "promos for other shows")
+            self.assertEqual(doc["video"], str(root / "promos.mp4"))
+            self.assertEqual(signs.pair(work), ("ja", "en"))  # assembly still finds the languages
+
+    def test_none_needs_its_reason(self):
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(SystemExit):
+            self.run_none(Path(tmp), "--none", "  ")
