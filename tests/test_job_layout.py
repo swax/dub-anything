@@ -130,6 +130,27 @@ class JobLayoutTests(unittest.TestCase):
         voicecast.update_voices(lambda v: v.update({"guest": {"from": "ep02-01", "clips": [[0, 1]]}}))
         self.assertNotIn("guest", json.loads((core.job_dir("ep01") / "voices.json").read_text(encoding="utf-8")))
 
+    def test_a_fallback_reference_joins_its_character(self):
+        import references
+
+        self.new_job("ep01")
+        core.use_job("ep01")
+        voicecast.update_voices(lambda v: v.update({"hero": {"from": "ep01-01", "clips": [[0, 1]]}}))
+        with patch.object(voice_tool, "voice_wav", return_value="built.wav"):
+            voice_tool.add("hero_fb", "ep01-01", "[[2, 5]]", "words", False, "hero")
+            voice_tool.add("hero_fb2", "ep01-01", "[[6, 9]]", "words", False, "hero_fb")
+            with self.assertRaises(SystemExit):
+                voice_tool.add("nobody_fb", "ep01-01", "[[2, 5]]", "words", False, "nobody")
+            with self.assertRaises(SystemExit):
+                voice_tool.add("loop", "ep01-01", "[[2, 5]]", "words", False, "loop")
+        cast = voicecast.load_voices()
+        self.assertEqual((cast["hero_fb"]["register_of"], cast["hero_fb"]["register"]), ("hero", "conversation"))
+        self.assertEqual(cast["hero_fb2"]["register_of"], "hero")  # the character, not its other reference
+        self.assertNotIn("nobody_fb", cast)
+        self.assertNotIn("loop", cast)
+        mode = {"fallback_voices": {"hero": "hero_fb"}}
+        self.assertEqual(references.fallback_voice({"voice": "hero"}, mode, cast), "hero_fb")
+
     def test_voices_from_must_name_an_existing_job(self):
         source = self.root / "x.mp4"
         source.touch()

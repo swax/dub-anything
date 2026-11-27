@@ -285,6 +285,15 @@ optional `--benchmark work/jobs/<slug>/voices/approved.wav` compares candidates 
 listener-approved reference instead of treating the statistical center as the
 desired performance. The report is a shortlist, not an emotion verdict.
 
+A character with fewer than eight clean phrases so far (a new show's first
+parts) can't be ranked. Choose the utterance yourself, check its bounds with
+`voices.py spans` and its speaker in a frame, and add it with
+`scripts/voices.py add speaker_1_fb episode-02 '[[18.2, 22.3]]' '<its words>'
+--fallback-of speaker_1`: the same kind of entry (`register_of`, `register:
+conversation`), written in one locked step. `voices.py check` then transcribes
+it. Prefer an utterance near the character's usual pace: `fit.py`'s pace
+warning compares a reference with the character's lines.
+
 After reviewing the source and complete phrase boundaries, add
 `--pick episode-02:18.20:22.30 --key speaker_1_neutral4` to build a separate
 reference. The tool verifies its transcript and speaker similarity before

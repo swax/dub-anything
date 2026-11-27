@@ -2,7 +2,7 @@
 
 Usage:
   scripts/voices.py spans <clip> <a-b> [<a-b> ...]     where the VAD hears speech around candidate clips (CPU)
-  scripts/voices.py add <key> <from-clip> '<clips>' '<ref_text>' [--replace]
+  scripts/voices.py add <key> <from-clip> '<clips>' '<ref_text>' [--replace] [--fallback-of <voice>]
   scripts/voices.py check <key> [<key> ...]            transcribe each clip of a voice's joined reference (GPU)
   scripts/voices.py sim <key> <key> [<key> ...]        speaker-embedding similarity between voices' references (GPU)
   scripts/voices.py score <clip> <a-b> [<a-b> ...]     who each stretch sounds like, against the show's cast (GPU)
@@ -16,7 +16,11 @@ add: '<clips>' is JSON, [[a, b], ["<other clip>", a, b], ...], as in voices.json
 entry is written under a lock, so directors working on a show in parallel can add
 voices at the same time, and the job's voices/<key>.wav is built. An existing key is refused
 unless --replace, a borrowed one (job.json "voices_from") too. Replacing a voice
-re-renders all its lines.
+re-renders all its lines. --fallback-of <voice> adds the key as another reference of
+that character ("register_of", "register": "conversation"): the complete, ordinary
+three-to-five-second utterance a script's render.fallback_voices routes its unsafe
+lines to (docs/directing/render.md). Casting and pace estimates count it as the
+character; no line is cast to it.
 
 Each command works on the cast of the job its clip belongs to; check and sim, given
 only keys, find the job whose cast has them ($DUB_JOB names it when several do).
@@ -62,7 +66,7 @@ def spans(clip, ranges):
         print(f"{clip} {a:.2f}-{b:.2f} {flag:5s} " + " ".join(f"{s:.2f}-{e:.2f}" for s, e in near))
 
 
-def add(key, src, clips, text, replace):
+def add(key, src, clips, text, replace, fallback_of=None):
     clips = json.loads(clips)
 
     def change(voices):
@@ -74,7 +78,15 @@ def add(key, src, clips, text, replace):
                 f"{key} exists already (from {voices[key].get('from')}): pick another key, "
                 f"or --replace a voice you made yourself"
             )
-        voices[key] = {"from": src, "clips": clips, "ref_text": text}
+        spec = {"from": src, "clips": clips, "ref_text": text}
+        if fallback_of:
+            if fallback_of not in borrowed:
+                raise SystemExit(f"--fallback-of {fallback_of}: no such voice in the cast")
+            if fallback_of == key:
+                raise SystemExit("--fallback-of names the voice itself")
+            # The character's own key, also when given another of its references.
+            spec.update(register_of=borrowed[fallback_of].get("register_of", fallback_of), register="conversation")
+        voices[key] = spec
 
     update_voices(change)
     used = sum(line.get("voice") == key for _, p in script_files() for line in load_json(p)["lines"])
@@ -145,6 +157,13 @@ def score(clip, ranges):
 def main():
     args = sys.argv[1:]
     cmd = args[0] if args else ""
+    fallback_of = None
+    if "--fallback-of" in args:
+        at = args.index("--fallback-of")
+        if cmd != "add" or at + 1 >= len(args):
+            raise SystemExit(__doc__)
+        fallback_of = args[at + 1]
+        del args[at : at + 2]
     words = [a for a in args[1:] if not a.startswith("--")]
     adopt_job(words if cmd in ("check", "sim") else words[1:2] if cmd == "add" else words[:1])
     if cmd in ("check", "sim") and not set(words) <= set(load_voices()):
@@ -152,7 +171,7 @@ def main():
     if cmd == "spans" and len(args) >= 3:
         spans(args[1], args[2:])
     elif cmd == "add" and len([a for a in args if a != "--replace"]) == 5:
-        add(*[a for a in args[1:] if a != "--replace"], "--replace" in args)
+        add(*[a for a in args[1:] if a != "--replace"], "--replace" in args, fallback_of)
     elif cmd == "check" and len(args) >= 2:
         check(args[1:])
     elif cmd == "sim" and len(args) >= 3:
