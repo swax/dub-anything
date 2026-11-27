@@ -239,7 +239,9 @@ render nothing and don't make a part render again; they change the delivery
 When subtitles would cover original graphics that stay in the picture, use
 `"subtitle_layout": [{"start": 10, "end": 18, "top": 0.19}]` at the top level.
 Times are within the part; `top` is a fraction of the picture's height, where
-the top-centre of the subtitle sits. Preview the actual frames to find clear
+the top-centre of the subtitle sits. For a clear column beside scrolling
+credits, add `"left": 0.68, "right": 0.97`. The cue wraps between those
+picture-width fractions and sits halfway across the column. Preview the actual frames to find clear
 space. Include the final cue's reading linger in the interval. An intersecting
 cue uses this placement for its whole display; the last matching entry wins,
 overriding automatic sign avoidance. This affects the styled translation track,

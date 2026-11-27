@@ -37,6 +37,11 @@ class DialogueLayoutTests(unittest.TestCase):
         self.assertTrue(last.endswith("{\\an8\\pos(500,250)}Last."))
         self.assertTrue(after.endswith("{\\an8}After."))
 
+    def test_side_column_wraps_at_boundaries_around_its_own_centre(self):
+        layout = [{"start": 0, "end": 1, "top": 0.6, "left": 0.65, "right": 0.95}]
+        (event,) = self.events([(0, 1, "A lyric beside the credits.")], layout=layout)
+        self.assertIn(",Dialogue,,650,50,0,,{\\an8\\pos(800,600)}", event)
+
 
 class SignMotionTests(unittest.TestCase):
     def sign(self, end_box, **extra):

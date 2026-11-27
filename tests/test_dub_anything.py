@@ -348,6 +348,9 @@ class ReadyPreflightTests(unittest.TestCase):
             ([{**entry, "top": True}], ".top must be a finite picture-height fraction"),
             ([{**entry, "top": -0.1}], ".top must be a finite picture-height fraction"),
             ([{**entry, "top": 1.1}], ".top must be a finite picture-height fraction"),
+            ([{**entry, "left": True}], "0 <= left < right <= 1"),
+            ([{**entry, "left": 0.7, "right": 0.6}], "0 <= left < right <= 1"),
+            ([{**entry, "right": float("nan")}], "0 <= left < right <= 1"),
         ):
             with self.subTest(value=value):
                 self.assertIn(error, "\n".join(runner.ready_problems({"lines": [], "subtitle_layout": value})))

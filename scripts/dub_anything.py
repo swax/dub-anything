@@ -1259,6 +1259,9 @@ def ready_problems(script, voices=None, american=False):
             if field == "subtitle_layout":
                 if not finite(line.get("top")) or not 0 <= line["top"] <= 1:
                     problems.append(f"{label}.top must be a finite picture-height fraction from 0 to 1")
+                left, right = line.get("left", 0), line.get("right", 1)
+                if not (finite(left) and finite(right) and 0 <= left < right <= 1):
+                    problems.append(f"{label} needs finite picture-width fractions with 0 <= left < right <= 1")
                 continue
             if not isinstance(line.get("text"), str):
                 problems.append(f"{label}.text must be text")

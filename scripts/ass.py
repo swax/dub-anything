@@ -26,6 +26,7 @@ optionally
 A line of dialogue that would cover a sign shown with it moves to the top,
 if the top is clear. Explicit subtitle_layout entries {start, end, top} override
 that choice: top is the top-centre anchor as a fraction of the picture's height.
+Optional left and right picture-width fractions centre and wrap the cue between them.
 """
 
 import re
@@ -198,10 +199,14 @@ def write(path, w, h, dialogue=(), signs=(), lang="en", subtitle_layout=()):
             meets(dialogue_rect(t, w, h, top=True), r) for r in near
         )
         tags = "{\\an8}" if up else ""
+        ml, mr = 0, 0
         explicit = next((s for s in reversed(subtitle_layout) if min(b, s["end"]) > max(a, s["start"])), None)
         if explicit is not None:
-            tags = f"{{\\an8\\pos({w / 2:.0f},{h * explicit['top']:.0f})}}"
-        events.append(f"Dialogue: 0,{ass_time(a)},{ass_time(b)},Dialogue,,0,0,0,," + tags + escape(t))
+            left, right = explicit.get("left", 0), explicit.get("right", 1)
+            ml, mr = round(w * left), round(w * (1 - right))
+            x = w * (left + right) / 2
+            tags = f"{{\\an8\\pos({x:.0f},{h * explicit['top']:.0f})}}"
+        events.append(f"Dialogue: 0,{ass_time(a)},{ass_time(b)},Dialogue,,{ml},{mr},0,," + tags + escape(t))
     events += [sign_event(s, w, h) for s in sorted(signs, key=lambda s: s["start"])]
     with open(path, "w", encoding="utf-8-sig", newline="\n") as f:
         f.write(header(w, h, lang) + "\n".join(events) + "\n")
