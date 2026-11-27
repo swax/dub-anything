@@ -78,7 +78,9 @@ from lengths import (
     SPEED_EXPONENT,
     actor_spans,
     fit_rows,
+    guard_speed,
     indextts_length,
+    room,
     speech_length,
     take_length,
 )
@@ -1205,10 +1207,15 @@ class PartRender:
         With predict_speed, a line with no take yet starts at the speed its
         predicted length (take_length, or indextts_length) asks for, and every
         correction follows at_speed rather than assuming length changes in
-        proportion to speed. IndexTTS's duration factor is exact: it does."""
+        proportion to speed. IndexTTS's duration factor is exact: it does.
+        An OmniVoice take nobody has measured also starts fast enough to stay in its
+        room if it runs as long as estimates have been wrong (guard_speed), whether
+        or not the actor's end is known: a first render that overflows on one short
+        line publishes nothing. The passes after it re-time the take as measured."""
         mode, american, rendered = self.mode, self.american, self.rendered
         power = 1 / SPEED_EXPONENT if mode["predict_speed"] and not american else 1.0
-        for seg, i, end, line, span in zip(segments, ids, self.ends, self.lines, self.spans):
+        rows = zip(segments, ids, self.ends, self.lines, self.spans)
+        for k, (seg, i, end, line, span) in enumerate(rows):
             prev = rendered.get(i, {}).get("speed")
             speed, wav = prev, self.engine_take(i)
             compatible = reference_signature(rendered.get(i, {})) == reference_signature(settings[i])
@@ -1218,13 +1225,22 @@ class PartRender:
                 prev, speed = None, None
             if length is None and end and mode["predict_speed"] and american:
                 length, prev, speed = indextts_length(line["text"], span[1] - span[0]), None, None
-            elif length is None and end and mode["predict_speed"] and (i in refs or "clips" in voices[line["voice"]]):
+            elif (
+                length is None
+                and mode["predict_speed"]
+                and not american
+                and (i in refs or "clips" in voices[line["voice"]])
+            ):
                 selected = fallback_voice(line, mode)
                 ref = refs.get(i) or (voice_wav(selected), voices[selected].get("ref_text", ""))
                 # The prediction is at natural pace, whatever speed a lost take had.
                 length, prev, speed = take_length(*ref, line["text"], lang=self.tgt), None, None
             if end and length and abs(length - end) > FILL_TOL:
                 speed = _fill_speed(length, end, prev, power=power, measured=measured)
+            if length and not measured and mode["predict_speed"] and not american and "speed" not in line:
+                guard = guard_speed(length, room(self.lines, k, self.args.overflow))
+                if guard and guard > (speed or 1.0):
+                    speed = guard
             if speed and abs(speed - 1) >= 0.01:
                 seg["speed"] = settings[i]["speed"] = round(speed, 2)
 

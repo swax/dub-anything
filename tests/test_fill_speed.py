@@ -129,3 +129,54 @@ class FillSpeedTests(unittest.TestCase):
             row = lengths.fit_rows("clip", predict=True)[0]
         self.assertEqual(row["flag"], "OVER?")
         self.assertEqual(row["est"], 1.5)
+
+
+class FirstTakeGuardTests(unittest.TestCase):
+    def test_room_is_the_window_a_borrowed_gap_and_the_overflow_budget(self):
+        lines = [{"start": 1.0, "end": 2.0}, {"start": 2.1, "end": 3.0}, {"start": 4.0, "end": 5.0}]
+        self.assertAlmostEqual(lengths.room(lines, 0), 1.0 + 0.05 + 0.3)  # a 0.1 s gap, less its buffer
+        self.assertAlmostEqual(lengths.room(lines, 1), 0.9 + 0.25 + 0.3)  # at most 0.25 s of a long gap
+        self.assertAlmostEqual(lengths.room(lines, 2, overflow=0.0), 1.0)  # the last line borrows nothing
+
+    def test_a_short_estimate_is_trusted_least(self):
+        self.assertAlmostEqual(lengths.first_take_bound(1.1), 1.65)  # half again: 1.1 s came out at 1.63 s
+        self.assertAlmostEqual(lengths.first_take_bound(0.6), 1.0)  # never less than 0.4 s
+        self.assertAlmostEqual(lengths.first_take_bound(2.4), 2.8)  # a longer line: nine in ten within 0.4 s
+
+    def test_guard_speed_keeps_a_long_first_take_inside_its_room(self):
+        # The line that blocked a part: estimated 1.1 s in 1.48 s of room, said in 1.63 s.
+        speed = lengths.guard_speed(1.1, 1.48)
+        self.assertGreater(speed, 1.1)
+        self.assertLessEqual(lengths.at_speed(1.63, speed), 1.48)
+        self.assertIsNone(lengths.guard_speed(1.1, 2.0))  # room to spare: natural pace
+        self.assertEqual(lengths.guard_speed(1.2, 1.0), lengths.FILL_SPEED[1])  # never past fill's fastest
+        self.assertIsNone(lengths.guard_speed(1.0, 0.0))
+
+    def test_fit_flags_a_short_estimate_that_fill_could_not_rescue(self):
+        def flag(estimate, window):
+            lines = [{"start": 0.0, "end": window, "voice": "v", "ja": "は", "text": "Hi there."}]
+            script = {"lines": lines, "render": {"fill": True, "line_ref": False, "voice": "actor"}}
+            with (
+                patch.object(
+                    core,
+                    "load_json",
+                    side_effect=lambda path, default=None: (
+                        {"job_id": "j"}
+                        if str(path).endswith("segments.json")
+                        else script
+                        if str(path).endswith("script.json")
+                        else {}
+                    ),
+                ),
+                patch.object(core, "langs", return_value=("ja", "en")),
+                patch.object(core, "take_wav", return_value=pathlib.Path("missing.wav")),
+                patch.object(voicecast, "line_id", return_value="L1"),
+                patch.object(voicecast, "load_voices", return_value={"v": {"clips": [[0, 1]], "ref_text": "は"}}),
+                patch.object(voicecast, "voice_wav", return_value="v.wav"),
+                patch.object(lengths, "take_length", return_value=estimate),
+            ):
+                return lengths.fit_rows("part", predict=True)[0]["flag"]
+
+        self.assertEqual(flag(1.0, 1.6), "")  # 1.5 s at worst, 1.9 s of room
+        self.assertEqual(flag(1.0, 0.75), "risk")  # 1.5 s at worst is 1.28 s at fill's fastest: over 1.05 s
+        self.assertEqual(flag(1.4, 0.8), "OVER?")  # the estimate itself doesn't fit

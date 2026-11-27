@@ -77,6 +77,35 @@ STRETCH_USED = 0.5  # share of OmniVoice's stretch of short lines that a take ac
 SPEED_EXPONENT = 0.7  # a take asked for at speed s changes length by 1/s**0.7, not 1/s
 
 
+def room(lines, i, overflow=0.3):
+    """The time concise timing gives line i (VoiceStudio's rule, dub_generate.py): its
+    window, up to 0.25 s of the gap before the next line (less a 0.05 s buffer), and
+    the overflow budget."""
+    line = lines[i]
+    gap = lines[i + 1]["start"] - line["end"] if i + 1 < len(lines) else 0.0
+    borrow = min(gap - 0.05, 0.25) if gap > 0.05 else 0.0
+    return line["end"] - line["start"] + borrow + overflow
+
+
+def first_take_bound(length):
+    """How long a line's first take may come out, given its estimate (take_length).
+    Estimates are typically within 0.2 s and nine in ten within 0.4 s, but a two- to
+    four-word line runs 30-60% long: one estimated at 1.1 s came out at 1.63 s. A first
+    render that overflows publishes nothing, so one such line costs the whole pass."""
+    return length + max(0.4, 0.5 * length if length < 1.3 else 0.0)
+
+
+def guard_speed(length, available, exponent=SPEED_EXPONENT):
+    """The speed to ask of a take nobody has measured yet so that it still fits
+    `available` seconds if it runs as long as first_take_bound allows; None when it
+    fits at natural pace. Capped at fill's fastest: beyond that the text has to change
+    (fit_rows flags it). Fill re-times the published take against the actor afterwards."""
+    bound = first_take_bound(length)
+    if available <= 0 or bound <= available:
+        return None
+    return min((bound / available) ** (1 / exponent), FILL_SPEED[1])
+
+
 def at_speed(natural, speed, exponent=SPEED_EXPONENT):
     """A take's length at `speed`, from its length at natural pace. It changes
     less than the speed asks: slowed, OmniVoice often says the words at its own
@@ -276,9 +305,7 @@ def fit_rows(name, overflow=0.3, predict=False, short=False, voice=None, notes=N
             "window": line["end"] - line["start"],
             "actor": end,
         }
-        gap = lines[i + 1]["start"] - line["end"] if i + 1 < len(lines) else 0.0
-        borrow = min(gap - 0.05, 0.25) if gap > 0.05 else 0.0
-        row["room"] = row["window"] + borrow + overflow
+        row["room"] = room(lines, i, overflow)
         length = None
         stale = (
             predict
@@ -302,10 +329,19 @@ def fit_rows(name, overflow=0.3, predict=False, short=False, voice=None, notes=N
             if length:
                 if "speed" in line:
                     row["est"] = at_speed(length, line["speed"], exponent)
+                # An OmniVoice estimate is least sure for a short line: "risk" too when the
+                # take could overflow at fill's fastest speed if it ran as long as such
+                # estimates have been wrong (first_take_bound).
+                unsure = first_take_bound(length) if not american and "speed" not in line else length
                 row["flag"] = (
                     "OVER?"
                     if at_speed(length, line_fastest, exponent) > row["room"]
-                    else ("risk" if at_speed(length, line_fastest, exponent) > row["room"] - 0.3 else "")
+                    else (
+                        "risk"
+                        if at_speed(length, line_fastest, exponent) > row["room"] - 0.3
+                        or at_speed(unsure, line_fastest, exponent) > row["room"]
+                        else ""
+                    )
                 )
         # A take as rendered; an estimate as slow as fill can make it (American: exact).
         ends_at = at_speed(length, line_slowest, exponent) if length and row["speech"] is None else length
