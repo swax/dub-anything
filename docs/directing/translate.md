@@ -21,7 +21,11 @@ Part of [directing a dub](../directing.md): read its file formats and workflow o
   (an excited "Found one!", a sing-song "so yummy"), even when they're the
   loudest thing in the vocals: `draft.py` then drops the line or its end, and `fit.py` shows no actor
   end for it. The loudness of `vocals.wav` in 50 ms steps shows where such a
-  line really starts and ends. Some voices it misses altogether: in one anime,
+  line really starts and ends: `scripts/energy.py <part> <t0> <t1>` charts it
+  (`--step 0.1` for a longer stretch). A drawn-out shout can run straight into
+  the next speaker's wail with only a 50–100 ms dip between them, and speaker
+  scores are no help on shouting (everyone scores low): put the boundary on the
+  dip and give the handoff a `listen` note. Some voices it misses altogether: in one anime,
   two soft, high female voices showed no speech spans at all through ordinary
   lines held at the level of everyone else's speech. Draft windows for such a
   character are Whisper's (early), `voices.py spans` reports their clips as
