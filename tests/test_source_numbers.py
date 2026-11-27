@@ -42,6 +42,30 @@ class JapaneseSourceNumbersTests(unittest.TestCase):
         text = "一緒に三田さんと千葉で十分な時間をとって精一杯一般の話をする。"
         self.assertEqual(ja.normalize_source(text), (text, []))
 
+    def test_a_numeral_that_ends_a_name_or_a_word_is_not_a_number(self):
+        for text in (
+            "勇一さん、お知り合いでしょ。",
+            "健二くんが来た。",
+            "純一ちゃん",
+            "唯一の方法だ。",
+            "国を統一する。",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(ja.normalize_source(text), (text, []))
+
+    def test_a_numeral_after_a_number_prefix_or_before_a_counter_is_still_a_number(self):
+        for text, values in (
+            ("第三の男だ。", ["3"]),
+            ("約五キロ先です。", ["5"]),
+            ("週三回通う。", ["3"]),
+            ("合計三です。", ["3"]),
+            ("残り二です。", ["2"]),
+            ("五対四、次は二対零です。", ["5", "4", "2", "0"]),
+            ("勇一さんは二人で三連勝した。", ["2", "3"]),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(ja.normalize_source(text)[1], values)
+
     def test_a_real_cup_count_is_preserved_beside_a_non_numeric_compound(self):
         self.assertEqual(ja.normalize_source("精一杯働いて一杯飲む。"), ("精一杯働いて1杯飲む。", ["1"]))
 

@@ -58,6 +58,10 @@ SOURCE_NUMBER = re.compile(
 # Other single-numeral compounds (一緒, 千葉, 一般) stay words.
 COUNTERS = "円年月日時分秒人個枚本台回歳才番号冊杯匹頭軒件割倍組階度歩勝敗位週名代着足通曲羽泊晩箱缶袋皿錠粒隻両畳坪品点周局戦対"
 MULTI_COUNTERS = ("連勝", "連敗")
+# A lone numeral after a kanji is usually still a number (五対四, 合計三, 約五キロ), so
+# only these read as text: a given name before a kana honorific, and a few words.
+NAME_SUFFIXES = ("さん", "くん", "さま", "ちゃん", "たん")
+NUMERAL_WORDS = ("唯一", "統一", "均一", "同一", "随一", "逐一", "専一", "画一", "単一")
 
 
 def _source_integer(token):
@@ -113,6 +117,18 @@ def normalize_source_numbers(text):
             )
         ):
             return original  # 一緒, 千葉, and ambiguous 十分 are not inferred numbers.
+        before = text[max(0, match.start() - 1) : match.start()]
+        if (
+            len(original) == 1
+            and original in DIGITS[1:]
+            and before
+            and "一" <= before <= "鿿"
+            and (before + original in NUMERAL_WORDS or text[match.end() :].startswith(NAME_SUFFIXES))
+        ):
+            # The last character of a given name before its honorific (勇一さん, 健二くん) or
+            # of a word (唯一の, 統一する), which Whisper may write in kana: compared as
+            # text, by its reading. A kanji honorific (勇一君, 勇一様) is the rule above.
+            return original
         token = original.translate(SOURCE_DIGITS).replace("点", ".")
         negative = token.startswith(("-", "−", "マイナス"))
         token = re.sub(r"^(?:マイナス|[-−+])", "", token)

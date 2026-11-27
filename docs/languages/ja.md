@@ -20,7 +20,12 @@ leading zeroes; a changed amount is rejected even inside an otherwise matching
 long sentence. A single kanji numeral counts as a number before a counter
 (`三週間` and `3週間`, `二泊三日`, `二名`); compounds such as `一緒`, `一般` and
 `千葉` stay intact. Consecutive wins and losses (`三連勝`, `三連敗`) keep their
-counts too, as do scores such as `五対四`. `精一杯` stays a word; its `一杯` is not a cup count. Ambiguous `十分` stays written as-is rather than assuming it
+counts too, as do scores such as `五対四`. `精一杯` stays a word; its `一杯` is not a cup count.
+A numeral that ends a given name before a kana honorific (`勇一さん`, `健二くん`) or a
+word (`唯一`, `統一`) is text too: read as a number, a line addressing someone by
+such a name lost its own reference whenever Whisper wrote the name in kana. A
+bare name with no honorific (`健二。`) is still read as a number and falls back;
+write it in kana in `ja` if that line needs its own delivery. Ambiguous `十分` stays written as-is rather than assuming it
 means ten minutes. When the written words still differ, the check compares
 their kana readings (`kana.readings`, pykakasi in its own environment), so a
 line written `南条さん` is not rejected because Whisper wrote `なんじょうさん`;
