@@ -75,26 +75,28 @@ def check(name, apply=True, show_all=False):
         print(f"== {name}: a voice's copy, made from {base_part(name)}'s script: check that part")
         return None
     seg, script = load_json(work / "segments.json"), load_json(work / "script.json")
-    if seg is None or script is None:
+    original = isinstance(script, dict) and script.get("lines") == []
+    if script is None or (seg is None and not original):
         print(f"== {name}: {'not prepped' if seg is None else 'no script.json yet'}")
         return None
     CHECKED[name] = script
     job = job_of(name)
-    subs = bool(seg.get("subtitles_only") or (job and runner.subtitles_only(job)))
-    voices = [] if subs else job["voices"] if job else [script.get("render", {}).get("voice", "actor")]
-    lines = script["lines"]
-    print(f"== {name}: {len(lines)} lines; " + ("subtitles" if subs else ", ".join(voices)))
-    if not lines:
-        print("  left original: nothing to check")
-        return 0
-
+    subs = bool((seg or {}).get("subtitles_only") or (job and runner.subtitles_only(job)))
+    render = script.get("render") if isinstance(script, dict) else None
+    voice = render.get("voice", "actor") if isinstance(render, dict) else "actor"
+    voices = [] if subs else job["voices"] if job else [voice]
     cast = None if subs else load_voices()
     problems = runner.ready_problems(script, cast, american="american" in voices)
     if problems:
-        print(f"structure: {len(problems)} to fix")
+        print(f"== {name}\nstructure: {len(problems)} to fix")
         for problem in problems:
             print(f"! {problem}")
         return len(problems)
+    lines = script["lines"]
+    print(f"== {name}: {len(lines)} lines; " + ("subtitles" if subs else ", ".join(voices)))
+    if original:
+        print("  original audio: script structure checked")
+        return 0
     must = 0
 
     if subs:
@@ -172,9 +174,8 @@ def main():
         script = CHECKED.get(name)
         if must:
             print(f"next: fix the {must} marked !, then scripts/check.py {name}" + (" --ready" if args.ready else ""))
-        elif args.ready and script is not None:
-            if script["lines"]:
-                runner.mark_ready(name, script)  # not a script saved again while this ran
+        elif args.ready and script is not None and script["lines"]:
+            runner.mark_ready(name, script)  # not a script saved again while this ran
             print("ready: it renders when dub_anything.py run gets to it")
         elif script is not None and script["lines"] and not script.get("ready"):
             print(f"next: nothing to fix; review the rest, then scripts/check.py {name} --ready")

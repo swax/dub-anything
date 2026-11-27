@@ -125,6 +125,37 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(part.fit_calls, [])
         self.assertFalse(part.ready())
 
+    def test_original_audio_checks_timed_captions_with_or_without_prep(self):
+        for prepped in (True, False):
+            with self.subTest(prepped=prepped):
+                part = Part(self, [])
+                if not prepped:
+                    (part.work / "segments.json").unlink()
+                script = {"lines": [], "captions": [{"start": 1, "end": 0.5, "text": "Song lyric."}]}
+                part.script.write_text(json.dumps(script), encoding="utf-8")
+                code, out = part.run("--ready")
+                self.assertEqual(code, 2)
+                self.assertIn("! captions[0] needs 0 <= start < end", out)
+                self.assertFalse(part.ready())
+
+                script["captions"][0]["end"] = 2
+                part.script.write_text(json.dumps(script), encoding="utf-8")
+                code, out = part.run("--ready")
+                self.assertEqual(code, 0)
+                self.assertIn("original audio", out)
+                self.assertNotIn("it renders", out)
+                self.assertFalse(part.ready())
+                self.assertEqual(part.edge_calls, [])
+                self.assertEqual(part.fit_calls, [])
+
+    def test_spoken_lines_still_need_prep(self):
+        part = Part(self, LINES)
+        (part.work / "segments.json").unlink()
+        code, out = part.run("--ready")
+        self.assertEqual(code, 2)
+        self.assertIn("not prepped", out)
+        self.assertFalse(part.ready())
+
     def test_subtitles_check_reading_speed_only(self):
         part = Part(self, LINES, segments={"job_id": "job", "subtitles_only": True})
         reading = [{"i": 0, "tag": "L00", "start": 0, "end": 2, "shown": 2, "cps": 30, "flag": "FAST", "text": "x"},
