@@ -130,8 +130,9 @@ differs.
   whole render inside VoiceStudio. There is no emotion control.
 - `effect` (optional): VoiceStudio's voice processing for this line, overriding
   `--effect`. The options are `broadcast` (default), `raw`, `cinematic`, `warm`,
-  `bright`, `podcast`, and from the pinned fork `echo` for flashbacks and `pa`
-  for public-address announcements; see [gotchas](directing/gotchas.md).
+  `bright`, `podcast`, and from the pinned fork `echo` for flashbacks, `pa`
+  for public-address announcements and `telephone` for a narrow-band handset.
+  See [gotchas](directing/gotchas.md).
 - `take` (optional): a number that gives a line repeated word for word its own
   take. VoiceStudio keys takes by the line's voice and text, so two identical
   lines in one part would collide. Repeated English replies with different

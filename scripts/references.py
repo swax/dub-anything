@@ -17,7 +17,7 @@ import voicecast
 LINE_REF_MAX = 19.5  # s; OmniVoice refuses a reference over 20 s that has a transcript
 
 
-ROOM_EFFECTS = {"echo", "pa"}  # their original carries the room, which a reference would clone
+PROCESSED_SOURCE_EFFECTS = {"echo", "pa", "telephone"}  # use a clean voice before applying the source's effect
 
 
 # How far Whisper's hearing of a window may be from the line's `ja` (character error
@@ -245,13 +245,15 @@ def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
     return [(None, cache[k]["cut"]) if isinstance(cache[k], dict) else (cache[k], None) for k in keys]
 
 
-def line_refs(work, job_id, lines, ids, verbose=True, dips=False, cast_lines=False, prefix=True, notes=None):
+def line_refs(
+    work, job_id, lines, ids, verbose=True, dips=False, cast_lines=False, prefix=True, notes=None, default_effect=None
+):
     """Per-line references: the voice's own clips (voice_path: voices/<key>.wav), a 0.3 s
     pause, then this line's original from the job's separated vocals, with the
     line's original words (`ja`, or the field of the part's source language) after
     the voice's transcript. OmniVoice copies its reference's
     delivery, so the take follows the actor on this line while the clips hold the
-    voice steady. Lines with a room effect or "line_ref": false keep the voice's
+    voice steady. Lines with a hall or handset effect or "line_ref": false keep the voice's
     reference, as do lines whose window isn't clean (unclean_windows; with `dips`,
     a window whose speech runs on into a near-silent dip is clean, and its
     original is cut at the dip) and lines too long to fit OmniVoice's limit with
@@ -285,7 +287,7 @@ def line_refs(work, job_id, lines, ids, verbose=True, dips=False, cast_lines=Fal
             print(f"  {kind} at {lines[k]['start']}: {detail}")
 
     for k, (line, i, key, (why, cut)) in enumerate(zip(lines, ids, keys, checks)):
-        if not line.get("line_ref", True) or line.get("effect") in ROOM_EFFECTS:
+        if not line.get("line_ref", True) or line.get("effect", default_effect) in PROCESSED_SOURCE_EFFECTS:
             continue
         if why:
             note(k, "line ref skipped", why)

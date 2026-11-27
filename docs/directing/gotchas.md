@@ -73,6 +73,10 @@ hardware's are in [machine.md](machine.md).
   your material. Extend the speech window over the original tail without
   covering the next speaker. Effects lengthen the take, which `fit.py` does
   not predict; leave room and check the rendered duration.
+- **Match a telephone conversation to the picture.** Give the caller heard through
+  the receiver `"effect": "telephone"`. It filters the voice to a 300–3400 Hz
+  band and preserves the take's duration. The character's clean reference supplies
+  the voice. Use the ordinary room sound for the person holding the handset.
 - **Compare retained audio from matching samples.** Decode both streams from
   the same starting point and crop the PCM afterward, or align them before
   comparing. Independent fast seeks can shift the starting samples or resampling

@@ -60,6 +60,19 @@ class LineReferenceCacheTests(unittest.TestCase):
         self.assertAlmostEqual(float(audio[: self.sr // 2].mean()), 0.4, places=4)
         self.assertEqual(text, "Hello. Example source.")
 
+    def test_handset_uses_a_clean_reference_and_respects_line_overrides(self):
+        with (
+            patch.object(core, "WORK", self.root),
+            patch.object(core, "JOBS", self.jobs),
+            patch.object(core, "langs", return_value=("ja", "en")),
+            patch.object(references, "unclean_windows", return_value=[(None, None)] * 3),
+        ):
+            lines = [self.line, {**self.line, "effect": "telephone"}, {**self.line, "effect": "broadcast"}]
+            refs = references.line_refs(
+                self.work, "sample", lines, ["default", "receiver", "room"], default_effect="telephone"
+            )
+        self.assertEqual(set(refs), {"room"})
+
     def test_recasting_the_same_window_uses_the_new_speaker(self):
         old, _ = self.reference()
         self.line["voice"] = "speaker2"

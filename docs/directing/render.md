@@ -92,7 +92,7 @@ delivery of its line and ends where the actor stops:
   compare on an isolated job before changing an approved dub.
   Dubbing into Japanese it's off by default (see [languages/ja.md](../languages/ja.md)).
   A line keeps the character's reference when it has `"line_ref": false`, a
-  room effect (`echo`, `pa`; the original's room would be cloned), a window too
+  hall or handset effect (`echo`, `pa`, `telephone`), a window too
   long to fit OmniVoice's 20 s limit with any enabled prefix, or a window that isn't
   clean. A window isn't clean if speech runs on past its end: the reference would
   end mid-sound, and OmniVoice finishes that sound at the start of the take.

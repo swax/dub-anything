@@ -712,7 +712,7 @@ INSTRUCT_TAGS = {
         )
     ),
 }
-EFFECTS = ["broadcast", "cinematic", "podcast", "warm", "bright", "raw", "echo", "pa"]  # echo, pa: local patch
+EFFECTS = ["broadcast", "cinematic", "podcast", "warm", "bright", "raw", "echo", "pa", "telephone"]
 
 
 def check_instruct(line):
@@ -1156,6 +1156,7 @@ class PartRender:
                 dips=mode["dips"],
                 cast_lines=mode["cast_lines"],
                 prefix=mode.get("ref_prefix", True),
+                default_effect=args.effect,
             )
             if mode["line_ref"]
             else {}
