@@ -49,8 +49,10 @@ others carry on. A render unloads what a prep loaded into the backend first
 restarted when a render runs out of GPU memory, since its cache keeps what it loaded.
 Jobs share the backend and the GPU: every step that uses or restarts them waits for
 the GPU lock, and each job has one run at a time (only_run). --watch
-keeps waiting for scripts until delivery, and stops early when a part is blocked,
-so the agent can tell the user. Exit codes: 0 done or idle, 2 needs the director,
+keeps waiting for scripts until delivery. When a part is blocked it logs BLOCKED at
+once, goes on with every other part that can render or prepare, and stops when the
+part is still blocked and nothing else is left to do, so the agent can fix it or
+tell the user. Exit codes: 0 done or idle, 2 needs the director,
 1 error. Every GPU step waits for the GPU lock (gpulock.py); logs are in
 work/jobs/<slug>/bulk/logs/.
 
@@ -1540,7 +1542,12 @@ def run_job(args, job):
             path = report(job, ps, quiet=True)
             log(f"delivered {job['delivered']['path']}; report {path}")
             return 0
-        if (new_block and args.watch) or (blocked and not busy and not args.watch):
+        if not blocked:
+            new_block = False  # the director fixed it since: nothing left to stop for
+        # A block stops the run once nothing else is left to do. Until then the other
+        # ready parts render and the rest prepares: stopping at once left a ready part
+        # unrendered and three parts undrafted while the director fixed one line.
+        if blocked and not busy and (new_block or not args.watch):
             for name in unreadable:
                 problem(job, UNREADABLE[name])
             log("waiting on the director: see scripts/dub_anything.py status " + job["slug"])

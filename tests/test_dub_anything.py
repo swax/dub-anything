@@ -507,6 +507,69 @@ class WatchBlockTests(unittest.TestCase):
                     report.assert_called_once()
                     self.assertEqual(result, 2)
 
+    def run_two_parts(self, states, prepare=("idle",)):
+        """Watch two ready parts whose advance() answers come from `states` (per part,
+        in order; the last one repeats). Returns (exit code, the parts advanced, in order)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            ps = [{"name": "sample-01"}, {"name": "sample-02"}]
+            for p in ps:
+                (root / p["name"]).mkdir()
+            queues = {name: list(answers) for name, answers in states.items()}
+            calls, steps = [], list(prepare)
+
+            def advance(job, name):
+                calls.append(name)
+                answer = queues[name].pop(0) if len(queues[name]) > 1 else queues[name][0]
+                state = {"script": "v1", "problem": "lines don't fit: L01"} if answer == "blocked" else {}
+                (root / name / "state.json").write_text(json.dumps(state), encoding="utf-8")
+                return answer
+
+            with (
+                patch.object(core, "WORK", root),
+                patch.object(runner, "load_job", return_value={"slug": "sample", "voices": ["actor"]}),
+                patch.object(runner.backend, "ensure", return_value=True),
+                patch.object(runner, "split", return_value=True),
+                patch.object(runner, "parts", return_value=ps),
+                patch.object(runner, "save_job"),
+                patch.object(runner, "second"),
+                patch.object(runner, "ready", return_value=True),
+                patch.object(runner, "original_only", return_value=False),
+                patch.object(runner, "drafted", return_value=True),
+                patch.object(runner, "variant", side_effect=lambda job, p, voice: p["name"]),
+                patch.object(runner, "advance", side_effect=advance),
+                patch.object(
+                    runner, "prepare_step", side_effect=lambda job, ps: steps.pop(0) if len(steps) > 1 else steps[0]
+                ),
+                patch.object(runner, "finished", return_value=False),
+                patch.object(runner, "report"),
+                patch.object(runner.time, "sleep", side_effect=AssertionError("watcher idled")),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                return runner.cmd_run(types.SimpleNamespace(slug="sample", watch=True)), calls
+
+    def test_a_block_does_not_stop_other_parts_from_rendering(self):
+        # Part 1 blocks in the first pass. Part 2 has nothing to do yet (its script is marked
+        # ready a moment later): its render only starts in the second pass, and must still run.
+        result, calls = self.run_two_parts(
+            {"sample-01": ["blocked"], "sample-02": ["final", "busy", "final"]}, prepare=("busy", "idle")
+        )
+        self.assertEqual(result, 2)
+        self.assertEqual(calls.count("sample-02"), 4)  # idle, its render step, final, and the pass that stops
+
+    def test_a_block_does_not_stop_preparation(self):
+        result, calls = self.run_two_parts(
+            {"sample-01": ["blocked"], "sample-02": ["final"]}, prepare=("busy", "busy", "idle")
+        )
+        self.assertEqual(result, 2)
+        self.assertEqual(calls.count("sample-01"), 3)  # one pass per prepare step, and the one that stops
+
+    def test_a_block_fixed_while_others_work_does_not_stop_the_watch(self):
+        # Blocked in the first pass; the director fixes it while part 2 renders. The watcher
+        # then has nothing blocked and idles (here: the sleep it must reach) instead of exiting 2.
+        with self.assertRaisesRegex(AssertionError, "watcher idled"):
+            self.run_two_parts({"sample-01": ["blocked", "final"], "sample-02": ["busy", "final"]})
+
     def test_changed_failure_on_previously_blocked_part_stops_watch(self):
         self.run_changed_block(
             {"script": "old", "problem": "lines don't fit: L01"},
