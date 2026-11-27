@@ -26,7 +26,23 @@ may then fall inside a phrase. Transcribe a few seconds around such a cut
 (`asr_words.py` on an extract of the video). If it splits a phrase, re-split
 with `--whole` bounds placed in a real pause. A long pause can be false too:
 shouts over music hide from the same VAD, and in one anime two cuts placed in
-the middle of 4–6 s "pauses" each landed on a line's first syllable.
+the middle of 4–6 s "pauses" each landed on a line's first syllable. In another,
+a shouted line sat whole inside a 5 s "pause" and the cut went through it. So
+`split.py` measures each pause's loudness: the cut goes to the pause's quietest
+sustained point rather than its middle, a pause holding sound as loud as the
+speech around it loses to a calm one of 1.5 s or more, and when a loud one wins
+anyway its cut says `review this cut` with the level. Music alone raises that
+flag too, so it asks for a look, not a re-split.
+
+Check the cuts before the parts are encoded and prepped: `scripts/split.py
+<video> --dry-run` (with the job's `--whole` bounds) prints them and writes
+nothing. For each flagged or doubtful cut, transcribe a short extract around it
+(a focused pass hears a shout the full-clip pass turned into a music
+hallucination), look at frames either side when the picture carries captions (a
+caption on screen at the cut is a line being spoken), and read the full mix's
+level in 100 ms steps to find the real silence. Then give every part's bounds
+as `--whole`, which cuts exactly there; `dub_anything.py run` keeps a split
+that already has its `parts.json`.
 
 Review both sides of cuts beside an original-audio block, too, especially the
 last spoken sentence before credits. A closing shot or music cue can begin
