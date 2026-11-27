@@ -1395,7 +1395,12 @@ class PartRender:
                 # Failed attempts publish no takes. Keep the backend's validation
                 # detail available when the director repairs the reported line.
                 print(f"  timing validation: {e}")
-                done, stopped = None, re.search(r'"segment": (\d+)', str(e))
+                done = None
+                if isinstance(e, BackendTaskError):
+                    stopped = e.event
+                else:
+                    match = re.search(r'"segment": (\d+)', str(e))
+                    stopped = {"segment": int(match.group(1))} if match else {}
                 recovered_adjustment = self._keep_published_pace(e, ids, settings)
             finally:
                 # Failed/cancelled attempts leave the last publication intact.
@@ -1508,7 +1513,10 @@ class PartRender:
         """VoiceStudio stops at the first overflow; report them all so one
         pass of edits fixes every line."""
         args = self.args
-        index = int(stopped.group(1)) if stopped else None
+        event = stopped or {}
+        index = event.get("segment")
+        if type(index) is not int or not 0 <= index < len(self.lines):
+            index = None
         print(f"\nVoiceStudio stopped at L{index:02d}" if index is not None else "")
         print("lines that don't fit (clip / window / room with borrowed gap and overflow budget):")
         rows = [row for row in fit_rows(args.name, args.overflow) if row["flag"] in ("OVER", "tight")]
@@ -1525,9 +1533,13 @@ class PartRender:
                 if row["flag"] == "OVER"
             ]
         }
-        if index is not None and 0 <= index < len(self.lines):
+        if index is not None:
             line = self.lines[index]
-            result["timing_overflow"] = {"i": index, "start": line["start"], "text": line["text"]}
+            rejected = {"i": index, "start": line["start"], "text": line["text"]}
+            if "speech_s" in event and "room_s" in event:
+                rejected.update(speech=event["speech_s"], room=event["room_s"])
+                print(f"  rejected take: {rejected['speech']:.2f}s of speech for {rejected['room']:.2f}s available")
+            result["timing_overflow"] = rejected
         report_result(**result)
         raise SystemExit("shorten the text or widen the window of each OVER line, then generate again")
 

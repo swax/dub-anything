@@ -716,9 +716,14 @@ def advance(job, name):
                     for o in over
                 )
             elif rejected := result.get("timing_overflow"):
+                measured = (
+                    f"{rejected['speech']:.2f}s in {rejected['room']:.2f}s available  "
+                    if "speech" in rejected and "room" in rejected
+                    else ""
+                )
                 st["problem"] = (
                     f"backend rejected timing at L{rejected['i']:02d} {rejected['start']:.2f}  "
-                    f"{rejected['text']}; revise the text or window (the rejected take was not published)"
+                    f"{measured}{rejected['text']}; revise the text or window (the rejected take was not published)"
                 )
             elif st["fails"] >= 2:
                 st["problem"] = f"render failed twice: {last_error(out)}"

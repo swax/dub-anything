@@ -5,7 +5,6 @@ import contextlib
 import io
 import json
 import pathlib
-import re
 import sys
 import tempfile
 import types
@@ -67,8 +66,18 @@ class ReportResultTests(unittest.TestCase):
             contextlib.redirect_stdout(io.StringIO()),
         ):
             with self.assertRaises(SystemExit):
-                render._report_overflow(re.search(r"(\d+)", "0"))
+                render._report_overflow({"segment": 0})
         report.assert_called_once_with(overflow=[], timing_overflow={"i": 0, "start": 1.0, "text": "Bring it here."})
+
+        with (
+            patch.object(dub, "fit_rows", return_value=[]),
+            patch.object(dub, "report_result") as report,
+            contextlib.redirect_stdout(io.StringIO()),
+            self.assertRaises(SystemExit),
+        ):
+            render._report_overflow({"segment": 0, "speech_s": 2.34, "room_s": 1.1})
+        self.assertEqual(report.call_args.kwargs["timing_overflow"]["speech"], 2.34)
+        self.assertEqual(report.call_args.kwargs["timing_overflow"]["room"], 1.1)
 
 
 class ToolTests(unittest.TestCase):
