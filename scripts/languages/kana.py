@@ -60,6 +60,7 @@ COUNTERS = "円年月日時分秒人個枚本台回歳才番号冊杯匹頭軒�
 MULTI_COUNTERS = ("連勝", "連敗")
 # A lone numeral after a kanji is usually still a number (五対四, 合計三, 約五キロ), so
 # only these read as text: a given name before a kana honorific, and a few words.
+HITORI = re.compile(r"ひとり(?!ごと|でに|ぼっち|じめ|よがり)")  # not 独り言, ひとりでに
 NAME_SUFFIXES = ("さん", "くん", "さま", "ちゃん", "たん")
 NUMERAL_WORDS = ("唯一", "統一", "均一", "同一", "随一", "逐一", "専一", "画一", "単一")
 
@@ -98,6 +99,8 @@ def normalize_source_numbers(text):
     """
     text = unicodedata.normalize("NFKC", text)
     text = re.sub(r"(?<=\d),(?=\d{3}(?:\D|$))", "", text)
+    # Whisper writes these two counts in kana as often as in kanji (一人で / ひとりで).
+    text = HITORI.sub("一人", text).replace("ふたり", "二人")
     values = []
 
     def replace(match):

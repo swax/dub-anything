@@ -66,6 +66,13 @@ class JapaneseSourceNumbersTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(ja.normalize_source(text)[1], values)
 
+    def test_one_or_two_people_in_kana_are_the_same_counts(self):
+        for want, heard in (("一人で行く。", "ひとりで行く。"), ("お二人とも有名人です。", "おふたりとも有名人です。")):
+            with self.subTest(want=want):
+                self.assertEqual(ja.normalize_source(want), ja.normalize_source(heard))
+        self.assertNotEqual(ja.normalize_source("二人で行く。"), ja.normalize_source("ひとりで行く。"))
+        self.assertEqual(ja.normalize_source("ひとりごとを言う。"), ("ひとりごとを言う。", []))  # 独り言
+
     def test_a_real_cup_count_is_preserved_beside_a_non_numeric_compound(self):
         self.assertEqual(ja.normalize_source("精一杯働いて一杯飲む。"), ("精一杯働いて1杯飲む。", ["1"]))
 
