@@ -419,7 +419,10 @@ VoiceStudio's:
 - `languages/kana.py`: pykakasi, which `lineqa.py` starts itself to read takes in
   Japanese as kana (dubs into Japanese).
 
-The commands are in [AGENTS.md](../AGENTS.md).
+The commands are in [AGENTS.md](../AGENTS.md). To reuse an already tested
+audio-separator environment, set `DUB_SEPARATOR_PYTHON` to its Python executable
+before starting `run` or `dub.py prep`. The default remains a separate uv
+environment. Record a custom interpreter in the machine or job notes.
 
 Voice profiles are rebuilt automatically from each job's `voices.json` on first use.
 Profile ids are machine-specific and cached in the job's `profiles.json`.

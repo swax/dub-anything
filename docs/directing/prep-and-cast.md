@@ -18,7 +18,9 @@ stream that went off air and came back with another programme. Otherwise the
 The whole-block choice controls splitting, not whether its picture needs
 translation. Record the audio and on-screen-text decisions separately at intake.
 
-`split.py` prints the pause each cut found. `pause 0.00s` means it found none:
+`split.py` prints the pause each cut found. When no nearby pause is detected,
+it checks for a sustained six-decibel dip within two seconds of the target and
+marks the cut for review. Older logs report `pause 0.00s` in this case:
 music under the speech can hide every gap from its full-mix VAD, and the cut
 may then fall inside a phrase. Transcribe a few seconds around such a cut
 (`asr_words.py` on an extract of the video). If it splits a phrase, re-split

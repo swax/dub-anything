@@ -13,9 +13,12 @@ be joined back without drift. Writes <out>/<stem>-NN.mp4 and <out>/parts.json
 import argparse
 import itertools
 import json
+import math
 import pathlib
 import subprocess
 import sys
+
+from split_points import quiet_cut
 
 
 def patch_av_open():
@@ -103,13 +106,21 @@ whole = [
 ]
 bounds = sorted({0.0, duration, *(t for w in whole for t in w)})
 step, cuts = args.minutes * 60, [0.0]
+if not math.isfinite(step) or step < 2 * FRAME:
+    p.error("--minutes must give a finite duration of at least two video frames")
 for lo, hi in itertools.pairwise(bounds):
     t = lo + step
     while (lo, hi) not in whole and t < hi - step / 2:
-        near = [g for g in gaps if abs((g[0] + g[1]) / 2 - t) <= 30 and lo < (g[0] + g[1]) / 2 < hi]
-        a, b = max(near, key=lambda g: g[1] - g[0]) if near else (t, t)
-        cuts.append(snap((a + b) / 2))
-        print(f"  cut {cuts[-1]:7.2f}s  (pause {b - a:4.2f}s, target {t:.0f}s)")
+        radius = min(30.0, step / 2)
+        near = [g for g in gaps if abs((g[0] + g[1]) / 2 - t) <= radius and cuts[-1] < (g[0] + g[1]) / 2 < hi]
+        if near:
+            a, b = max(near, key=lambda g: g[1] - g[0])
+            cut, reason = (a + b) / 2, f"pause {b - a:4.2f}s"
+        else:
+            cut = quiet_cut(audio, SR, t, radius)
+            reason = "no detected pause; review this cut"
+        cuts.append(snap(cut))
+        print(f"  cut {cuts[-1]:7.2f}s  ({reason}, target {t:.0f}s)")
         t = cuts[-1] + step
     if hi < duration:
         cuts.append(hi)

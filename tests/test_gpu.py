@@ -12,6 +12,10 @@ import gpu
 
 
 class VoiceStudioTorchTests(unittest.TestCase):
+    def test_configured_separator_interpreter_is_one_command_argument(self):
+        with patch.dict(gpu.os.environ, DUB_SEPARATOR_PYTHON="/tools/audio env/bin/python"):
+            self.assertEqual(gpu.separate_command(), ["/tools/audio env/bin/python", "scripts/separate.py"])
+
     def site(self, *records):
         """A site-packages folder holding only these package records."""
         tmp = tempfile.TemporaryDirectory()

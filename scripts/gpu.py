@@ -113,6 +113,8 @@ def separate_command():
     """`uv run ... python scripts/separate.py`: separate.py's own environment, with
     VoiceStudio's ROCm torch on AMD, CUDA 12.8 PyTorch on Windows and Linux, and
     PyPI's on macOS. Append the clips (and options) to run it from the repo root."""
+    if python := os.environ.get("DUB_SEPARATOR_PYTHON"):
+        return [python, "scripts/separate.py"]
     uv = ["uv", "run", "--no-project", "--python", "3.11"]
     tail = ["--with", "audio-separator", "--with", "onnxruntime", "python", "scripts/separate.py"]
     if sys.platform == "darwin":
