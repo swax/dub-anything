@@ -427,18 +427,24 @@ def prepare_step(job, ps):
 SECOND_RUN = {}
 
 
+def collect_second(job):
+    """Record a finished secondary transcription without starting another batch."""
+    proc = SECOND_RUN.get(job["slug"])
+    if not proc or proc[0].poll() is None:
+        return
+    # Done either way: a failure is reported once, not retried every pass.
+    job["second"] = sorted(set(job.get("second", [])) | set(proc[1]))
+    save_job(job)
+    if proc[0].returncode:
+        problem(job, f"second.py failed (see {proc[2].name}); run it by hand if you need its opinions")
+    proc[2].close()
+    SECOND_RUN.pop(job["slug"])
+
+
 def second(job, ps):
     """second.py on the CPU, in the background: the director reads its log while directing."""
-    proc = SECOND_RUN.get(job["slug"])
-    if proc and proc[0].poll() is not None:
-        # Done either way: a failure is reported once, not retried every pass.
-        job["second"] = sorted(set(job.get("second", [])) | set(proc[1]))
-        save_job(job)
-        if proc[0].returncode:
-            problem(job, f"second.py failed (see {proc[2].name}); run it by hand if you need its opinions")
-        proc[2].close()
-        SECOND_RUN.pop(job["slug"])
-    elif proc:
+    collect_second(job)
+    if job["slug"] in SECOND_RUN:
         return
     # A part the director left original (credits, a commercial block) has no lines to check:
     # minutes of song or advertising would only cost CPU.
@@ -1429,7 +1435,12 @@ def only_run(slug, what="run"):
 def cmd_run(args):
     job = load_job(args.slug)
     with only_run(job["slug"], "run --watch" if args.watch else "run"):
-        return run_job(args, job)
+        try:
+            return run_job(args, job)
+        finally:
+            if args.slug in SECOND_RUN:
+                # The watcher may have reloaded the job or saved a delivery since startup.
+                collect_second(load_job(args.slug))
 
 
 def run_job(args, job):
@@ -1519,6 +1530,7 @@ def run_job(args, job):
         if final:
             if SECOND_RUN.get(job["slug"]):
                 SECOND_RUN[job["slug"]][0].wait()
+                collect_second(job)
             try:
                 if not deliver_job(job, ps):
                     return 2

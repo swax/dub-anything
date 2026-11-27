@@ -247,6 +247,27 @@ class SecondOpinionTests(unittest.TestCase):
 
 
 class PauseCheckpointTests(unittest.TestCase):
+    def test_blocked_run_records_completed_background_checks_before_unlocking(self):
+        old = {"slug": "sample"}
+        latest = {**old, "second": ["sample-01"], "problems": ["a timing rejection"]}
+        process, log = Mock(returncode=0), Mock()
+        process.poll.return_value = 0
+        args = types.SimpleNamespace(slug="sample", watch=True)
+        with (
+            patch.object(runner, "load_job", side_effect=(old, latest)),
+            patch.object(runner, "only_run", return_value=contextlib.nullcontext()),
+            patch.object(runner, "run_job", return_value=2),
+            patch.object(runner, "SECOND_RUN", {"sample": (process, ["sample-02"], log)}) as pending,
+            patch.object(runner, "save_job") as save,
+        ):
+            self.assertEqual(runner.cmd_run(args), 2)
+            self.assertFalse(pending)
+        save.assert_called_once_with(
+            {"slug": "sample", "second": ["sample-01", "sample-02"], "problems": latest["problems"]}
+        )
+        log.close.assert_called_once()
+        process.wait.assert_not_called()
+
     def test_pause_waits_for_background_checks_and_skips_the_next_tool(self):
         with tempfile.TemporaryDirectory() as tmp:
             marker = pathlib.Path(tmp) / "pause"
