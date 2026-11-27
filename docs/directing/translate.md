@@ -75,7 +75,13 @@ Part of [directing a dub](../directing.md): read its file formats and workflow o
   1.3 s too: in one fast-talking comedy, eight parts blocked on lines fit.py had
   passed ("Oh. She hung up.", "What is it, <name>?"), whose takes came out
   30–60% longer than estimated. Give such lines a third of slack, or keep a
-  one-word reply original with a caption.
+  one-word reply original with a caption. `fit.py` now marks them itself: an
+  estimated line is `risk` when a take half again as long as estimated (for a
+  line under 1.3 s; 0.4 s longer for others) would overflow even at fill's
+  fastest speed. A short line it doesn't mark starts fast enough on its first
+  render to absorb such an overrun (`predict_speed`, see [Render](render.md)),
+  so shorten the marked ones and leave the rest. Cutting a reply to two
+  syllables to be safe costs meaning for nothing.
   `check.py` and `fit.py` print only the lines that need a look: one predicted
   past its window but inside its room carries no flag. On a feature film,
   first renders blocked on such lines and on lines predicted close to their

@@ -188,6 +188,15 @@ delivery of its line and ends where the actor stops:
   instead of repeating the same whole-part synthesis without a measurement.
   The earlier comparison halved re-renders with similar
   timing (see [research.md](../research.md)); it remains an explicit render option.
+  With it on, a take nobody has measured also starts with a margin for a wrong
+  estimate: when the line would overflow its room if it ran as long as such
+  estimates have been wrong (0.4 s, or half again for a line estimated under
+  1.3 s), it starts at the speed that keeps it inside, up to fill's fastest,
+  whether or not the actor's end is known. In one episode three first renders
+  were lost to overflows of 0.03–0.15 s on two- to four-word lines whose
+  estimates fit; with the margin the remaining parts rendered first time. The
+  fill passes then re-time each published take against the actor as usual, so
+  a line started faster than it needed comes back to the actor's pace.
 
 `--no-line-ref` and `--no-fill` (or `--line-ref`, `--fill`, `--predict-speed`)
 override the script for one run, e.g. for an A/B job. Both change takes, so try them on a copy of an
