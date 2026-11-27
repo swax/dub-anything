@@ -257,6 +257,12 @@ neighboring dialogue. Keep the ordinary conversational sample as the baseline;
 choose a different register when the scene supports it. Reserve uncertain
 choices for a small post-dub listening page rather than blocking the whole dub.
 
+Use a separate VoiceStudio dub job for comparison takes, or copy existing
+production takes into the job's `scratch/` for review. The standalone
+`/generate` endpoint adds every audition to the user's generation history.
+At the configured limit it removes the oldest unstarred entries and can
+delete their audio files. Dub-job renders keep their audio with the job.
+
 When comparing candidates, hold the requested text, seed, configured speed,
 steps and effects fixed, and match playback loudness. The same speed setting
 can still produce different perceived pace and clarity with another reference.
