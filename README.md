@@ -45,9 +45,11 @@ run. [Setup](docs/setup.md#3-voicestudio-pinned-fork) initializes the submodule
 automatically.
 
 The fork tracks current upstream and adds per-line voice, emotion and seed
-controls, echo and PA effects, source-language forwarding, and compatibility
+controls, overflow reports with the measured lengths, echo, PA and telephone
+effects, job forking for a second voice over the same media, and compatibility
 for a verified legacy Windows ROCm build. It preserves upstream's atomic take
-publication; CPU precision and IndexTTS speed control now come from upstream.
+publication; source-language hints, CPU precision, IndexTTS speed control and
+the upload that takes a client's separated stems now come from upstream.
 Its [README](https://github.com/swax/VoiceStudio#voicestudio-for-dub-anything)
 summarizes the changes.
 

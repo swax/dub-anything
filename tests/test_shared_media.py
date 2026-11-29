@@ -62,6 +62,71 @@ class SeparateCommandTests(unittest.TestCase):
         self.assertEqual(runner.SEPARATE[-2:], ["python", "scripts/separate.py"])
 
 
+def openapi(upload_fields, *routes):
+    """A backend's OpenAPI document, as far as prep reads it."""
+    body = {"content": {"multipart/form-data": {"schema": {"$ref": "#/components/schemas/Upload"}}}}
+    paths = {"/dub/upload": {"post": {"requestBody": body}}, **{route: {"post": {}} for route in routes}}
+    return {"paths": paths, "components": {"schemas": {"Upload": {"properties": dict.fromkeys(upload_fields, {})}}}}
+
+
+class BackendCapabilityTests(unittest.TestCase):
+    STEMS, FORK = "/dub/stems/{job_id}", "/dub/fork/{job_id}"
+
+    def test_a_backend_with_all_three_has_no_gaps(self):
+        spec = openapi(["video", "job_id", "external_stems"], self.STEMS, self.FORK)
+        self.assertEqual(dub.shared_media_gaps(spec), [])
+
+    def test_an_upload_that_would_separate_anyway_is_a_gap(self):
+        # A checkout from before the flag: it would ignore the field and run htdemucs.
+        spec = openapi(["video", "job_id", "separate"], self.STEMS, self.FORK)
+        self.assertEqual(dub.shared_media_gaps(spec), ["upload for external stems"])
+
+    def test_a_backend_without_the_forks_routes_names_each(self):
+        self.assertEqual(dub.shared_media_gaps(openapi(["external_stems"], self.STEMS)), ["fork jobs"])
+        self.assertEqual(dub.shared_media_gaps({}), ["upload for external stems", "attach stems", "fork jobs"])
+
+    def test_prep_refuses_a_backend_with_a_gap_and_trusts_one_it_cannot_ask(self):
+        answer = MagicMock()
+        answer.json.return_value = openapi(["external_stems"], self.STEMS)
+        with patch.object(dub, "backend_get", return_value=answer), self.assertRaises(SystemExit) as refused:
+            dub.require_shared_media()
+        self.assertIn("can't fork jobs", str(refused.exception))
+        with patch.object(dub, "backend_get", side_effect=dub.requests.ConnectionError("down")):
+            dub.require_shared_media()  # the upload reports its own failure
+
+    def test_prep_uploads_for_its_own_stems_and_attaches_them(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            video = root / "sample-01.mp4"
+            video.write_bytes(b"video")
+            requests = MagicMock()
+            requests.post.return_value.json.return_value = {"job_id": "sample-01", "task_id": "task"}
+            args = types.SimpleNamespace(
+                video=str(video), subtitles_only=False, source="ja", target="en", segment_refs=False, speakers=None
+            )
+            with (
+                patch.object(core, "WORK", root / "work"),
+                patch.object(dub, "requests", requests),
+                patch.object(dub, "wait_task"),
+                patch.object(dub, "require_shared_media"),
+                patch.object(dub.subprocess, "run") as separator,
+                patch.object(dub, "ensure_diarizer"),
+                patch.object(dub, "sse", return_value=iter([("error", {"detail": "stop here"})])),
+                patch.object(dub.backend, "mark_prep"),
+                contextlib.redirect_stdout(io.StringIO()),
+                self.assertRaises(RuntimeError),
+            ):
+                dub.cmd_prep(args)
+
+            upload, attach = requests.post.call_args_list[:2]
+            self.assertTrue(upload.args[0].endswith("/dub/upload"), upload.args[0])
+            self.assertEqual(upload.kwargs["data"]["external_stems"], "true")
+            self.assertNotIn("separate", upload.kwargs["data"])
+            self.assertEqual(separator.call_args.args[0][-3:], ["sample-01", "--job", "sample-01"])
+            self.assertTrue(attach.args[0].endswith("/dub/stems/sample-01"), attach.args[0])
+            self.assertEqual(attach.kwargs["json"], {"vocals": "vocals.wav", "no_vocals": "no_vocals.wav"})
+
+
 class ForkTests(unittest.TestCase):
     def test_another_voice_forks_the_parts_job(self):
         with tempfile.TemporaryDirectory() as tmp:

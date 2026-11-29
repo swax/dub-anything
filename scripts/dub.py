@@ -435,7 +435,7 @@ def cmd_prep(args):
                 "source_lang": args.source,
                 "input_type": "video",
                 "job_id": new_vs_job_id(video.stem),
-                "separate": "false",
+                "external_stems": "true",
             },
             timeout=300,
         )
@@ -493,17 +493,41 @@ def cmd_prep(args):
         )
 
 
+def upload_fields(spec):
+    """The form fields POST /dub/upload takes, from a backend's OpenAPI document."""
+    body = spec.get("paths", {}).get("/dub/upload", {}).get("post", {}).get("requestBody", {})
+    schema = body.get("content", {}).get("multipart/form-data", {}).get("schema", {})
+    if "$ref" in schema:
+        schema = spec.get("components", {}).get("schemas", {}).get(schema["$ref"].rsplit("/", 1)[-1], {})
+    return set(schema.get("properties", {}))
+
+
+def shared_media_gaps(spec):
+    """What a backend's OpenAPI document lacks of the three things prep and a second
+    voice need: an upload that waits for the client's stems, attaching them, forking."""
+    paths = spec.get("paths", {})
+    gaps = []
+    if "external_stems" not in upload_fields(spec):
+        gaps.append("upload for external stems")
+    if "/dub/stems/{job_id}" not in paths:
+        gaps.append("attach stems")
+    if "/dub/fork/{job_id}" not in paths:
+        gaps.append("fork jobs")
+    return gaps
+
+
 def require_shared_media():
     """The pinned VoiceStudio fork uploads without separating, takes a client's stems
     and forks jobs; an older checkout would separate with htdemucs, transcribe that
     and upload every voice again."""
     try:
-        paths = backend_get("/openapi.json").json().get("paths", {})
+        spec = backend_get("/openapi.json").json()
     except (requests.RequestException, ValueError):
         return  # can't tell: the requests below fail on their own if it's missing
-    if "/dub/stems/{job_id}" not in paths or "/dub/fork/{job_id}" not in paths:
+    gaps = shared_media_gaps(spec if isinstance(spec, dict) else {})
+    if gaps:
         raise SystemExit(
-            "this VoiceStudio can't attach stems or fork jobs: update vendor/VoiceStudio "
+            f"this VoiceStudio can't {', '.join(gaps)}: update vendor/VoiceStudio "
             "(python scripts/setup.py --init-only) and restart the backend"
         )
 
