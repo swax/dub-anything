@@ -146,6 +146,13 @@ class AssemblyLayoutTests(unittest.TestCase):
                 self.assertFalse(forced.exists())
 
 
+def video_start(path):
+    """When a file's first video frame plays, in its own timestamps."""
+    cmd = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=start_time",
+           "-of", "json", str(path)]  # fmt: skip
+    return float(json.loads(subprocess.check_output(cmd))["streams"][0]["start_time"])
+
+
 @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
 class LayoutDeliveryTests(unittest.TestCase):
     def test_long_signs_do_not_delay_overlapping_dialogue_packets(self):
@@ -172,6 +179,7 @@ class LayoutDeliveryTests(unittest.TestCase):
                 ass.write(base.with_suffix(".en.ass"), 128, 72, dialogue, signs)
                 if not subtitles_only:
                     ass.write(base.with_suffix(".signs.ass"), 128, 72, signs=signs)
+                source_start = video_start(source)  # delivery replaces the source
                 with contextlib.redirect_stdout(io.StringIO()):
                     out = (
                         deliver.deliver_subtitles(source, base)
@@ -196,6 +204,9 @@ class LayoutDeliveryTests(unittest.TestCase):
                         ]
                     )
                 )["packets"]
+                # Matroska shifts every stream alike so none starts below zero: ffmpeg 8.1 reads
+                # AAC's priming as a packet 21 ms before zero. Times count from the video's start.
+                shift = video_start(out) - source_start
                 latest_video = float("-inf")
                 subtitle_starts = []
                 for packet in packets:
@@ -203,7 +214,7 @@ class LayoutDeliveryTests(unittest.TestCase):
                         latest_video = max(latest_video, float(packet.get("dts_time", packet["pts_time"])))
                     elif packet["stream_index"] in subs:
                         start = float(packet["pts_time"])
-                        subtitle_starts.append(start)
+                        subtitle_starts.append(round(start - shift, 3))
                         self.assertLessEqual(
                             latest_video - start, 0.5, "Subtitle data arrived after its video playback time"
                         )
