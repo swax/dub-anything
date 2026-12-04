@@ -196,12 +196,45 @@ def uncovered(phrases, spans, min_len=0.3):
     return gaps
 
 
+PYANNOTE_TORCHAUDIO = ("AudioMetaData", "info", "list_audio_backends")
+
+
+def pyannote_compat(vs_dir=None):
+    """Let pyannote.audio 3.x import on torchaudio 2.9 or later.
+
+    torchaudio 2.9 removed the three names pyannote 3.x uses at import and when it
+    builds its audio reader. The backend restores them with its own adapter
+    (VoiceStudio's services/pyannote_audio_compat.py); load that file on its own,
+    without the backend package around it, so every caller of `embedder` gets the
+    same adapter as diarisation does. A torchaudio that still has them (2.8, kept
+    for AMD's ROCm build) needs nothing."""
+    import torchaudio
+
+    if all(hasattr(torchaudio, name) for name in PYANNOTE_TORCHAUDIO):
+        return False
+    import importlib.util
+
+    if vs_dir is None:
+        from backend import VS_DIR as vs_dir
+    path = vs_dir / "backend" / "services" / "pyannote_audio_compat.py"
+    if not path.is_file():
+        raise SystemExit(
+            f"torchaudio {torchaudio.__version__} lacks what pyannote.audio needs, and this VoiceStudio has "
+            f"no adapter for it ({path}): update vendor/VoiceStudio (python scripts/setup.py --init-only)"
+        )
+    spec = importlib.util.spec_from_file_location("voicestudio_pyannote_audio_compat", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.ensure_pyannote_audio_compat()
+
+
 def embedder():
     # About 40 ms a phrase on the CPU: where Whisper runs on the CPU too (AMD, Apple),
     # so do the embeddings, and drafting never holds the GPU while a part renders.
     gpu = whisper_on_gpu() and torch.cuda.is_available()
     if gpu:
         hold_gpu()
+    pyannote_compat()
     from pyannote.audio import Inference, Model
     from pyannote.audio.core.task import Problem, Resolution, Specifications
 
