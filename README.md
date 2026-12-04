@@ -30,6 +30,9 @@ A computer, one of:
 - **Windows with an AMD Radeon GPU** (RDNA 3 or newer, Ryzen AI)
 - **Linux with an NVIDIA GPU** (6 GB or more) an AMD GPU should work, but not tested yet
 
+No suitable GPU? Your agent can rent one by the hour and run the dub there: a
+half-hour episode cost under a dollar ([docs/cloud.md](docs/cloud.md)).
+
 An AI coding agent to direct the dub, and a plan to run it, one of:
 
 - **Claude** Pro or Max, with Claude Code or the Claude desktop app
@@ -192,6 +195,7 @@ Jumpgate's `packages/jumpgate`.
 
 - [scripts/README.md](scripts/README.md): script entry points and shared tools
 - [docs/setup.md](docs/setup.md): setup instructions for agents
+- [docs/cloud.md](docs/cloud.md): running a dub on a rented GPU box
 - [AGENTS.md](AGENTS.md): the agent's instructions, and a dub from start to
   finish
 - [docs/directing.md](docs/directing.md): the directing workflow, every tool,

@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# Set up a rented Linux NVIDIA box (an Ubuntu image, running as root) for Dub
+# Anything, following docs/setup.md's Linux path. docs/cloud.md says how to rent
+# the box and what comes after. Safe to re-run: each step skips what is done.
+#
+#   bash cloud_setup.sh              # actor's voice only
+#   bash cloud_setup.sh --american   # also IndexTTS 2.5 + Chatterbox (~15 GB more)
+#
+# pyannote (speaker diarisation) needs a Hugging Face read token on the box, at
+# ~/.cache/huggingface/token: copy the user's token file there before running
+# this (docs/cloud.md), or have the user type one in:
+#   /workspace/dub-anything/vendor/VoiceStudio/.venv/bin/hf auth login
+# then run this script again to install and select it.
+#
+# It also starts cloud_watchdog.sh, which stops the box when nobody is connected
+# and nothing runs, if the rental's startup script has not started it already.
+#
+# Not done here, on purpose: the backend's model-licence acknowledgements, which
+# need the user's explicit answer (setup.md section 5).
+set -euo pipefail
+
+ROOT=${ROOT:-/workspace}
+REPO_URL=${REPO_URL:-https://github.com/swax/dub-anything.git}
+REPO=$ROOT/dub-anything
+DATA=$ROOT/VoiceStudioData
+API=http://127.0.0.1:3900
+AMERICAN=0
+[[ "${1:-}" == "--american" ]] && AMERICAN=1
+
+say() { printf '\n== %s\n' "$*"; }
+
+# Every shell needs these, non-interactive ssh commands included, so they go
+# above .bashrc's "not interactive: return" guard.
+# HF_TOKEN_PATH: the backend keeps its Hugging Face home under the data folder,
+# so without it the backend can't see `hf auth login`'s token and gated pyannote
+# fails with 401.
+ENV_LINE="export HF_TOKEN_PATH=\$HOME/.cache/huggingface/token OMNIVOICE_DATA_DIR=$DATA/data OMNIVOICE_CACHE_DIR=$DATA/models PATH=\$HOME/.local/bin:\$PATH"
+touch ~/.bashrc
+if ! grep -qF "OMNIVOICE_DATA_DIR=$DATA/data" ~/.bashrc; then
+  { echo "$ENV_LINE"; cat ~/.bashrc; } > ~/.bashrc.new && mv ~/.bashrc.new ~/.bashrc
+fi
+eval "$ENV_LINE"
+mkdir -p "$DATA/data" "$DATA/models"
+[[ -f $HF_TOKEN_PATH ]] && chmod 600 "$HF_TOKEN_PATH"
+
+say "GPU"
+nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
+df -h "$ROOT" | tail -1
+
+say "System packages"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq git ffmpeg psmisc build-essential fonts-noto-cjk curl ca-certificates tmux > /dev/null
+command -v uv > /dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
+
+say "Dub Anything and the pinned VoiceStudio"
+[[ -d $REPO/.git ]] || git clone "$REPO_URL" "$REPO"
+cd "$REPO"
+git pull --ff-only
+git config core.hooksPath .githooks
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+say "Watchdog: stops this box when it is left alone (docs/cloud.md)"
+bash scripts/cloud_watchdog.sh
+
+say "Python environments"
+uv python install 3.12
+"$(uv python find 3.12)" scripts/setup.py
+PY=$REPO/vendor/VoiceStudio/.venv/bin/python
+"$PY" -c "import torch; assert torch.cuda.is_available(), 'CUDA not available'; print('torch', torch.__version__, torch.cuda.get_device_name(0))"
+
+say "Backend"
+"$PY" scripts/backend.py start
+curl -fsS "$API/health"; echo
+
+post() { curl -fsS -X POST "$API$1" -H 'Content-Type: application/json' ${2:+-d "$2"}; echo; }
+wait_models() {
+  while curl -fsS "$API/models/install/status" | grep -q '"downloading"'; do sleep 20; done
+  curl -fsS "$API/models/install/status"; echo
+}
+
+say "Models (~6 GB)"
+# audio.cpp (Sortformer, optional; 4.9 GB) is left out: its runtime failed its
+# self-check on the nvidia/cuda:12.8.1-runtime-ubuntu22.04 image (exit code
+# 127, December 2026), and pyannote does the diarisation.
+for r in k2-fsa/OmniVoice Systran/faster-whisper-large-v3; do
+  post /models/install "{\"repo_id\":\"$r\"}"
+done
+wait_models
+du -sh "$DATA"/models/models--* || true
+
+say "pyannote"
+if "$REPO/vendor/VoiceStudio/.venv/bin/hf" auth whoami > /dev/null 2>&1; then
+  post /models/install '{"repo_id":"pyannote/speaker-diarization-3.1"}'
+  wait_models
+  # The audio.cpp bundle can switch diarisation to Sortformer: select pyannote
+  # again, and keep large-v3 across restarts. The profile takes a tier for TTS
+  # and ASR only ("applicable_families"): one for diarisation is refused with
+  # 409, and pyannote stays selected without it.
+  post /engines/diarisation/select '{"engine_id":"pyannote"}'
+  curl -fsS -X PUT "$API/api/settings/performance-profile" -H 'Content-Type: application/json' \
+    -d '{"tier":"quality","family":"asr"}' > /dev/null && echo "ASR profile: quality"
+else
+  echo "No Hugging Face token at $HF_TOKEN_PATH, or it was refused. Copy the user's token file"
+  echo "there (docs/cloud.md) or run $REPO/vendor/VoiceStudio/.venv/bin/hf auth login"
+  echo "(read token, with the pyannote licences accepted), then run this script again."
+fi
+
+if (( AMERICAN )); then
+  say "American voice: IndexTTS 2.5 and Chatterbox"
+  post /engines/sidecar/indextts2/install
+  while curl -fsS "$API/engines/sidecar/indextts2/install/status" | grep -qE '"(running|installing|downloading|pending)"'; do sleep 30; done
+  curl -fsS "$API/engines/sidecar/indextts2/install/status"; echo
+  [[ -d vendor/chatterbox ]] || git clone --depth 1 https://github.com/resemble-ai/chatterbox vendor/chatterbox
+fi
+
+say "Done"
+"$PY" scripts/backend.py status
+df -h "$ROOT" | tail -1

@@ -53,6 +53,13 @@ cloned or shared are final.
   `python scripts/setup.py` (`python3` on macOS/Linux) initializes the pinned
   `vendor/VoiceStudio` submodule and installs its Python environment. Use
   `--init-only` to update sources while keeping an existing GPU environment.
+- With no suitable GPU on this machine, the job can run on a rented Linux
+  NVIDIA box that you direct over SSH: read [docs/cloud.md](docs/cloud.md)
+  first. The user agrees to each rental. Their account may hold other agents'
+  boxes: label yours `dub-anything/<slug>` when you rent it, never stop or
+  destroy a box with another label or none, and destroy yours once the dub is
+  verified beside the original. Rent it with its watchdog, which stops a box
+  left alone.
 - A job's working files are in its own folder, `work/jobs/<slug>/`. What is
   worth keeping sits at its top: `job.json`, report and `NOTES.md`, its cast
   (`voices.json`, `voices/`), each part's work (`parts/NN/`) and `scratch/`.

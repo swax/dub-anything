@@ -1,0 +1,211 @@
+# A rented GPU box
+
+When the machine at hand has no suitable GPU, run the job on a rented Linux
+NVIDIA box and direct it over SSH. Everything runs on the box: the scripts read
+the backend's job folders directly, so the repo, VoiceStudio, the models and the
+job all live there. Your machine keeps the library original, gets the delivered
+file back, and keeps the job's notes, cast and scripts.
+
+Checked on [Vast.ai](https://vast.ai) with a single RTX 3090 (December 2026).
+A half-hour episode in the actor's voice, with signs, took 48 minutes of machine
+work there and 2.3 billed hours with setup and directing: about $0.67 at
+$0.26/hour. Directing is the bottleneck, and at that rate an idle hour costs
+little, but a box nobody watches bills all night: rent it with the
+[watchdog](#if-you-go-away-the-watchdog). Another provider's Ubuntu box works
+the same way from "Set up the box" on (without the watchdog, which uses Vast's
+API).
+
+While the box exists, the source video and the voice references sit on a
+third party's hardware. Tell the user so before the first rental.
+
+## What the user does
+
+- A Vast.ai account with credit, and their SSH public key on it.
+- The API key: they run `vastai set api-key <key>` themselves. Never handle it.
+- Agree to each rental: show them the offer, its hourly price and its bandwidth
+  prices, and rent when they say so.
+- A Hugging Face login on their own machine (`hf auth login`), from the account
+  that accepted the pyannote licences. Its token file is copied to each box
+  (below); they agree to that once.
+- The backend's model-licence prompts ([setup](setup.md#5-models-15-gb)).
+
+## Label every box
+
+The account may be shared with agents working on other projects, and
+`vastai show instances` lists every box on it. The label says whose each is:
+
+- **Label at rental:** `--label dub-anything/<slug>`, with the job's slug. For a
+  box rented without one: `vastai label instance <id> dub-anything/<slug>`.
+- **Act only on your own label.** `vastai show instances --label
+  dub-anything/<slug>` finds yours. Never stop, reboot, relabel or destroy a box
+  with another label or none (`--label ''` lists those). If one looks
+  abandoned, tell the user rather than touching it.
+- **Destroy by ID, after checking its label,** and destroy rather than stop when
+  the job is done: a stopped box keeps billing for its disk and can lose its GPU
+  to another renter.
+- **Record the instance ID and label in the job's `NOTES.md`.** Vast's invoices
+  (`vastai show invoices-v1 --charges`) name only the instance ID, so that
+  record is how a charge is traced back to its job.
+
+## Choose and rent
+
+`uv tool install vastai` installs the CLI. Searching works without the API key.
+
+- **Spec:** one 24 GB card (RTX 3090 or 4090), a verified host, a driver with
+  CUDA 12.8 or later, 8 or more vCPUs, 32 GB of RAM, and a 150 GB disk: room
+  for the environments, the models and a film's working files.
+- **Prices beyond the hourly rate:** disk and bandwidth vary many times over
+  between hosts. A fresh box downloaded 26 GB for the actor's voice alone, and
+  the American voice adds about 15 GB. Prefer hosts cheap on both.
+- **Skip hosts where Hugging Face is blocked** (mainland China, Hong Kong): the
+  models won't download.
+
+```bash
+vastai search offers 'gpu_name=RTX_3090 num_gpus=1 verified=true rentable=true cuda_vers>=12.8 reliability>=0.98 cpu_cores_effective>=8 cpu_ram>=31 disk_space>=150 inet_down>=300 inet_up>=200 geolocation notin [CN,HK]' -o 'dph_total' --storage 150
+vastai create instance <offer id> --image nvidia/cuda:12.8.1-runtime-ubuntu22.04 --disk 150 --ssh --direct \
+  --label dub-anything/<slug> --env '-e DUB_LABEL=dub-anything/<slug>' --onstart scripts/cloud_onstart.sh
+vastai show instance <id>      # until its status is "running"
+vastai ssh-url <id>
+```
+
+That image is a plain Ubuntu 22.04 with CUDA 12.8. `--onstart` gives the box a
+startup script that starts the [watchdog](#if-you-go-away-the-watchdog) at the
+first boot and after every restart (fetched from GitHub until setup has cloned
+the repo; Vast caps a startup script at about 4 KB, too small for the watchdog
+itself), and `DUB_LABEL` tells it whose box it is. Billing starts when the box
+comes up. A host's direct SSH port can time out; Vast's relay (`ssh_host` and
+`ssh_port` in `vastai show instance <id> --raw`) works then, and sometimes
+needs a second connection attempt. Keep the box's SSH settings (host, port,
+`User root`, a `known_hosts` of its own, `ConnectionAttempts 4`) in a config
+file under `work/cloud/`, so every command is `ssh -F <that file> box '...'`.
+
+## Set up the box
+
+The gated pyannote model needs the user's Hugging Face token on the box. Copy
+their machine's token file across first, without opening or printing it (on
+Windows it is `%USERPROFILE%\.cache\huggingface\token`):
+
+```bash
+ssh -F <config> box 'mkdir -p -m 700 ~/.cache/huggingface'
+scp -F <config> ~/.cache/huggingface/token box:.cache/huggingface/token
+scp -F <config> scripts/cloud_setup.sh box:/workspace/
+ssh -F <config> box 'bash /workspace/cloud_setup.sh'        # --american for both voices
+```
+
+It follows [setup.md](setup.md)'s Linux path: system packages, uv, the repo and
+the pinned VoiceStudio under `/workspace/dub-anything`, the backend, and the
+models, then pyannote with that token. Each step skips what is already done, so
+run it again after a failure. A working backend took about five minutes, and
+setup about fifteen in all.
+
+With no token file there, the user can type one in instead (a read token,
+answering `n` to the git-credential question), then the script runs again:
+
+```bash
+ssh -t -F <config> box /workspace/dub-anything/vendor/VoiceStudio/.venv/bin/hf auth login
+```
+
+The token goes with the box when it is destroyed. A read-only token kept for
+rented boxes limits what a host could do with it while the box exists. The
+model-licence acknowledgements stay the user's, as in setup.md: show them the
+terms and record acceptance only after their answer.
+
+- The script exports `OMNIVOICE_DATA_DIR`, `OMNIVOICE_CACHE_DIR` and
+  `HF_TOKEN_PATH` at the top of `~/.bashrc`, above its "not interactive" guard.
+  A command sent over SSH still has to `source ~/.bashrc` first.
+- Without `HF_TOKEN_PATH` the backend can't see the login's token, and pyannote
+  fails with a 401.
+- VoiceStudio's optional audio.cpp runtime fails its self-check on that image.
+  The script leaves it out; pyannote does the diarisation.
+
+## Run the job on the box
+
+- **Upload the source** to `/workspace/videos/` with `scp` and compare its
+  SHA-256 with the library original's. Give `new` the uploaded copy, and write
+  the original's real path in the job's `NOTES.md`: the box's `job.json` only
+  knows the upload.
+- **A later episode of a show:** upload the earlier job's `voices.json`,
+  `voices/` and `NOTES.md` into `work/jobs/<its slug>/` on the box first, so
+  `--voices-from` finds them.
+- **Start the machine detached,** so it outlives the SSH command:
+
+  ```bash
+  ssh -F <config> box 'cd /workspace/dub-anything && source ~/.bashrc && setsid -f nohup vendor/VoiceStudio/.venv/bin/python scripts/dub_anything.py run <slug> --watch >> /workspace/run.log 2>&1 < /dev/null'
+  ```
+
+  Follow `/workspace/run.log` (`tail -F` over SSH, filtered to the step lines,
+  `BLOCKED` and errors). `run --watch` exits when every part left is waiting on
+  you; start it the same way after you mark a part ready or fix a block.
+- **Direct over SSH.** Run `asr_words.py`, `voices.py`, `frames.py` and
+  `check.py` on the box, and copy frames and sign previews down to look at
+  them. Write each `script.json` on your machine and copy it up. `check.py`
+  rewrites the script when it moves window edges, so copy the box's version
+  back before you edit it again.
+- **Copy each finished script and the cast back as you go** (`voices.json` and
+  `voices/` after each casting change). A box lost before delivery takes
+  everything else with it.
+
+## If you go away: the watchdog
+
+A box keeps billing whether or not anyone directs it. When the PC that directs
+it shuts down or sleeps, or the session ends, nothing is left to stop it: one
+ran ten hours that way. Vast has no idle timeout of its own, so
+`scripts/cloud_watchdog.sh` runs on the box and stops it (`state: stopped`,
+through Vast's API with the instance's own key):
+
+- **after 30 minutes with no SSH connection and nothing running**: GPU
+  utilisation under 5% and the container's CPU under a quarter of a core, or
+- **after 6 hours with no SSH connection, busy or not**: a hung render.
+
+An open SSH connection keeps the box up, and the `tail -F` on `run.log` holds
+one open while you direct. sshd is set to drop a client that vanished (a PC that
+lost power or slept) within three minutes, so that one stops counting. A render
+already running finishes before the box stops.
+
+Stopped, not destroyed: the disk and the job stay (billed for storage only),
+and the box resumes where it was. Before it stops the box the watchdog checks
+that the instance is `dub-anything/<slug>`: its label on Vast, or `DUB_LABEL`
+when the instance key may not read the label. The key acts on that one
+instance only, and the watchdog never prints it.
+
+- **Starting it:** `--onstart` at rental, as above. `cloud_setup.sh` starts it
+  too, for a box rented without that, and a second start leaves the running
+  one be. Either prints `will stop instance <id> (<label>) when it is left
+  alone`, or a warning with the reason it can't.
+- **What it sees:** `bash /workspace/dub-anything/scripts/cloud_watchdog.sh status`;
+  its log is `/workspace/watchdog.log`.
+- **Leaving the box to work alone longer** (a long render overnight, on the
+  user's say): hold it until a time, then it applies again:
+  `date -d '+10 hours' +%s > /workspace/watchdog.hold`.
+- **Waiting a long time with a connection open** (the user is away, and the
+  watch on `run.log` keeps running): the watchdog can't tell. Stop the watch,
+  or stop the box yourself after checking its label.
+
+To resume a stopped box:
+
+```bash
+vastai show instances --label dub-anything/<slug>   # its status: stopped or exited
+vastai start instance <id>                          # waits while the host's GPU is rented
+vastai show instance <id> --raw                     # the SSH host and port may change
+ssh -F <config> box 'tail -n 5 /workspace/watchdog.log'
+ssh -F <config> box 'cd /workspace/dub-anything && source ~/.bashrc && vendor/VoiceStudio/.venv/bin/python scripts/backend.py start'
+```
+
+Then start `run --watch` as above. If the host's GPU stays rented to someone
+else, Vast can still copy data off a stopped instance
+([data movement](https://vast.ai/docs/gpu-instances/data-movement)); or start
+over on another box from what you copied back.
+
+## Deliver and tear down
+
+1. Delivery publishes `<name> (dubbed)` beside the uploaded copy on the box.
+   Copy it into the library folder under a temporary name, compare its SHA-256
+   with `delivered.published` in the box's `job.json`, then rename it. Never
+   copy over a file that is already there.
+2. Copy what the job keeps to `work/cloud/jobs/<slug>/` on your machine:
+   `job.json`, `report.md`, `NOTES.md`, `voices.json`, `voices/`, `parts/`,
+   `scratch/` and `bulk/logs/`. The next episode casts from these.
+3. Check the box's label, then `vastai destroy instance <id>`, and confirm with
+   `vastai show instances`. Everything `cleanup` would delete goes with the box.
+4. Note the delivered path, its hash, the instance ID and what it cost in the
+   job's `NOTES.md` (`vastai show invoices-v1 --charges`).
