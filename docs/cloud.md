@@ -22,12 +22,23 @@ third party's hardware. Tell the user so before the first rental.
 
 - A Vast.ai account with credit, and their SSH public key on it.
 - The API key: they run `vastai set api-key <key>` themselves. Never handle it.
-- Agree to each rental: show them the offer, its hourly price and its bandwidth
-  prices, and rent when they say so.
+- Agree to each rental, and to the model terms that box needs, in **one
+  question per dub**: the offer, its hourly price and bandwidth prices, the
+  rough total, and the terms of each model the backend marks `required` (for the
+  actor's voice, OmniVoice's: non-commercial weights; IndexTTS's too with the
+  American voice), with a link. On their yes, rent, and pass the terms to setup
+  (`--accept-terms`). Then run the dub to the end without stopping to ask; the
+  next question is the listen list. The terms are identified by the
+  fingerprint the backend reports (`/models/licenses/acceptance/<repo>`); keep
+  the one the user last accepted in `work/NOTES.md`, and if a box shows another,
+  the terms changed: show them before accepting. A user can also set a standing
+  limit ("any box up to this hourly price, without asking"): note it in
+  `work/NOTES.md`, rent within it, and tell them which box you picked, its
+  price and the expected total. The same goes for replacing a box that proved
+  bad.
 - A Hugging Face login on their own machine (`hf auth login`), from the account
   that accepted the pyannote licences. Its token file is copied to each box
   (below); they agree to that once.
-- The backend's model-licence prompts ([setup](setup.md#5-models-15-gb)).
 
 ## Label every box
 
@@ -59,14 +70,48 @@ The account may be shared with agents working on other projects, and
   the American voice adds about 15 GB. Prefer hosts cheap on both.
 - **Skip hosts where Hugging Face is blocked** (mainland China, Hong Kong): the
   models won't download.
+- **Check where a host really is.** The listed location is the host's word. One
+  listed in the United States had its address in mainland China and reached the
+  internet through a proxy: uploads at 1.2 MB/s, four seconds for every SSH
+  command, Hugging Face at a fifth of the advertised speed. Another, listed in
+  Europe, had its address in China as well. `scripts/cloud_offers.py` runs the
+  search below and looks up each offer's public address, marking with `!` the
+  ones that are in another country than their listing or can't reach Hugging
+  Face.
 
 ```bash
+python scripts/cloud_offers.py [--max-price 0.40]   # the search below, with each host's real location
 vastai search offers 'gpu_name=RTX_3090 num_gpus=1 verified=true rentable=true cuda_vers>=12.8 reliability>=0.98 cpu_cores_effective>=8 cpu_ram>=31 disk_space>=150 inet_down>=300 inet_up>=200 geolocation notin [CN,HK]' -o 'dph_total' --storage 150
 vastai create instance <offer id> --image nvidia/cuda:12.8.1-runtime-ubuntu22.04 --disk 150 --ssh --direct \
   --label dub-anything/<slug> --env '-e DUB_LABEL=dub-anything/<slug>' --onstart scripts/cloud_onstart.sh
 vastai show instance <id>      # until its status is "running"
 vastai ssh-url <id>
 ```
+
+- **Keep the instance's key out of sight.** `create instance` answers with the
+  new instance's ID (`new_contract`) and its own API key (`instance_api_key`,
+  the one the watchdog uses). Print only the ID and `success`: filter the reply
+  rather than showing it, and never write the key into notes or logs.
+- **On Windows, set `PYTHONUTF8=1`** for the CLI: `vastai show instances` and
+  `show user` otherwise stop on a character the console's code page lacks
+  (`'charmap' codec can't encode`).
+- **An instance that stays `loading` was never started.** When another renter
+  takes the GPU between the search and the rental, the instance is created
+  stopped (`intended_status: stopped` in `show instance --raw`), and `vastai
+  start instance` answers "Required resources are currently unavailable". It
+  bills for its disk while it waits. Destroy it (after checking its label) and
+  rent the next offer.
+- **Try the box before you load it.** As soon as it runs, check the GPU, time a
+  download from Hugging Face and an upload of a few tens of megabytes, and see
+  how long one SSH command takes:
+
+  ```bash
+  ssh -F <config> box 'nvidia-smi --query-gpu=name,memory.total --format=csv,noheader; curl -sL -o /dev/null -m 40 --range 0-314572799 -w "%{speed_download} B/s\n" https://huggingface.co/Systran/faster-whisper-large-v3/resolve/main/model.bin'
+  ```
+
+  A good box downloads at tens of megabytes a second and answers in about a
+  second. One that doesn't costs more in waiting than the minutes already
+  billed: destroy it and rent another before the token or the source goes up.
 
 That image is a plain Ubuntu 22.04 with CUDA 12.8. `--onstart` gives the box a
 startup script that starts the [watchdog](#if-you-go-away-the-watchdog) at the
@@ -89,14 +134,29 @@ Windows it is `%USERPROFILE%\.cache\huggingface\token`):
 ssh -F <config> box 'mkdir -p -m 700 ~/.cache/huggingface'
 scp -F <config> ~/.cache/huggingface/token box:.cache/huggingface/token
 scp -F <config> scripts/cloud_setup.sh box:/workspace/
-ssh -F <config> box 'bash /workspace/cloud_setup.sh'        # --american for both voices
+ssh -F <config> box 'bash /workspace/cloud_setup.sh --accept-terms k2-fsa/OmniVoice=<fingerprint>'   # --american for both voices
 ```
 
 It follows [setup.md](setup.md)'s Linux path: system packages, uv, the repo and
 the pinned VoiceStudio under `/workspace/dub-anything`, the backend, and the
 models, then pyannote with that token. Each step skips what is already done, so
 run it again after a failure. A working backend took about five minutes, and
-setup about fifteen in all.
+setup about fifteen in all. Run it detached (`setsid -f nohup bash
+/workspace/cloud_setup.sh ... > /workspace/setup.log 2>&1 < /dev/null`) and
+follow the log, so a dropped connection doesn't stop it halfway.
+
+The script clones the repo from GitHub. To run commits your machine has and
+GitHub doesn't (a fix made for this job), give the box the repo first, then
+start the script, which only pulls fast-forward and so keeps them:
+
+```bash
+ssh -F <config> box 'apt-get update -qq && apt-get install -y -qq git && git clone -q https://github.com/swax/dub-anything.git /workspace/dub-anything'
+GIT_SSH_COMMAND="ssh -F <config>" git push box:/workspace/dub-anything HEAD:refs/heads/pc
+ssh -F <config> box 'cd /workspace/dub-anything && git merge --ff-only pc'
+```
+
+Later fixes go up the same way while the job runs (a script is read afresh by
+each tool that starts).
 
 With no token file there, the user can type one in instead (a read token,
 answering `n` to the git-credential question), then the script runs again:
@@ -107,8 +167,10 @@ ssh -t -F <config> box /workspace/dub-anything/vendor/VoiceStudio/.venv/bin/hf a
 
 The token goes with the box when it is destroyed. A read-only token kept for
 rented boxes limits what a host could do with it while the box exists. The
-model-licence acknowledgements stay the user's, as in setup.md: show them the
-terms and record acceptance only after their answer.
+model-licence acknowledgements stay the user's, as in setup.md: `--accept-terms`
+records only terms the user said yes to for this box, and only while the box
+shows those exact terms. It prints any model still waiting for an answer;
+nothing renders until it has one.
 
 - The script exports `OMNIVOICE_DATA_DIR`, `OMNIVOICE_CACHE_DIR` and
   `HF_TOKEN_PATH` at the top of `~/.bashrc`, above its "not interactive" guard.

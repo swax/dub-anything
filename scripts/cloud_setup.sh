@@ -5,6 +5,10 @@
 #
 #   bash cloud_setup.sh              # actor's voice only
 #   bash cloud_setup.sh --american   # also IndexTTS 2.5 + Chatterbox (~15 GB more)
+#   bash cloud_setup.sh --accept-terms k2-fsa/OmniVoice=v2:<fingerprint>
+#     records the user's acceptance of a model's terms, only if the box shows
+#     those exact terms (that fingerprint); pass it only when the user has said
+#     yes to them for this box (docs/cloud.md, "What the user does").
 #
 # pyannote (speaker diarisation) needs a Hugging Face read token on the box, at
 # ~/.cache/huggingface/token: copy the user's token file there before running
@@ -25,7 +29,21 @@ REPO=$ROOT/dub-anything
 DATA=$ROOT/VoiceStudioData
 API=http://127.0.0.1:3900
 AMERICAN=0
-[[ "${1:-}" == "--american" ]] && AMERICAN=1
+TERMS=()
+while (($#)); do
+  case $1 in
+    --american) AMERICAN=1 ;;
+    --accept-terms)
+      TERMS+=("${2:?--accept-terms needs <repo>=<fingerprint>}")
+      shift
+      ;;
+    *)
+      echo "unknown option: $1" >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
 
 say() { printf '\n== %s\n' "$*"; }
 
@@ -113,6 +131,28 @@ if (( AMERICAN )); then
   curl -fsS "$API/engines/sidecar/indextts2/install/status"; echo
   [[ -d vendor/chatterbox ]] || git clone --depth 1 https://github.com/resemble-ai/chatterbox vendor/chatterbox
 fi
+
+say "Model terms"
+# Each model the backend marks "required" needs the user's acceptance on this
+# box before it renders. Record only the exact terms the user said yes to: a
+# fingerprint that differs means the terms changed, so show them again first.
+for item in ${TERMS[@]+"${TERMS[@]}"}; do
+  repo=${item%%=*} fingerprint=${item#*=}
+  state=$(curl -fsS "$API/models/licenses/acceptance/$repo")
+  if grep -q '"state":"accepted"' <<< "$state"; then
+    echo "$repo: already accepted"
+  elif grep -qF "\"fingerprint\":\"$fingerprint\"" <<< "$state"; then
+    post /models/licenses/accept "{\"repo_id\":\"$repo\",\"fingerprint\":\"$fingerprint\",\"accepted\":true}" > /dev/null
+    echo "$repo: accepted (the user's answer, these exact terms)"
+  else
+    echo "$repo: NOT accepted: its terms on this box differ from $fingerprint; show the user the new terms"
+  fi
+done
+RENDERS_WITH=(k2-fsa/OmniVoice)  # the actor's voice
+for repo in "${RENDERS_WITH[@]}"; do
+  curl -fsS "$API/models/licenses/acceptance/$repo" | grep -q '"state":"accepted"\|"state":"not_required"' ||
+    echo "$repo still needs the user's acceptance before anything renders (docs/cloud.md)"
+done
 
 say "Done"
 "$PY" scripts/backend.py status

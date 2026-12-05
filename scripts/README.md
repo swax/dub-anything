@@ -8,6 +8,7 @@ the tools produce evidence and render each part.
 | Task | Entry point |
 |---|---|
 | Initialize the pinned VoiceStudio fork and its Python environment | `scripts/setup.py` (`--init-only` for sources alone) |
+| Choose a box to rent: the offers that fit, with where each host really is | `scripts/cloud_offers.py` (any Python, no environment needed) |
 | Set up a rented Linux GPU box ([docs/cloud.md](../docs/cloud.md)) | `scripts/cloud_setup.sh`, run on the box |
 | Stop a rented box left alone (`status` shows what it sees) | `scripts/cloud_watchdog.sh`, run on the box; `scripts/cloud_onstart.sh` starts it at each boot |
 | Create, run, inspect, and finish a dub (or subtitles: `--voices none`) | `scripts/dub_anything.py` |
