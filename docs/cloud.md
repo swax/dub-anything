@@ -230,6 +230,18 @@ nothing renders until it has one.
   `draft.py` over them together, as the runner would, from a small script in
   the job's `scratch/`. On a box that took 90 minutes to split, twelve parts were
   drafted, and the main voices cast, before the split ended.
+- **Scan the signs on the CPU, beside the renders.** With `--signs` the runner
+  reads a part's text on the GPU only when no ready part is waiting to render,
+  so on a long film the scans pile up after the last render, and the signs
+  can't be translated until then. A GPU scan also holds the GPU lock while
+  ffmpeg decodes the part on the CPU: on an 8.8-core box the GPU sat idle for
+  four minutes a part while the renders waited. Run `signs.py` in an
+  environment with plain `onnxruntime` instead (`--with onnxruntime`; the OCR
+  then never takes the lock), niced, from a small script in the job's
+  `scratch/` that claims each part with `mkdir` before it scans it, so two
+  copies working from either end of the film never scan one part twice. Each
+  took 11-17 minutes a part at `--fps 1` beside the renders, and the signs were
+  translated while the parts rendered.
 - **Direct over SSH.** Run `asr_words.py`, `voices.py`, `frames.py` and
   `check.py` on the box, and copy frames and sign previews down to look at
   them. Write each `script.json` on your machine and copy it up. `check.py`

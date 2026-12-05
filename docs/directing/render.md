@@ -110,7 +110,19 @@ delivery of its line and ends where the actor stops:
   reference can miss most of a character's range: in one anime whose young voices
   all scored about 0.5 against each other, the references alone sent 45% of the
   lines to their fallback, a whole confession included ("nearer" a girl who had
-  one line in the scene); with both votes, 20%. The comparison reads katakana as hiragana, but a word
+  one line in the scene); with both votes, 20%. The decisions are cached in the
+  part's `refs/clean.json`, and other parts' cast lines are not in the key, so a
+  decision stays put while the show is directed. A part checked while a
+  character had only a few lines cast elsewhere keeps decisions made against
+  that thin centroid: in one film, twelve of a man's lines in a quiet room went
+  to his fallback as "nearer" the girl he spoke to, whose centroid then came from
+  one scene. Move the file aside and check the part again once the cast has
+  grown. In a quiet room the embeddings can still hear the room more than the
+  voice (his whispered lines "nearer" her, her lines "nearer" him); pitch settles
+  a man against a girl or a woman (`pitch.py`, or the window's median f0). When
+  pitch gives a window clearly to its own speaker and nothing else speaks in
+  it, the reference is safe: set that line's entry in `clean.json` to `null`
+  (keep a dip cut as `{"cut": t}`) before the part renders. The comparison reads katakana as hiragana, but a word
   Whisper writes in kana where `ja` has kanji still counts against it: write
   `ja` the way it is said when a short line falls back only for that. `generate` prints each line that
   falls back and why. A line whose window overlapped the next speaker came out
