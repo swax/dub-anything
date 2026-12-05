@@ -2,6 +2,7 @@
 
 import pathlib
 import sys
+import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -151,6 +152,42 @@ class FirstTakeGuardTests(unittest.TestCase):
         self.assertIsNone(lengths.guard_speed(1.1, 2.0))  # room to spare: natural pace
         self.assertEqual(lengths.guard_speed(1.2, 1.0), lengths.FILL_SPEED[1])  # never past fill's fastest
         self.assertIsNone(lengths.guard_speed(1.0, 0.0))
+
+    def test_a_quiet_reference_raises_the_bound(self):
+        self.assertAlmostEqual(lengths.first_take_bound(2.93, quiet=4.39), 4.39)
+        self.assertAlmostEqual(lengths.first_take_bound(2.4, quiet=2.5), 2.8)  # never lowers it
+        self.assertAlmostEqual(lengths.first_take_bound(2.4, quiet=None), 2.8)
+
+    def test_guard_speed_keeps_a_quiet_references_first_take_inside_its_room(self):
+        # A line that blocked a part: estimated 2.93 s (4.39 s with the gain) in 3.63 s of room, said in 4.10 s.
+        self.assertIsNone(lengths.guard_speed(2.93, 3.63))
+        speed = lengths.guard_speed(2.93, 3.63, quiet=4.39)
+        self.assertGreater(speed, 1.0)
+        self.assertLessEqual(lengths.at_speed(4.10, speed), 3.63)
+        self.assertIsNone(lengths.guard_speed(2.0, 3.63, quiet=2.2))  # a loud reference changes nothing
+
+    def test_reference_frames_with_omnivoices_gain_on_a_quiet_clip(self):
+        import numpy as np
+        import soundfile as sf
+
+        # One second of quiet speech, then a second just under the trim's -50 dBFS until raised.
+        clip = np.concatenate([np.full(24000, 0.05), np.full(24000, 0.002)]).astype("float32")
+
+        def trim(wav, sr, **kw):
+            return wav[:, wav[0].abs() > 10 ** (-50 / 20)]
+
+        fake_audio = SimpleNamespace(functional=SimpleNamespace(resample=lambda wav, sr, to: wav))
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(sys.modules, {"torchaudio": fake_audio}),
+            patch.object(lengths, "_omnivoice", return_value=(None, None, trim, None)),
+        ):
+            path = str(pathlib.Path(tmp) / "quiet.wav")
+            sf.write(path, clip, 24000)
+            self.assertEqual(lengths._ref_frames(path, 1.0), 25)  # the quiet second is trimmed away
+            self.assertEqual(lengths._ref_frames(path, 1.0, True), 50)  # raised to RMS 0.1, it stays
+            sf.write(path, clip * 4, 24000)  # loud enough already: no gain, the same either way
+            self.assertEqual(lengths._ref_frames(path, 2.0, True), lengths._ref_frames(path, 2.0))
 
     def test_fit_flags_a_short_estimate_that_fill_could_not_rescue(self):
         def flag(estimate, window):

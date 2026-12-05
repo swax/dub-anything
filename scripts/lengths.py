@@ -87,20 +87,27 @@ def room(lines, i, overflow=0.3):
     return line["end"] - line["start"] + borrow + overflow
 
 
-def first_take_bound(length):
+def first_take_bound(length, quiet=None):
     """How long a line's first take may come out, given its estimate (take_length).
     Estimates are typically within 0.2 s and nine in ten within 0.4 s, but a two- to
     four-word line runs 30-60% long: one estimated at 1.1 s came out at 1.63 s. A first
-    render that overflows publishes nothing, so one such line costs the whole pass."""
-    return length + max(0.4, 0.5 * length if length < 1.3 else 0.0)
+    render that overflows publishes nothing, so one such line costs the whole pass.
+    `quiet` is the estimate with OmniVoice's level raise on a quiet reference
+    (take_length with gain): the take can run that long however far it is from
+    `length`. In one film the only two first takes that overflowed, estimated at
+    2.74 and 2.93 s, ran 3.36 and 4.10 s; with the gain they were estimated at 3.43
+    and 4.39 s, and no take of 494 ran more than 0.4 s past its estimate."""
+    bound = length + max(0.4, 0.5 * length if length < 1.3 else 0.0)
+    return max(bound, quiet) if quiet else bound
 
 
-def guard_speed(length, available, exponent=SPEED_EXPONENT):
+def guard_speed(length, available, exponent=SPEED_EXPONENT, quiet=None):
     """The speed to ask of a take nobody has measured yet so that it still fits
-    `available` seconds if it runs as long as first_take_bound allows; None when it
-    fits at natural pace. Capped at fill's fastest: beyond that the text has to change
-    (fit_rows flags it). Fill re-times the published take against the actor afterwards."""
-    bound = first_take_bound(length)
+    `available` seconds if it runs as long as first_take_bound allows (`quiet` as
+    there); None when it fits at natural pace. Capped at fill's fastest: beyond that
+    the text has to change (fit_rows flags it). Fill re-times the published take
+    against the actor afterwards, so a guard that wasn't needed costs one more take."""
+    bound = first_take_bound(length, quiet)
     if available <= 0 or bound <= available:
         return None
     return min((bound / available) ** (1 / exponent), FILL_SPEED[1])
@@ -141,12 +148,18 @@ def _omnivoice():
     return RuleDurationEstimator(), add_punctuation, remove_silence_safe, _voicestudio_normalizer(backend)
 
 
+QUIET_RMS = 0.1  # OmniVoice raises a reference quieter than this to it before the silence trim
+
+
 @functools.lru_cache(maxsize=512)
-def _ref_frames(path, mtime):
+def _ref_frames(path, mtime, gain=False):
     """A reference's length in OmniVoice frames, prepared as OmniVoice prepares it
     (create_voice_clone_prompt): mono at 24 kHz, pauses over 0.2 s shortened and
-    the edges trimmed. (OmniVoice also raises a quiet clip's level before
-    trimming; leaving that out predicted rendered takes better.)"""
+    the edges trimmed. OmniVoice first raises a clip quieter than QUIET_RMS to it,
+    which only `gain` does here: on a quiet clip more of it then survives the
+    trim, and its takes come out longer. Leaving that out predicts most takes
+    better (docs/research.md, 27), but a quiet clip's take can then run a second
+    past the estimate, so the first take's guard covers both (first_take_bound)."""
     import soundfile as sf
     import torch
     import torchaudio
@@ -154,11 +167,14 @@ def _ref_frames(path, mtime):
     audio, sr = sf.read(path, dtype="float32")
     wav = torch.from_numpy(audio.mean(axis=1) if audio.ndim > 1 else audio)[None]
     wav = torchaudio.functional.resample(wav, sr, OMNIVOICE_SR)
+    rms = torch.sqrt(torch.mean(torch.square(wav))).item() if gain else QUIET_RMS
+    if 0 < rms < QUIET_RMS:
+        wav = wav * (QUIET_RMS / rms)
     wav = _omnivoice()[2](wav, OMNIVOICE_SR, mid_sil=200, lead_sil=100, trail_sil=200)
     return wav.size(-1) * OMNIVOICE_FPS // OMNIVOICE_SR
 
 
-def take_length(ref_audio, ref_text, text, speed=1.0, lang="en"):
+def take_length(ref_audio, ref_text, text, speed=1.0, lang="en", gain=False):
     """How long a take of `text` (in language `lang`) cloned from this reference
     will be, in seconds of trimmed speech (as speech_length measures it). OmniVoice
     fixes a take's length before generating it (omnivoice/utils/duration.py): the
@@ -169,10 +185,11 @@ def take_length(ref_audio, ref_text, text, speed=1.0, lang="en"):
     Anything under 2 s is stretched towards 2 s; takes speak about half of that
     stretch. Fitted on about 1,000 Japanese -> English takes: typically within
     0.2 s, nine in ten within 0.4 s, about as close as two takes of one line are
-    to each other."""
+    to each other. With `gain`, the reference is measured after OmniVoice's level
+    raise on a quiet clip (_ref_frames): the longest a first take may run."""
     estimator, add_punctuation, _, normalize = _omnivoice()
     ref = pathlib.Path(ref_audio)
-    frames = _ref_frames(str(ref), ref.stat().st_mtime)
+    frames = _ref_frames(str(ref), ref.stat().st_mtime, gain)
     text, ref_text = normalize(LANGUAGES[lang].speakable(text), lang), add_punctuation(ref_text)
     plain = estimator.estimate_duration(text, ref_text, frames, low_threshold=None)
     stretched = estimator.estimate_duration(text, ref_text, frames)

@@ -1240,14 +1240,15 @@ class PartRender:
         correction follows at_speed rather than assuming length changes in
         proportion to speed. IndexTTS's duration factor is exact: it does.
         An OmniVoice take nobody has measured also starts fast enough to stay in its
-        room if it runs as long as estimates have been wrong (guard_speed), whether
-        or not the actor's end is known: a first render that overflows on one short
-        line publishes nothing. The passes after it re-time the take as measured."""
+        room if it runs as long as estimates have been wrong, or as long as a quiet
+        reference can make it (guard_speed), whether or not the actor's end is
+        known: a first render that overflows on one line publishes nothing. The
+        passes after it re-time the take as measured."""
         mode, american, rendered = self.mode, self.american, self.rendered
         power = 1 / SPEED_EXPONENT if mode["predict_speed"] and not american else 1.0
         rows = zip(segments, ids, self.ends, self.lines, self.spans)
         for k, (seg, i, end, line, span) in enumerate(rows):
-            prev = rendered.get(i, {}).get("speed")
+            prev, quiet = rendered.get(i, {}).get("speed"), None
             speed, wav = prev, self.engine_take(i)
             compatible = reference_signature(rendered.get(i, {})) == reference_signature(settings[i])
             length = speech_length(wav) if wav.exists() and compatible else None
@@ -1266,10 +1267,11 @@ class PartRender:
                 ref = refs.get(i) or (voice_wav(selected), voices[selected].get("ref_text", ""))
                 # The prediction is at natural pace, whatever speed a lost take had.
                 length, prev, speed = take_length(*ref, line["text"], lang=self.tgt), None, None
+                quiet = take_length(*ref, line["text"], lang=self.tgt, gain=True)
             if end and length and abs(length - end) > FILL_TOL:
                 speed = _fill_speed(length, end, prev, power=power, measured=measured)
             if length and not measured and mode["predict_speed"] and not american and "speed" not in line:
-                guard = guard_speed(length, room(self.lines, k, self.args.overflow))
+                guard = guard_speed(length, room(self.lines, k, self.args.overflow), quiet=quiet)
                 if guard and guard > (speed or 1.0):
                     speed = guard
             if speed and abs(speed - 1) >= 0.01:

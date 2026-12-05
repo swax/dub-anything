@@ -469,7 +469,15 @@ originals per part.
     prospective set did not support a blanket predictor change, so the existing
     estimator remains. Review `SHORT?` against source words and deliberate
     pauses, then check an actual take. Do not expand an already complete
-    translation merely to satisfy the prediction.
+    translation merely to satisfy the prediction. The gained estimate still
+    bounds a first take: over one film's 494 kept takes it overpredicted a
+    little (mean -0.09 s), but no take ran more than 0.4 s past it, while 15
+    ran that far past the plain one. Those 15 included the only two first takes
+    that overflowed and failed their part's render (estimated 2.7 and 2.9 s,
+    said in 3.4 and 4.1 s). So `guard_speed` now starts a line fast enough to
+    fit even at the gained estimate, while `fit.py`'s flags keep the plain one.
+    Replayed on those lines, it sped up 4 more first takes of 496 (fill re-times
+    them) and left none over its room.
 
 28. **Separate each part once, and share it with the second voice.** VoiceStudio
     separated every upload with htdemucs, and `separate.py` then replaced those

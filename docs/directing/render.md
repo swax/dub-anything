@@ -138,7 +138,12 @@ delivery of its line and ends where the actor stops:
   Check source words, pauses and a measured take before expanding a complete
   translation or replacing a clean reference. Applying the gain to every
   prediction has not established a general improvement; keep actual fit and
-  protected onsets as the delivery gates.
+  protected onsets as the delivery gates. The first render does allow for it:
+  a line with a quiet reference starts fast enough to fit even at the gained
+  estimate, because one overflowing first take fails the whole part, and fill
+  re-times the take afterwards. A line `fit.py` passes can still be rejected
+  at its first render ("backend rejected timing", the part `BLOCKED`); shorten
+  it faithfully, and note that its reference was probably quiet.
 
   A matching controlled audition can supply an actual duration before the
   whole part renders. Use that evidence when the predictor is clearly wrong,
