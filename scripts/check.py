@@ -86,7 +86,7 @@ def check(name, apply=True, show_all=False):
     voice = render.get("voice", "actor") if isinstance(render, dict) else "actor"
     voices = [] if subs else job["voices"] if job else [voice]
     cast = None if subs else load_voices()
-    problems = runner.ready_problems(script, cast, american="american" in voices)
+    problems = runner.ready_problems(script, cast, american="american" in voices, actor="actor" in voices)
     if problems:
         print(f"== {name}\nstructure: {len(problems)} to fix")
         for problem in problems:

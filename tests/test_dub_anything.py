@@ -361,17 +361,31 @@ class ReadyPreflightTests(unittest.TestCase):
             with self.subTest(script=script):
                 self.assertIn(error, "\n".join(runner.ready_problems(script, {"speaker_a": {}})))
 
-    def test_valid_original_subtitle_overlap_and_shared_take_scripts(self):
+    def test_valid_original_and_overlapping_subtitle_scripts(self):
         self.assertEqual(runner.ready_problems({"lines": []}, {}), [])
-        # Subtitle jobs do not need a cast. Captions may overlap spoken lines,
-        # and deliberate repetitions may share an existing cached take.
+        # Subtitle jobs do not need a cast. Captions may overlap spoken lines.
         line = {"start": 0, "end": 2, "text": "Good morning."}
         script = {"lines": [line], "captions": [{**line, "start": 1}]}
         self.assertEqual(runner.ready_problems(script), [])
         # A source-only caption can deliberately omit its translated cue.
         script["captions"][0]["text"] = ""
         self.assertEqual(runner.ready_problems(script), [])
-        self.assertEqual(runner.ready_problems({"lines": [self.line(), self.line()]}, {"speaker_a": {}}), [])
+        self.assertEqual(runner.ready_problems({"lines": [line, line]}), [])
+
+    def test_repeated_dialogue_needs_distinct_take_ids_in_each_requested_voice(self):
+        cast = {"speaker_a": {}}
+        lines = [self.line(), self.line(start=3, end=4, text_us="Different wording.")]
+        script = {"lines": lines}
+        self.assertIn("actor lines[1] shares a take ID with lines[0]", runner.ready_problems(script, cast)[0])
+        self.assertEqual(runner.ready_problems(script, cast, american=True, actor=False), [])
+        lines[1]["take"] = 2
+        self.assertEqual(runner.ready_problems(script, cast, american=True), [])
+        lines[1].pop("take")
+        lines[1]["text_us"] = lines[0]["text"]
+        lines[1]["text"] = "Different wording."
+        self.assertIn(
+            "american lines[1] shares a take ID with lines[0]", runner.ready_problems(script, cast, american=True)[0]
+        )
 
     def test_american_override_is_checked_when_it_will_be_spoken(self):
         script = {"lines": [self.line(text_us=" ")]}

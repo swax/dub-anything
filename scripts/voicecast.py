@@ -153,11 +153,11 @@ def voice_wav(key, rebuild=False):
     return ref
 
 
-def line_id(line):
+def line_id(line, voices=None):
     """Stable id from voice + text, so retiming a line reuses its cached speech;
     changing the voice's clips in voices.json re-synthesizes its lines. A line
     repeated word for word needs `"take": n` on the repeats to get ids of its own."""
-    key = f"{line['voice']}|{voice_sig(line['voice'])}|{line['text']}"
+    key = f"{line['voice']}|{voice_sig(line['voice'], voices)}|{line['text']}"
     if line.get("take"):
         key += f"|take {line['take']}"
     return "L" + hashlib.sha1(key.encode()).hexdigest()[:10]

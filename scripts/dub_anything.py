@@ -1273,11 +1273,11 @@ def cmd_new(args):
     )
 
 
-def ready_problems(script, voices=None, american=False):
+def ready_problems(script, voices=None, american=False, actor=True):
     """Clear structural failures before a ready mark can queue a render.
 
-    None for voices means subtitles only. Overlap, cue order and repeated takes
-    are directing choices, so this does not reject them or inspect the media.
+    None for voices means subtitles only. Overlap and cue order are directing
+    choices. Each spoken occurrence needs its own ID in the backend request.
     """
     if not isinstance(script, dict):
         return ["script must be an object"]
@@ -1361,6 +1361,19 @@ def ready_problems(script, voices=None, american=False):
         problems += ass.layout_problems(script["subtitle_layout"])
     if "signs" in script:
         problems += ass.sign_problems(script["signs"])
+    if not problems and voices is not None:
+        for variant, enabled in (("actor", actor), ("american", american)):
+            if not enabled:
+                continue
+            seen = {}
+            for i, line in enumerate(derived_script(script, variant)["lines"]):
+                lid = line_id(line, voices)
+                if lid in seen:
+                    problems.append(
+                        f"{variant} lines[{i}] shares a take ID with lines[{seen[lid]}]; give the repeat a distinct take number"
+                    )
+                else:
+                    seen[lid] = i
     return problems
 
 
@@ -1379,7 +1392,7 @@ def cmd_ready(args):
             raise SystemExit(f"part {nn}: invalid script.json: {exc}") from exc
         if script is None:
             raise SystemExit(f"part {nn}: no script.json yet")
-        problems = ready_problems(script, voices, american="american" in job["voices"])
+        problems = ready_problems(script, voices, american="american" in job["voices"], actor="actor" in job["voices"])
         if problems:
             raise SystemExit(f"{name}: cannot mark ready:\n  " + "\n  ".join(problems))
         pending.append((name, script))
