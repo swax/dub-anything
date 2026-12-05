@@ -60,8 +60,11 @@ Apple GPUs. Directing's own are in [gotchas.md](gotchas.md).
   RapidOCR creates its first session. This can speed up models that calculate
   extremely small floating-point values. Compare the text and boxes on the
   same frames with a known-good scan before using that process for a whole part.
-- **With an AMD GPU (or on a Mac), Whisper runs on the CPU.** CTranslate2 has
-  no backend for either, so the tools that only listen (`asr_words.py`,
+- **Check which runtime will transcribe.** VoiceStudio can use PyTorch Whisper
+  on ROCm. The directing scripts call faster-whisper directly. Check
+  `ctranslate2.get_cuda_device_count()` in the Python environment that runs
+  them. When it returns zero, their automatic device selection uses the CPU.
+  In that configuration the tools that only listen (`asr_words.py`,
   `voices.py check`, `lineqa.py`, `qa.py`, the window check in `fit.py` and
   `generate`, `draft.py` with its speaker embeddings) don't wait for the GPU
   lock and run beside a render. They take the CPU instead: on a 12-core laptop

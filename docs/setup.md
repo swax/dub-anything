@@ -42,8 +42,12 @@ Git submodule; setup initializes it automatically.
   as for NVIDIA, with PyTorch swapped for AMD's ROCm build after `uv sync`
   (section 3). Integrated GPUs share system memory: 32 GB of RAM or more.
 - Tools as for NVIDIA (`winget install Git.Git astral-sh.uv Gyan.FFmpeg`).
-  `split.py` encodes with x264, and Whisper runs on the CPU: CTranslate2
-  (faster-whisper) has no AMD backend.
+  `split.py` encodes with x264. VoiceStudio can transcribe on supported Radeons
+  with PyTorch Whisper and its own Whisper checkpoint. The standalone directing
+  tools use faster-whisper and a CTranslate2 checkpoint. In the tested Windows
+  environment CTranslate2 4.4.0 reports zero GPU devices and uses the CPU, even
+  when ROCm PyTorch sees the Radeon. Newer CTranslate2 releases list separate
+  [ROCm builds and supported GPUs](https://opennmt.net/CTranslate2/hardware_support.html).
 
 ### Linux (NVIDIA), and Windows through WSL2
 - An NVIDIA GPU with ≥ 6 GB of VRAM and its driver. `nvidia-smi` should work.

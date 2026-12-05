@@ -17,8 +17,7 @@ LOG = logging.getLogger(__name__)
 
 
 def whisper_on_gpu():
-    """Whether Whisper runs on the GPU here. CTranslate2 has CUDA only: with an AMD
-    GPU or on a Mac it runs on the CPU."""
+    """Whether this CTranslate2 build sees a GPU for automatic device selection."""
     import ctranslate2
 
     return ctranslate2.get_cuda_device_count() > 0
