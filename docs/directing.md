@@ -355,7 +355,7 @@ The loop, in the order it runs:
 | `scripts/cast.py <name> ...` | Group lines across parts by voice, so each character gets one voice |
 | `scripts/voices.py spans\|add\|check\|sim\|score` | Build the cast: speech spans around candidate clips, add a voice (locked, for parallel directors), transcribe a reference clip by clip, compare references, score any stretch against the cast |
 | `scripts/frames.py <out.jpg> <video> <t>[:label] ...` | Labelled frame grid: who is on screen at each line |
-| `scripts/asr_words.py <clip> <t0> <t1>` | Careful re-listen of one stretch of a clip's vocals, with word timings and speech spans (also takes a wav; `--lang en` for English speech) |
+| `scripts/asr_words.py <clip> <t0> <t1> [<t0> <t1> ...]` | Careful re-listen of stretches of a clip's vocals (more clips, each with its pairs, may follow), with word timings and speech spans, in one turn on the GPU: while a job renders, each call waits minutes for the lock, so ask for every stretch in doubt at once (also takes a wav; `--lang en` for English speech) |
 | `scripts/second.py <clip> ... [--script]` | Two more recognisers over each line (ReazonSpeech and SenseVoice for Japanese, Parakeet and SenseVoice for English, Parakeet v3 and Canary for Spanish, the Korean Zipformer and SenseVoice for Korean, Zipformer CTC and SenseVoice for Chinese): flags lines where both disagree with Whisper (own environment) |
 | `scripts/edges.py <name> [--apply]` | Find windows that cut the actor mid-sound and move the clear ones; move touching windows onto the dip between the voices |
 | `scripts/tails.py <name>` | How long each line's original voice rings on: flashback echo, PA announcements, big rooms |
