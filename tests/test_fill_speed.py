@@ -154,17 +154,19 @@ class FirstTakeGuardTests(unittest.TestCase):
         self.assertIsNone(lengths.guard_speed(1.0, 0.0))
 
     def test_a_quiet_reference_raises_the_bound(self):
-        self.assertAlmostEqual(lengths.first_take_bound(2.93, quiet=4.39), 4.39)
-        self.assertAlmostEqual(lengths.first_take_bound(2.4, quiet=2.5), 2.8)  # never lowers it
+        self.assertAlmostEqual(lengths.first_take_bound(2.93, quiet=4.39), 4.39 + lengths.QUIET_MARGIN)
+        self.assertAlmostEqual(lengths.first_take_bound(2.4, quiet=2.4), 2.8)  # never lowers it
         self.assertAlmostEqual(lengths.first_take_bound(2.4, quiet=None), 2.8)
 
     def test_guard_speed_keeps_a_quiet_references_first_take_inside_its_room(self):
-        # A line that blocked a part: estimated 2.93 s (4.39 s with the gain) in 3.63 s of room, said in 4.10 s.
-        self.assertIsNone(lengths.guard_speed(2.93, 3.63))
-        speed = lengths.guard_speed(2.93, 3.63, quiet=4.39)
-        self.assertGreater(speed, 1.0)
-        self.assertLessEqual(lengths.at_speed(4.10, speed), 3.63)
-        self.assertIsNone(lengths.guard_speed(2.0, 3.63, quiet=2.2))  # a loud reference changes nothing
+        # Lines that blocked a part: (estimate, with the gain, room, said in).
+        for plain, quiet, room, said in ((2.93, 4.39, 3.63, 4.10), (3.24, 4.09, 3.79, 4.14), (2.74, 3.43, 3.06, 3.36)):
+            with self.subTest(said=said):
+                before = lengths.guard_speed(plain, room)
+                self.assertGreater(lengths.at_speed(said, before or 1.0), room)
+                speed = lengths.guard_speed(plain, room, quiet=quiet)
+                self.assertLessEqual(lengths.at_speed(said, speed), room)
+        self.assertIsNone(lengths.guard_speed(2.0, 3.63, quiet=2.2))  # little gain: room to spare as before
 
     def test_reference_frames_with_omnivoices_gain_on_a_quiet_clip(self):
         import numpy as np

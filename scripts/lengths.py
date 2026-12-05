@@ -87,18 +87,22 @@ def room(lines, i, overflow=0.3):
     return line["end"] - line["start"] + borrow + overflow
 
 
+QUIET_MARGIN = 0.3  # s; 19 in 20 natural-pace takes ran no longer past the quiet estimate
+
+
 def first_take_bound(length, quiet=None):
     """How long a line's first take may come out, given its estimate (take_length).
     Estimates are typically within 0.2 s and nine in ten within 0.4 s, but a two- to
     four-word line runs 30-60% long: one estimated at 1.1 s came out at 1.63 s. A first
     render that overflows publishes nothing, so one such line costs the whole pass.
     `quiet` is the estimate with OmniVoice's level raise on a quiet reference
-    (take_length with gain): the take can run that long however far it is from
-    `length`. In one film the only two first takes that overflowed, estimated at
-    2.74 and 2.93 s, ran 3.36 and 4.10 s; with the gain they were estimated at 3.43
-    and 4.39 s, and no take of 494 ran more than 0.4 s past its estimate."""
+    (take_length with gain): the take can run QUIET_MARGIN past that however far it
+    is from `length`. In one film the three first takes that overflowed were
+    estimated at 2.74, 2.93 and 3.24 s and ran 3.36, 4.10 and 4.14 s; with the gain
+    they were estimated at 3.43, 4.39 and 4.09 s, and no take of 494 ran more than
+    0.36 s past that estimate."""
     bound = length + max(0.4, 0.5 * length if length < 1.3 else 0.0)
-    return max(bound, quiet) if quiet else bound
+    return max(bound, quiet + QUIET_MARGIN) if quiet else bound
 
 
 def guard_speed(length, available, exponent=SPEED_EXPONENT, quiet=None):

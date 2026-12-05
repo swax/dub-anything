@@ -140,7 +140,7 @@ delivery of its line and ends where the actor stops:
   prediction has not established a general improvement; keep actual fit and
   protected onsets as the delivery gates. The first render does allow for it:
   a line with a quiet reference starts fast enough to fit even at the gained
-  estimate, because one overflowing first take fails the whole part, and fill
+  estimate plus 0.3 s, because one overflowing first take fails the whole part, and fill
   re-times the take afterwards. A line `fit.py` passes can still be rejected
   at its first render ("backend rejected timing", the part `BLOCKED`); shorten
   it faithfully, and note that its reference was probably quiet.
