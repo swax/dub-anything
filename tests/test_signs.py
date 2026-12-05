@@ -108,3 +108,67 @@ class ReviewedWithoutSignsTests(unittest.TestCase):
     def test_none_needs_its_reason(self):
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(SystemExit):
             self.run_none(Path(tmp), "--none", "  ")
+
+
+class SetSignsTests(unittest.TestCase):
+    SIGN = {"start": 1.0, "end": 4.0, "text": "Closed today", "box": [0.2, 0.1, 0.6, 0.3]}
+
+    def part(self, root, script=None):
+        work = root / "work/sample-03"
+        work.mkdir(parents=True)
+        if script is not None:
+            (work / "script.json").write_text(json.dumps(script), encoding="utf-8")
+        return work
+
+    def script_of(self, work):
+        return json.loads((work / "script.json").read_text(encoding="utf-8"))
+
+    def test_only_the_signs_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lines = [{"start": 0, "end": 1, "voice": "speaker_a", "ja": "はい", "text": "Yes."}]
+            work = self.part(Path(tmp), {"note": "kept", "lines": lines, "signs": [self.SIGN, self.SIGN]})
+            layout = [{"start": 1, "end": 4, "top": 0.2}]
+            counts = signs.set_signs(work, {"signs": [self.SIGN], "subtitle_layout": layout, "lines": []})
+            self.assertEqual(counts, {"signs": (2, 1), "subtitle_layout": (0, 1)})
+            self.assertEqual(
+                self.script_of(work), {"note": "kept", "lines": lines, "signs": [self.SIGN], "subtitle_layout": layout}
+            )
+            signs.set_signs(work, [])  # a bare list is the signs; an empty one takes them out
+            self.assertEqual(self.script_of(work), {"note": "kept", "lines": lines, "subtitle_layout": layout})
+
+    def test_a_sign_that_cannot_be_drawn_changes_nothing(self):
+        for bad, error in (
+            ({**self.SIGN, "box": [200, 100, 600, 300]}, "signs[1].box must be"),
+            ({k: v for k, v in self.SIGN.items() if k != "box"}, "signs[1].box must be"),
+            ({**self.SIGN, "box_end": [0.6, 0.1, 0.2, 0.3]}, "signs[1].box_end must be"),
+            ({**self.SIGN, "place": "beside"}, "signs[1].place must be one of"),
+            ({**self.SIGN, "text": " "}, "signs[1].text must be nonblank"),
+            ({**self.SIGN, "end": 1.0}, "signs[1] needs 0 <= start < end"),
+            ({**self.SIGN, "seen": [3.0, 2.0]}, "signs[1].seen must be"),
+            ({**self.SIGN, "width": 0}, "signs[1].width must be"),
+        ):
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as tmp:
+                work = self.part(Path(tmp), {"lines": []})
+                with self.assertRaises(ValueError) as refused:
+                    signs.set_signs(work, [self.SIGN, bad])
+                self.assertIn(error, str(refused.exception))
+                self.assertEqual(self.script_of(work), {"lines": []})
+        moving = {**self.SIGN, "box_end": [0.3, 0.1, 0.7, 0.3], "seen": [1.5, 3.0], "place": "below", "size": 0.8}
+        self.assertEqual(signs.ass.sign_problems([self.SIGN, moving]), [])
+
+    def test_a_part_without_a_script_is_refused_from_the_command_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            work = self.part(root)
+            new = root / "new.json"
+            new.write_text(json.dumps([self.SIGN]), encoding="utf-8")
+            with (
+                patch.object(core, "WORK", root / "work"),
+                patch.object(sys, "argv", ["signs.py", work.name, "--set", str(new)]),
+                patch.object(sys, "stdout", Mock()),
+                patch.object(signs.subs, "size", side_effect=AssertionError("the picture was read")),
+                self.assertRaises(SystemExit) as stopped,
+            ):
+                signs.main()
+            self.assertIn("write the part's script first", str(stopped.exception))
+            self.assertFalse((work / "script.json").exists())

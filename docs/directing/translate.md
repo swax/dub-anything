@@ -171,3 +171,12 @@ Part of [directing a dub](../directing.md): read its file formats and workflow o
   a long video with parts marked ready, delivery waits for it after the last
   render. Run `signs.py` on the parts yourself while the renders go (it takes
   turns with them on the GPU) and place the signs meanwhile.
+  When somebody else may still be editing a part's lines (a parallel director,
+  or you, rewording after QA), don't save the whole script to add its signs:
+  write them to a file of their own, a JSON list (or `{"signs": [...],
+  "subtitle_layout": [...]}`), and merge it with
+  `scripts/signs.py <part> --set <file>`. It changes those fields alone, keeps
+  an edit to the lines saved at the same moment, and refuses a sign that could
+  not be drawn (a box in pixels, a missing box, an unknown `place`), which would
+  otherwise stop assembly after the last render. `check.py` reports the same
+  faults in a script's signs.

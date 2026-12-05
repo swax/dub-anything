@@ -108,6 +108,7 @@ import subprocess
 import sys
 import time
 
+import ass
 import backend
 import core
 import gpu
@@ -1238,7 +1239,7 @@ def ready_problems(script, voices=None, american=False):
                         fallback_voice({"voice": key}, mode, voices)
                     except ValueError as error:
                         problems.append(f"render.fallback_voices[{key}]: {error}")
-    for field in ("lines", "captions", "subtitle_layout"):
+    for field in ("lines", "captions"):
         if field not in script and field != "lines":
             continue
         entries = script.get(field)
@@ -1269,13 +1270,6 @@ def ready_problems(script, voices=None, american=False):
             if field == "lines" and "speed" in line:
                 if not finite(line["speed"]) or not FILL_SPEED[0] <= line["speed"] <= FILL_SPEED[1]:
                     problems.append(f"{label}.speed must be finite and between {FILL_SPEED[0]} and {FILL_SPEED[1]}")
-            if field == "subtitle_layout":
-                if not finite(line.get("top")) or not 0 <= line["top"] <= 1:
-                    problems.append(f"{label}.top must be a finite picture-height fraction from 0 to 1")
-                left, right = line.get("left", 0), line.get("right", 1)
-                if not (finite(left) and finite(right) and 0 <= left < right <= 1):
-                    problems.append(f"{label} needs finite picture-width fractions with 0 <= left < right <= 1")
-                continue
             if not isinstance(line.get("text"), str):
                 problems.append(f"{label}.text must be text")
             elif field == "lines" and not line["text"].strip():
@@ -1292,6 +1286,10 @@ def ready_problems(script, voices=None, american=False):
                 if american and "text_us" in line:
                     if not isinstance(line["text_us"], str) or not line["text_us"].strip():
                         problems.append(f"{label}.text_us must be nonblank text")
+    if "subtitle_layout" in script:
+        problems += ass.layout_problems(script["subtitle_layout"])
+    if "signs" in script:
+        problems += ass.sign_problems(script["signs"])
     return problems
 
 

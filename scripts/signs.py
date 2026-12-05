@@ -4,6 +4,7 @@ Usage: scripts/signs.py <clip> [--fps 2] [--from T0] [--to T1]   (after `dub.py 
        scripts/signs.py <clip> --video <part.mp4> --source ja --target en   (without audio prep)
        scripts/signs.py <clip> --preview [SIGN ...]
        scripts/signs.py <clip> [--video <part.mp4> --source ja --target en] --none "<reason>"
+       scripts/signs.py <clip> --set <signs.json>   (VoiceStudio's Python will do: the picture isn't read)
 
 Candidates for the director to translate into a part's "signs" (see
 docs/directing/translate.md, "Translate the text in the picture"). Most text in a picture is clutter; the director
@@ -31,6 +32,11 @@ picture) and prints the candidates.
 frame from the middle of each sign, or of the signs given by number (1 is the
 first), and tiles them in <part>/signs/preview-N.jpg: check that each
 sits where it should and nothing collides. No GPU.
+
+--set puts a file's signs into the part's script.json: a JSON list of signs, or
+{"signs": [...], "subtitle_layout": [...]} (an empty list takes the field out).
+Only those fields change, so the one placing the signs never overwrites lines
+somebody else is still editing, and a sign that could not be drawn is refused.
 """
 
 import argparse
@@ -45,7 +51,7 @@ import sys
 import numpy as np
 
 import ass
-from core import bulk_of, part_dir, part_name, save_json
+from core import bulk_of, part_dir, part_name, save_json, update_json
 import subs
 from languages import LANGUAGES, pair_of
 
@@ -343,6 +349,39 @@ def preview(work, video, w, h, which=None, target=None):
         print(path)
 
 
+def set_signs(work, new):
+    """Put new signs (a list, or an object with "signs" and perhaps "subtitle_layout")
+    into the part's script and leave the rest of it as it is, also when a director is
+    saving its lines at the same moment. An empty list takes the field out. Returns
+    {field: (count before, count now)}."""
+    if isinstance(new, list):
+        new = {"signs": new}
+    if not isinstance(new, dict) or not any(key in new for key in ("signs", "subtitle_layout")):
+        raise ValueError('expected a list of signs, or an object with "signs" or "subtitle_layout"')
+    problems = ass.sign_problems(new["signs"]) if "signs" in new else []
+    problems += ass.layout_problems(new["subtitle_layout"]) if "subtitle_layout" in new else []
+    if problems:
+        raise ValueError("\n".join(problems))
+    counts = {}
+
+    def change(script):
+        if not isinstance(script, dict):
+            raise ValueError(
+                'no script.json to put them in: write the part\'s script first ("lines": [] keeps its audio)'
+            )
+        for key in ("signs", "subtitle_layout"):
+            if key in new:
+                counts[key] = (len(script.get(key) or []), len(new[key]))
+                if new[key]:
+                    script[key] = new[key]
+                else:
+                    script.pop(key, None)
+        return script
+
+    update_json(work / "script.json", change, indent=2)
+    return counts
+
+
 def dialogue_of(work, source=None):
     """(start, end, bare original) of every line, from the script, else the draft."""
     src = source or pair(work)[0]
@@ -377,9 +416,23 @@ def main():
         help="record that the director looked at this part's picture and it has nothing to translate "
         "(promos for other shows, a credits roll), with why: no scan is made",
     )
+    ap.add_argument(
+        "--set",
+        dest="set_from",
+        metavar="FILE",
+        help="put this file's signs (a JSON list, or an object with signs and subtitle_layout) into the "
+        "part's script.json, leaving its lines and everything else as they are",
+    )
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     work = part_dir(args.clip)
+    if args.set_from is not None:
+        try:
+            counts = set_signs(work, json.loads(pathlib.Path(args.set_from).read_text(encoding="utf-8")))
+        except (OSError, ValueError) as error:
+            raise SystemExit(f"{args.clip}: nothing changed: {error}")
+        print(f"{args.clip}: " + ", ".join(f"{key} {was} -> {now}" for key, (was, now) in counts.items()))
+        return
     doc = context(work)
     video = args.video or doc.get("video")
     if not video:

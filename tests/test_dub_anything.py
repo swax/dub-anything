@@ -378,6 +378,18 @@ class ReadyPreflightTests(unittest.TestCase):
         for top in (0, 0.19, 1):
             self.assertEqual(runner.ready_problems({"lines": [], "subtitle_layout": [{**entry, "top": top}]}), [])
 
+    def test_a_sign_that_cannot_be_drawn_is_found_before_the_part_is_ready(self):
+        sign = {"start": 1, "end": 3, "text": "Closed today", "box": [0.2, 0.1, 0.6, 0.3]}
+        self.assertEqual(runner.ready_problems({"lines": [], "signs": [sign]}), [])
+        for bad, error in (
+            ({**sign, "box": [200, 100, 600, 300]}, "signs[0].box must be"),
+            ({**sign, "place": "beside"}, "signs[0].place must be one of"),
+            ({**sign, "end": float("inf")}, "signs[0].end must be a finite number"),
+        ):
+            with self.subTest(error=error):
+                self.assertIn(error, "\n".join(runner.ready_problems({"lines": [], "signs": [bad]})))
+        self.assertEqual(runner.ready_problems({"lines": [], "signs": {}}), ["signs must be a list"])
+
     def test_ready_batch_does_not_write_until_every_script_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

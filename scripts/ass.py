@@ -29,6 +29,7 @@ that choice: top is the top-centre anchor as a fraction of the picture's height.
 Optional left and right picture-width fractions centre and wrap the cue between them.
 """
 
+import math
 import re
 import unicodedata
 
@@ -37,6 +38,81 @@ from languages import LANGUAGES
 DIALOGUE_SIZE = 0.054  # of the picture's height
 SIGN_SIZE = 0.042
 PLACES = {"over": 5, "above": 2, "below": 8, "left": 6, "right": 4, "page": 7}
+
+
+def finite(value):
+    """A finite number, and not true or false."""
+    try:
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def span_problems(entry, label):
+    """What is wrong with the start and end of a sign or a layout entry."""
+    problems = [f"{label}.{key} must be a finite number" for key in ("start", "end") if not finite(entry.get(key))]
+    if not problems and (entry["start"] < 0 or entry["end"] <= entry["start"]):
+        problems.append(f"{label} needs 0 <= start < end")
+    return problems
+
+
+def sign_problems(signs):
+    """What stops a part's "signs" from being drawn, a remark each: [] when all can be.
+    A sign that cannot be laid out otherwise fails in assembly, after every render."""
+    if not isinstance(signs, list):
+        return ["signs must be a list"]
+
+    def boxed(box):
+        return (
+            isinstance(box, list)
+            and len(box) == 4
+            and all(finite(v) for v in box)
+            and 0 <= box[0] < box[2] <= 1
+            and 0 <= box[1] < box[3] <= 1
+        )
+
+    problems = []
+    for i, sign in enumerate(signs):
+        label = f"signs[{i}]"
+        if not isinstance(sign, dict):
+            problems.append(f"{label} must be an object")
+            continue
+        problems += span_problems(sign, label)
+        if not isinstance(sign.get("text"), str) or not sign["text"].strip():
+            problems.append(f"{label}.text must be nonblank text")
+        for key in ("box", "box_end"):
+            if (key == "box" or sign.get(key) is not None) and not boxed(sign.get(key)):
+                problems.append(f"{label}.{key} must be [x0, y0, x1, y1], picture fractions with x0 < x1 and y0 < y1")
+        if sign.get("place", "over") not in PLACES:
+            problems.append(f"{label}.place must be one of {', '.join(PLACES)}")
+        seen = sign.get("seen")
+        if seen is not None and not (
+            isinstance(seen, list) and len(seen) == 2 and all(finite(t) for t in seen) and seen[0] <= seen[1]
+        ):
+            problems.append(f"{label}.seen must be [t0, t1], the times of its two boxes")
+        for key in ("size", "width"):
+            if sign.get(key) is not None and not (finite(sign[key]) and sign[key] > 0):
+                problems.append(f"{label}.{key} must be a number above 0")
+    return problems
+
+
+def layout_problems(entries):
+    """What is wrong with a part's "subtitle_layout": [] when it can be used."""
+    if not isinstance(entries, list):
+        return ["subtitle_layout must be a list"]
+    problems = []
+    for i, entry in enumerate(entries):
+        label = f"subtitle_layout[{i}]"
+        if not isinstance(entry, dict):
+            problems.append(f"{label} must be an object")
+            continue
+        problems += span_problems(entry, label)
+        if not finite(entry.get("top")) or not 0 <= entry["top"] <= 1:
+            problems.append(f"{label}.top must be a finite picture-height fraction from 0 to 1")
+        left, right = entry.get("left", 0), entry.get("right", 1)
+        if not (finite(left) and finite(right) and 0 <= left < right <= 1):
+            problems.append(f"{label} needs finite picture-width fractions with 0 <= left < right <= 1")
+    return problems
 
 
 def ems(line, latin):
