@@ -302,6 +302,14 @@ parts) can't be ranked. Choose the utterance yourself, check its bounds with
 conversation`), written in one locked step. `voices.py check` then transcribes
 it. Prefer an utterance near the character's usual pace: `fit.py`'s pace
 warning compares a reference with the character's lines.
+That warning needs five directed lines of the character, so a fallback chosen
+while casting, before any script is written, goes unmeasured: an angry or
+excited line is easy to take for an ordinary one. Look for the warning in
+`check.py`'s output when the first directed parts come in, before you mark
+parts ready, and rebuild the fallback with `voices.py add <key> ... --replace
+--fallback-of <voice>` from a complete line near the median pace (only its
+lines re-render). Never build one from a line heard through a telephone or a
+wall: the effect would come with every line that falls back to it.
 
 After reviewing the source and complete phrase boundaries, add
 `--pick episode-02:18.20:22.30 --key speaker_1_neutral4` to build a separate
