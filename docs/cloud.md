@@ -325,8 +325,9 @@ over on another box from what you copied back.
 2. Copy what the job keeps to `work/cloud/jobs/<slug>/` on your machine:
    `job.json`, `report.md`, `NOTES.md`, `voices.json`, `voices/`, `parts/`,
    `scratch/` and `bulk/logs/`. The next episode casts from these.
-3. Check the box's label, then `vastai destroy instance <id>`, and confirm with
-   `vastai show instances`. Everything `cleanup` would delete goes with the box.
+3. Check the box's label, then `vastai destroy instance <id> -y`, and confirm with
+   `vastai show instances`. Without `-y` the CLI asks for confirmation and, with
+   no one to answer, aborts. Everything `cleanup` would delete goes with the box.
 4. Note the delivered path, its hash, the instance ID and what it cost in the
    job's `NOTES.md` (`vastai show invoices-v1 --charges -s <rental date> -e
    <the day after>`: the CLI fails on a start date given alone, and on
