@@ -48,6 +48,9 @@ def speakable(text):
     # Romanized Japanese long vowels (Bōda, Tōkyō) keep their macrons in the subtitles;
     # the engine gets the plain vowels it knows how to say.
     text = text.translate(MACRONS)
+    # A capital and a number run together (a locomotive class: "D51", "C62") came out
+    # garbled ("DGV", "DB-1"); apart, the engine says the letter and spells the number.
+    text = re.sub(r"\b([A-Z])(\d{2,3})\b", r"\1 \2", text)
     return re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
 
 

@@ -16,6 +16,11 @@ class BeveragePronunciationTests(unittest.TestCase):
         )
         self.assertEqual(en.speakable("Sake\u0301, please."), "sah-kay, please.")
 
+    def test_a_class_number_reaches_the_engine_apart_from_its_letter(self):
+        self.assertEqual(en.speakable("A D51 number plate! And a C62 gauge."), "A D 51 number plate! And a C 62 gauge.")
+        # Plurals, words and longer codes stay as they were.
+        self.assertEqual(en.speakable("The D51s, a 2nd try, the 1999 run."), "The D51s, a 2nd try, the 1999 run.")
+
     def test_romanized_japanese_macrons_reach_the_engine_as_plain_vowels(self):
         self.assertEqual(en.speakable("Mr. Bōda drove to Tōkyō."), "Mr. Boda drove to Tokyo.")
         self.assertEqual(en.speakable("Mr. Bōda."), "Mr. Boda.")  # a decomposed macron too
