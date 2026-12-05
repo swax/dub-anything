@@ -5,6 +5,7 @@ import io
 import json
 import pathlib
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -146,11 +147,12 @@ class AssemblyLayoutTests(unittest.TestCase):
                 self.assertFalse(forced.exists())
 
 
-def video_start(path):
-    """When a file's first video frame plays, in its own timestamps."""
-    cmd = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=start_time",
-           "-of", "json", str(path)]  # fmt: skip
-    return float(json.loads(subprocess.check_output(cmd))["streams"][0]["start_time"])
+def video_times(path):
+    """When a file's first video frames play, in its own timestamps, in playing order."""
+    cmd = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#60", "-show_entries",
+           "packet=pts_time", "-of", "json", str(path)]  # fmt: skip
+    packets = json.loads(subprocess.check_output(cmd))["packets"]
+    return sorted(float(p["pts_time"]) for p in packets if "pts_time" in p)
 
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
@@ -179,7 +181,7 @@ class LayoutDeliveryTests(unittest.TestCase):
                 ass.write(base.with_suffix(".en.ass"), 128, 72, dialogue, signs)
                 if not subtitles_only:
                     ass.write(base.with_suffix(".signs.ass"), 128, 72, signs=signs)
-                source_start = video_start(source)  # delivery replaces the source
+                source_times = video_times(source)  # delivery replaces the source
                 with contextlib.redirect_stdout(io.StringIO()):
                     out = (
                         deliver.deliver_subtitles(source, base)
@@ -204,9 +206,11 @@ class LayoutDeliveryTests(unittest.TestCase):
                         ]
                     )
                 )["packets"]
-                # Matroska shifts every stream alike so none starts below zero: ffmpeg 8.1 reads
-                # AAC's priming as a packet 21 ms before zero. Times count from the video's start.
-                shift = video_start(out) - source_start
+                # Matroska shifts every stream alike so none starts below zero: AAC's priming is a
+                # packet 21 ms before zero. Times count from the video's frames, read after the
+                # first: ffmpeg 4.4 writes that one, and the stream's start, at zero all the same.
+                moved = [b - a for a, b in zip(source_times[1:9], video_times(out)[1:9])]
+                shift = statistics.median(moved)
                 latest_video = float("-inf")
                 subtitle_starts = []
                 for packet in packets:
