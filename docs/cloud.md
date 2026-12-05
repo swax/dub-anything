@@ -259,7 +259,11 @@ nothing renders until it has one.
   copies working from either end of the film never scan one part twice. Each
   took 11-17 minutes a part at `--fps 1` beside the renders, and the signs were
   translated while the parts rendered.
-- **Direct over SSH.** Run `asr_words.py`, `voices.py`, `frames.py` and
+- **Direct over SSH.** Give every director the rental's SSH config and job path.
+  Run full-mix transcription, gap sweeps, frame extraction and other media
+  analysis on the rental too. Several local CPU recognizers can saturate the
+  workstation even while the main pipeline runs on the box. Run
+  `asr_words.py`, `voices.py`, `frames.py` and
   `check.py` on the box, and copy frames and sign previews down to look at
   them. Write each `script.json` on your machine and copy it up. `check.py`
   rewrites the script when it moves window edges, so copy the box's version
