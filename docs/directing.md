@@ -57,11 +57,12 @@ lists those folders. One made before jobs had folders (parts in
 `work/<slug>-NN/`, its cast in the shared `work/voices.json`) is only reported
 by `status`: `run` and `cleanup` refuse it. Its voices can still be borrowed.
 
-`dub_anything.py new` copies the source into `bulk/media/source/`, so delivery
-never touches the original, and records the original's path. Delivery then
-publishes the dub beside the original (`<name> (dubbed).mkv`), checked by
-SHA-256, and records it in `job.json` (`delivered.published`); see
-[Package](directing/package.md). `dub_anything.py cleanup <slug>` lists what
+`dub_anything.py new` copies the source into `bulk/media/source/` for packaging.
+For dubs, pass `--director-model "<model ID>"` at intake. Delivery tags the
+MKV with its date, models and repository commit, then replaces the library
+input after SHA-256 verification. The final path and hash are recorded in
+`job.json` (`delivered.published`). See [Package](directing/package.md).
+`dub_anything.py cleanup <slug>` lists what
 the job keeps and what it can delete; `--delete` deletes `bulk/` and the
 job's VoiceStudio folders once the published copy checks out.
 
@@ -365,7 +366,7 @@ The loop, in the order it runs:
 | `scripts/lineqa.py <name> ... [--reroll]` | Transcribe each rendered line alone (Japanese compared by its reading in kana, Spanish without accents); flag leaked, dropped or garbled words and flipped meanings; queue fresh takes |
 | `scripts/shorttakes.py <name> --lines 1,3 [--candidates 3]` | Opt-in actor/OmniVoice candidates on an unready, fully rendered part; retain audio/settings/evidence, measure actual timing and transcription, install only with explicit `--apply` |
 | `scripts/assemble.py <stem> [--voice american] [--parts 1-4] [--subtitles]` | Join parts: dub + original audio tracks, soft subtitles in both languages, sidecar SRTs (and styled ASS with the signs); a part without lines keeps its original audio. `--subtitles`: the subtitle files alone |
-| `scripts/deliver.py <source> actor=<mp4> [american=<mp4>] [--source en --target ja]` | Put the dubs and subtitles into the source file, verified, renamed `<name> (dubbed)` (Matroska when there are signs); `--subtitles <stem>.subtitled.mkv`: a subtitle job's tracks, `<name> (subtitled).mkv` and an SRT beside it |
+| `scripts/deliver.py <working source> actor=<mp4> [american=<mp4>] [--source en --target ja]` | Package and verify the working copy as `<name> (dubbed).mkv`. For a subtitle job, `--subtitles <stem>.subtitled.mkv` produces `<name> (subtitled).mkv` and an SRT beside it. |
 
 Used now and then:
 

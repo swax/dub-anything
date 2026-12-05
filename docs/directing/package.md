@@ -17,11 +17,11 @@ official subtitles). It also writes sidecar `.en.srt` / `.ja.srt` files.
 `--voice american` assembles the American renders instead.
 
 ```powershell
-& $py scripts\deliver.py <job-local source video> actor=<actor assembled.mp4> american=<american assembled.mp4>
+& $py scripts\deliver.py <job-local source video> actor=<actor assembled.mp4> american=<american assembled.mp4> --director-model "<model ID>" --voice-models "<engines used>"
 ```
 
 `deliver.py` puts the dubs into its input file, so give it a **job-local working
-source copy**, preserving the original library file and its name
+source copy** for stream verification before library publication
 (`dub_anything.py new` makes one in `bulk/media/source/`). It puts each
 voice's English track first (the default voice's plays; with both, the actor's),
 then the source's own audio and subtitles untouched, with English subtitles per voice and
@@ -30,28 +30,40 @@ the new file replaces that working copy, renamed `<name> (dubbed)`. Delivering a
 replaces the dub tracks a "(dubbed)" file already has. `dub_anything.py` does both
 steps when every part is done.
 
-The final handover belongs **beside the original library video**, using its
-original basename plus ` (dubbed)` and the delivered container extension.
-`dub_anything.py` publishes it there itself after delivery (`publish`): each
-file (with a subtitles-only job, the `.srt` sidecar too) is copied under a
-hidden `.partial` name in the original's folder, compared with the verified
-delivery by SHA-256, and only then renamed. It replaces only its own earlier
-publication (the same path, with the hash it recorded) and stops with a problem
-rather than overwrite any other file. Every destination is checked before copying
-any file. A byte-identical copy already beside the original is retained and
-recorded, so a publication interrupted before its receipt was saved can resume.
-The earlier receipt is kept until a replacement publication succeeds; a failed
-replacement does not lose permission to replace that earlier copy. The published path and hash are in
-`job.json` (`delivered.published`) and the report; note them in the job's
-`NOTES.md` and link the file in the handover. A delivery that exists only in
-`bulk/` is not a finished handover.
+At intake, pass the directing session's exact model ID to
+`dub_anything.py new <video> --director-model "<model ID>"`. Delivery embeds four
+container tags and reads them back before publication.
+
+| Tag | Value |
+|---|---|
+| `DUB_DATE` | UTC packaging date in `YYYY-MM-DD` format |
+| `DUB_DIRECTOR_MODEL` | Model ID supplied by the director |
+| `DUB_VOICE_MODELS` | Speech engines from the parts' render receipts, including voice conversion |
+| `DUB_ANYTHING_COMMIT` | Full Git HEAD of the Dub Anything checkout used for packaging |
+
+An unavailable identifier is recorded as `unknown`. To inspect the tags, run
+`ffprobe -v error -show_entries format_tags -of json "<library video>"`.
+The same values are in `job.json` under `delivered.metadata` and in the report.
+
+**New dubs replace the library input with an MKV.** The runner stages the delivery under a
+hidden temporary name in the library folder, checks its SHA-256 and verifies
+that the library input still matches the intake hash or this job's previous
+delivery. For an MKV input it atomically replaces the original filename. For
+other containers, it publishes the MKV first, verifies the file
+there, then removes the old input. For example, `Film.mp4` becomes `Film.mkv`.
+A conflicting library file stops publication. A retry recognizes files already
+published by their hashes. Jobs created before intake hashes and subtitles-only
+jobs publish under their separate ` (dubbed)` or ` (subtitled)` names.
+
+The final library path and SHA-256 are in `job.json` under
+`delivered.published` and in the report. Record both in the job's `NOTES.md`
+and link the library file at handover.
 
 When any part has `signs` or `subtitle_layout`, `assemble.py` also writes the
 English track styled (`.en.ass`: the dialogue, with each sign placed by its
 text, `ass.py`) and the signs alone (`.signs.ass`, only when signs exist).
-`deliver.py` delivers Matroska,
-`<name> (dubbed).mkv`, in place of the working source copy: MP4's subtitles can't be placed.
-The English tracks are then the styled ones, and the signs-only track follows
+The Matroska delivery uses these ASS tracks to preserve positioning. The
+English tracks are then the styled ones, and the signs-only track follows
 them, marked forced, for watching the dub with subtitles off. A player has to
 render ASS subtitles to place them (mpv and VLC do, with libass).
 
@@ -101,7 +113,7 @@ machine does not establish that an unfinished job has been abandoned.
 1. **Check what must survive.** Everything at the top of the job's folder
    stays: scripts, transcripts, states, reports, notes, the cast with its
    `voices/*.wav` (later jobs may borrow them) and `scratch/`. So do the
-   published dub and the original beside it, VoiceStudio voice profiles,
+   published library video, VoiceStudio voice profiles,
    installed engines, Python interpreters and downloaded models. Check that
    shared voice references have been materialized before retiring their source
    jobs, and that no retained job's paths point into this one's bulk. Stop or
@@ -115,7 +127,7 @@ machine does not establish that an unfinished job has been abandoned.
    the user's acceptance or cleanup request, `cleanup <slug> --delete` deletes
    exactly that list, only the job's own folders and never through a link, and
    records `cleaned` (when, bytes freed) in `job.json`. It refuses while the dub
-   isn't verified beside the original, since `bulk/` then holds the only copy;
+   isn't verified in the library, since `bulk/` may hold the only copy;
    `--force` deletes anyway, for a job the user has explicitly abandoned.
    Deletion is permanent: rendering the job again needs a fresh prep. Record
    the result and the measured free-space change in the job's `NOTES.md`.

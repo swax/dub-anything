@@ -1,7 +1,7 @@
 """Run a dub from source video to the delivered file: the machine work, around the director's.
 
 Usage:
-  scripts/dub_anything.py new <video> [--source ja --target en] [--voices actor|american|both|none] [--slug NAME] [--voices-from SLUG ...] [--minutes 3] [--whole A-B ...] [--captions|--subtitles|--auto-text] [--signs]
+  scripts/dub_anything.py new <video> [--source ja --target en] [--voices actor|american|both|none] [--director-model MODEL] [--slug NAME] [--voices-from SLUG ...] [--minutes 3] [--whole A-B ...] [--captions|--subtitles|--auto-text] [--signs]
   scripts/dub_anything.py run <slug> [--watch]       do every step that can run now (see below)
   scripts/dub_anything.py status <slug>              where each part stands, and what blocks it
   scripts/dub_anything.py ready <slug> <NN> [...]    mark parts' scripts as directed (same as "ready": true)
@@ -17,10 +17,9 @@ A job (work/jobs/<slug>/job.json) is one source video, the language pair (Japane
 -> English unless --source/--target say otherwise; the American voice is English
 only) and the voices to dub it in ("both" plays the actor's voice by default),
 optionally casting from earlier jobs' voices too (--voices-from). The source is
-copied into the job's bulk/media/source/ (delivery replaces that copy, never the
-original) and hard-linked as bulk/media/<slug>.<ext>, which the split reads and
-delivery leaves alone. Delivery then publishes the dub beside the original video,
-checked by SHA-256 (publish), so the job's bulk/ can be deleted afterwards. With --voices none the job subtitles the video instead of
+copied into bulk/media/source/ for packaging and hard-linked as bulk/media/<slug>.<ext>
+for splitting. For new dub jobs, publication replaces the library source after
+checking the delivery and the source by SHA-256. With --voices none the job subtitles the video instead of
 dubbing it: any two languages with a module (languages/), no VoiceStudio
 backend, nothing to render. Its parts are prepped from their audio alone
 (dub.py prep --subtitles-only), separated and drafted the same way; a part is
@@ -817,6 +816,8 @@ def delivery_sha(job, ps):
     h = hashlib.sha1()
     if job.get("quicktime_audio"):
         h.update(b"quicktime-audio")
+    if job.get("director_model"):
+        h.update(job["director_model"].encode())
     for p in ps:
         script = load_script(p["name"]) or {"lines": []}
         shown = {k: v for k, v in without_remarks(script).items() if k != "ready"}
@@ -888,34 +889,66 @@ def file_sha256(path):
 
 
 def publish(job, delivered, earlier=None):
-    """Put a verified copy of the delivery (and its sidecar subtitles) beside the
-    original video, under the delivered name ("<name> (dubbed).mkv"), so that
-    nothing in the job's bulk/ is needed afterwards. Each file is copied under a
-    hidden temporary name, compared with the delivery by SHA-256 and only then
-    renamed. It replaces only what this job published there before (the same path
-    with the hash it recorded), never another file. An identical existing copy is
-    left alone, including after an interrupted publication. `earlier` is the previous
-    "published" record. Returns the new record, or None when the job has no
-    original to publish beside (it was made inside the job) or publishing failed."""
+    """Publish a verified library copy. Two jobs can have the same source or destination."""
     if not job.get("original"):
         return None
-    folder = pathlib.Path(job["original"]).parent
-    delivered = pathlib.Path(delivered)
+    with open(core.WORK / "publish.lock", "a+") as lock:
+        while True:
+            try:
+                gpulock._try_lock(lock)
+                break
+            except BlockingIOError:
+                time.sleep(1)
+            except PermissionError:
+                if os.name != "nt":
+                    raise
+                time.sleep(1)  # Windows reports a held byte-range lock as EACCES.
+        try:
+            return _publish(job, pathlib.Path(delivered), earlier)
+        except OSError as error:
+            problem(job, f"library publication failed: {error}")
+            return None
+
+
+def _publish(job, delivered, earlier):
+    original = pathlib.Path(job["original"])
+    folder = original.parent
+    # Only new dub jobs have a fingerprint of the library input from intake.
+    intake = job.get("original_sha256")
+    video = folder / delivered.name
+    if intake:
+        video = (
+            original if original.suffix.lower() == delivered.suffix.lower() else original.with_suffix(delivered.suffix)
+        )
     sidecars = sorted(
-        f for f in delivered.parent.iterdir() if f != delivered and f.name.startswith(delivered.stem + ".")
+        f
+        for f in delivered.parent.iterdir()
+        if f != delivered and f.name.startswith(delivered.stem + ".") and (not intake or f.suffix in {".srt", ".ass"})
     )
-    before = {f["path"]: f["sha256"] for f in (earlier or {}).get("files", [])}
+    before = {pathlib.Path(f["path"]): f["sha256"] for f in (earlier or {}).get("files", [])}
+    if intake:
+        before.setdefault(original, intake)
 
     def target_state(target, digest):
+        if target.is_symlink():
+            problem(job, f"refusing to replace a link at {target}")
+            return False, False
         current = file_sha256(target) if target.exists() else None
-        if current is not None and current != digest and current != before.get(str(target)):
-            problem(job, f"not publishing over {target}: it isn't this job's earlier delivery")
+        if current is not None and current not in (digest, before.get(target)):
+            problem(job, f"the library file at {target} differs from this job's input or previous delivery")
             return False, False
         return True, current == digest
 
     # Find conflicts in every destination before publishing any file. A sidecar
     # conflict must not leave an unrecorded video that prevents the next attempt.
-    planned = [(f, folder / f.name, file_sha256(f)) for f in [delivered] + sidecars]
+    planned = [(delivered, video, file_sha256(delivered))]
+    planned += [(f, folder / (video.stem + f.name[len(delivered.stem) :]), file_sha256(f)) for f in sidecars]
+    remove_original = intake and video != original
+    if remove_original and not target_state(original, intake)[0]:
+        return None
+    if intake and not original.exists() and not video.exists():
+        problem(job, f"library input is missing: {original}")
+        return None
     if not all(target_state(target, digest)[0] for _, target, digest in planned):
         return None
     files = []
@@ -928,7 +961,7 @@ def publish(job, delivered, earlier=None):
             try:
                 shutil.copy2(f, tmp)
                 if file_sha256(tmp) != digest:
-                    problem(job, f"the copy of {f.name} beside the original doesn't match the delivery")
+                    problem(job, f"the library copy of {f.name} doesn't match the delivery")
                     return None
                 # Copying a large video takes time: check the destination again.
                 allowed, identical = target_state(target, digest)
@@ -939,6 +972,22 @@ def publish(job, delivered, earlier=None):
             finally:
                 tmp.unlink(missing_ok=True)
         files.append({"path": str(target), "sha256": digest, "size": target.stat().st_size})
+    if remove_original and original.exists():
+        # The container changed. Both paths must still match before retiring the input.
+        source_stat = original.stat()
+        if not target_state(original, intake)[0]:
+            return None
+        if file_sha256(video) != files[0]["sha256"]:
+            problem(job, f"the published video changed during delivery: {video}")
+            return None
+        latest = original.stat()
+        if not os.path.samestat(source_stat, latest) or (source_stat.st_mtime_ns, source_stat.st_size) != (
+            latest.st_mtime_ns,
+            latest.st_size,
+        ):
+            problem(job, f"the library input changed during delivery: {original}")
+            return None
+        original.unlink()
     log(f"published {files[0]['path']} (SHA-256 checked)")
     return {"path": files[0]["path"], "files": files, "at": time.strftime("%Y-%m-%d %H:%M")}
 
@@ -951,7 +1000,7 @@ def deliver_job(job, ps):
     if done.get("state") == sha and pathlib.Path(done.get("path", "")).exists():
         if done.get("published") or not job.get("original"):
             return True
-        return delivered(job, pathlib.Path(done["path"]), sha, done)  # publishing failed last time
+        return delivered(job, pathlib.Path(done["path"]), sha, done, done.get("metadata"))  # retry publication
     if subtitles_only(job):
         ok, out, result = tool(
             job, "assemble subtitles", [PY, "scripts/assemble.py", job["slug"], "--subtitles"], "assemble"
@@ -971,17 +1020,35 @@ def deliver_job(job, ps):
             return problem(job, f"assemble.py failed for the {voice} voice: {last_error(out)}")
         dubs[voice] = pathlib.Path(result["output"])
     log(f"deliver into {pathlib.Path(job['source']).name}")
+    engines = set()
+    for p in ps:
+        if not (load_script(p["name"]) or {}).get("lines"):
+            continue
+        for voice in dubs:
+            receipt = load_json(part_dir(voice_part(p["name"], voice)) / "generate-result.json", {})
+            policy = receipt.get("client", {}).get("policy", {})
+            engines.add(policy.get("engine") or "unknown")
+            if policy.get("render_mode", {}).get("voice") == "american":
+                engines.add("Chatterbox VC")
+    metadata = deliver.dub_metadata(job.get("director_model"), ", ".join(sorted(engines)) or "original audio only")
     out = deliver.deliver(
-        job["source"], dubs, job["default"], job_langs(job), quicktime_audio=bool(job.get("quicktime_audio"))
+        job["source"],
+        dubs,
+        job["default"],
+        job_langs(job),
+        quicktime_audio=bool(job.get("quicktime_audio")),
+        metadata=metadata,
     )
-    return delivered(job, out, sha, done)
+    return delivered(job, out, sha, done, metadata)
 
 
-def delivered(job, out, sha, done):
-    """Record a delivery and publish it beside the original (publish)."""
+def delivered(job, out, sha, done, metadata=None):
+    """Record a delivery and publish it in the video library."""
     previous = done.get("published") or done.get("publication_previous")
     job["source"] = str(out)
     job["delivered"] = {"path": str(out), "at": time.strftime("%Y-%m-%d %H:%M"), "state": sha}
+    if metadata:
+        job["delivered"]["metadata"] = metadata
     if previous:
         # Keep replacement authority across a failed copy or a process exit.
         # It is not the new publication, so deliver_job must still retry it.
@@ -1005,6 +1072,8 @@ def report(job, ps, quiet=False):
         published = job["delivered"].get("published")
         where = published["path"] if published else job["delivered"]["path"]
         md += [f"Delivered: `{where}` ({job['delivered']['at']})", ""]
+        for key, value in job["delivered"].get("metadata", {}).items():
+            md += [f"{key}: `{value}`", ""]
         if published:
             for file in published.get("files", []):
                 if file["path"] == where:
@@ -1151,9 +1220,7 @@ def cmd_new(args):
     for folder in ("parts", "scratch"):
         (home / folder).mkdir(parents=True, exist_ok=True)
     media = bulk_dir(slug) / "media"
-    # Delivery replaces the file it delivers into, so it gets a working copy of the
-    # source, never the original: that stays as it is, and delivery publishes the dub
-    # beside it (publish). A copy the director already made inside the job is used as is.
+    # Package on a working copy. Publication checks the library input against this copy.
     inside = home.resolve() in src.parents
     work_copy = src if inside else media / "source" / src.name
     if not work_copy.exists():
@@ -1184,6 +1251,10 @@ def cmd_new(args):
     }
     if not inside:
         job["original"] = str(src)
+        if voices:
+            job["original_sha256"] = file_sha256(work_copy)
+    if voices and args.director_model:
+        job["director_model"] = args.director_model
     if args.voices_from:
         job["voices_from"] = args.voices_from
     save_job(job)
@@ -1542,7 +1613,8 @@ def run_job(args, job):
                 log(f"WAITING {error}")
                 continue
             path = report(job, ps, quiet=True)
-            log(f"delivered {job['delivered']['path']}; report {path}")
+            done = job["delivered"]
+            log(f"delivered {(done.get('published') or done)['path']}; report {path}")
             return 0
         if not blocked:
             new_block = False  # the director fixed it since: nothing left to stop for
@@ -1612,7 +1684,7 @@ def gib(n):
 def cmd_cleanup(args):
     """List what a delivered job keeps and what it can delete; with --delete, delete it.
     Kept: everything at the top of work/jobs/<slug>/ (scripts, states, the cast, notes,
-    scratch, the report) and the dub published beside the original. Deleted: the job's
+    scratch, the report) and the dub published in the library. Deleted: the job's
     bulk/ (the source copy, split parts and renders, per-line references, kept takes,
     sign sheets, logs) and VoiceStudio's folders for its parts. Before deleting, the
     published files are checked against the hashes recorded when they were published:
@@ -1635,7 +1707,7 @@ def cmd_cleanup(args):
     if not done:
         print("  not delivered yet")
     elif not done.get("published"):
-        print(f"  the dub was not published beside an original: {done['path']} is the only copy")
+        print(f"  the dub was not published in the library: {done['path']} is the only copy")
     drop = disposable(job)
     sizes = {d: tree_size([d]) for d in drop}
     print(f"delete {gib(sum(sizes.values()))}:")
@@ -1654,7 +1726,7 @@ def cmd_cleanup(args):
         print("nothing deleted: --delete deletes these" + ("" if safe else " (with --force, see above)"))
         return 0
     if not safe and not args.force:
-        raise SystemExit("not deleting: the dub isn't verified beside the original (--force deletes anyway)")
+        raise SystemExit("not deleting: the dub isn't verified in the library (--force deletes anyway)")
     with only_run(slug, "cleanup --delete"):  # not under a run that is still using them
         return delete_bulk(job, drop, own, sizes)
 
@@ -1709,6 +1781,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("new")
     a.add_argument("video")
+    a.add_argument("--director-model", help="model ID used to direct the dub (written into the delivered video)")
     a.add_argument("--source", default="ja", help="language the video speaks (default ja)")
     a.add_argument("--target", default="en", help="language to dub it into (default en)")
     a.add_argument(

@@ -58,7 +58,7 @@ cloned or shared are final.
   first. The user agrees to each rental. Their account may hold other agents'
   boxes: label yours `dub-anything/<slug>` when you rent it, never stop or
   destroy a box with another label or none, and destroy yours once the dub is
-  verified beside the original. Rent it with its watchdog, which stops a box
+  verified in the user's library. Rent it with its watchdog, which stops a box
   left alone.
 - A job's working files are in its own folder, `work/jobs/<slug>/`. What is
   worth keeping sits at its top: `job.json`, report and `NOTES.md`, its cast
@@ -70,7 +70,7 @@ cloned or shared are final.
   line. Put anything you make for a job yourself (probe scripts, frames,
   listening experiments) in its `scratch/`, never in `work/`, `bulk/` or the
   job's folder at large. See the [file table](docs/directing.md#files). The
-  final verified video is published beside the original library source (step 6).
+  final verified dub replaces the original library video (step 6).
 - `work/NOTES.md` (git-ignored, may not exist) has this machine's paths,
   hardware and installs; each job's `NOTES.md` has the show's: story, cast,
   word choices. Read both, and add to the job's when you learn something about
@@ -135,18 +135,18 @@ work; you direct.
    the user to choose. For English dubs, honor requests for American English
    (`--voices american`) or both (`--voices both`); with both, the actor's voice
    plays by default. Other target languages use the actor's voice.
-   Give `new` the original library video: it copies it into the job's
-   `bulk/media/source/` (delivery replaces that copy, never the original) and
-   records the original's path. The final handover is a separate
-   `<original name> (dubbed)` file beside that original (see step 6), even when
-   work runs on another drive. Note the library path in the job's `NOTES.md`.
+   Give `new` the original library video and pass `--director-model "<model ID>"`
+   with the model and version your session reports. If several models direct the
+   dub, list their IDs together. Use `unknown` if the ID is unavailable.
+   Intake copies the video into `bulk/media/source/` and records its library
+   path and SHA-256. Note the library path in the job's `NOTES.md`.
    Look at the video's length and skim it for blocks that stay in the original
    (a channel card, commercial breaks, credits) so they can be split off whole.
    Keeping original audio does not exclude on-screen text: review film titles,
    credits and introductory cards separately. With `--signs` or `--auto-text`,
    those parts still get a text scan and can have translated `signs` with empty
    `lines`; unrelated commercial text is a separate editorial choice.
-   `scripts/dub_anything.py new <video> [--source es|ko|zh|en --target en|ja|es] --voices actor|american|both|none [--whole A-B ...] [--captions|--subtitles|--auto-text] [--signs]`
+   `scripts/dub_anything.py new <video> [--director-model MODEL] [--source es|ko|zh|en --target en|ja|es] --voices actor|american|both|none [--whole A-B ...] [--captions|--subtitles|--auto-text] [--signs]`
    (`--voices none` subtitles the video instead: see "Subtitles only" below)
    (`--captions` when the picture carries burned-in closed captions,
    `--subtitles` when a film subtitles its foreign-language speech in the
@@ -217,15 +217,18 @@ work; you direct.
    flags after a fresh take (or three rounds). Reword what a voice can't say (that part renders
    and delivers again by itself). Leave names and near-misses for the user's
    ears.
-6. **Hand over.** Delivery packages into the job's working copy of the source,
-   then publishes the verified `<name> (dubbed)` video beside the original
-   library video by itself: copied under a hidden temporary name, checked by
-   SHA-256 against the delivery, then renamed, never over an unrelated file.
+6. **Hand over.** Delivery embeds the UTC dub date, directing model, speech
+   models and Dub Anything Git commit in the video's metadata and checks them
+   with ffprobe. It replaces the original library file with the verified dub
+   after checking the library input and staged delivery against their SHA-256
+   hashes. Always deliver Matroska under the original basename. For example,
+   `Film.mp4` becomes `Film.mkv`, and an existing `Film.mkv` is replaced in place. See
+   [Package](docs/directing/package.md#6-package) for retries and older jobs.
    Its path and hash are in `job.json` (`delivered.published`) and the report.
    Note them in the job's `NOTES.md` and give the user that path. The file has
    the dub tracks first (the default voice plays), the original audio after
    them, the dub's subtitles on, and the original's transcript (with signs:
-   Matroska, the dub's subtitles styled with the signs placed, and a signs-only track). Every
+   the dub's subtitles styled with the signs placed, and a signs-only track). Every
    copied stream was checked against its source before the working source
    copy was replaced. Give the user the listen list with film times, and send
    a notification if they may be away.
@@ -236,7 +239,7 @@ work; you direct.
    and record cleanup as pending while the user listens. Once the user accepts
    the dub or requests cleanup, carry it out without asking again:
    `cleanup <slug> --delete` deletes exactly that list, and refuses while the
-   dub isn't verified beside the original. Record the freed space in the job's
+   dub isn't verified in the library. Record the freed space in the job's
    `NOTES.md`. See [storage cleanup](docs/directing/package.md#7-storage-cleanup)
    for what must survive, idle dependency caches and unfinished jobs.
 
@@ -316,10 +319,10 @@ sound wrong: `scripts/register.py report`, `build`, `route --apply`, `check`.
   with VoiceStudio's Python: `python -m unittest discover -s tests`. They need
   no GPU or backend. CI (`.github/workflows/ci.yml`) runs ruff and the tests on
   every push.
-- Preserve original sources, delivered videos, voice references and requested
-  review artifacts. Final deliveries belong beside the original library video;
-  packaging may replace only the job-local working source after every copied
-  stream is verified. Delete a job's `bulk/` and VoiceStudio folders only
+- Preserve original sources through verification. Package on the job-local
+  working source, then let the runner replace the library input with the
+  verified dub at handover. Preserve delivered videos, voice references and
+  requested review artifacts. Delete a job's `bulk/` and VoiceStudio folders only
   within an explicit cleanup authorization, with `dub_anything.py cleanup
   <slug> --delete` after its listing checks out. A request to reclaim space authorizes
   deleting the identified generated intermediates and regenerable caches in

@@ -157,6 +157,27 @@ def video_times(path):
 
 @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
 class LayoutDeliveryTests(unittest.TestCase):
+    def test_dub_metadata_survives_packaging_with_source_tags(self):
+        for ext in ("mp4", "mkv", "mov", "m4v"):
+            with self.subTest(ext=ext), tempfile.TemporaryDirectory() as tmp:
+                root = pathlib.Path(tmp)
+                source = root / f"sample.{ext}"
+                subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=128x72:duration=1",
+                                "-f", "lavfi", "-i", "sine=duration=1", "-c:v", "libx264", "-c:a", "aac",
+                                "-metadata", "title=Source title", "-shortest", str(source)], check=True)  # fmt: skip
+                base = root / f"assembly.{ext}"
+                shutil.copyfile(source, base)
+                base.with_suffix(".en.srt").write_text("1\n00:00:00,100 --> 00:00:00,900\nHello.\n", encoding="utf8")
+                tags = deliver.dub_metadata("example-director", "example-engine")
+                self.assertRegex(tags["DUB_DATE"], r"^\d{4}-\d{2}-\d{2}$")
+                self.assertEqual(tags["DUB_DIRECTOR_MODEL"], "example-director")
+                self.assertEqual(tags["DUB_VOICE_MODELS"], "example-engine")
+                out = deliver.deliver(source, {"actor": base}, "actor", metadata=tags)
+                self.assertEqual(out.suffix, ".mkv")
+                actual = {k.upper(): v for k, v in deliver.probe(out)["format"]["tags"].items()}
+                self.assertEqual({k: actual[k] for k in tags}, tags)
+                self.assertEqual(actual["TITLE"], "Source title")
+
     def test_long_signs_do_not_delay_overlapping_dialogue_packets(self):
         for subtitles_only in (False, True):
             with self.subTest(subtitles_only=subtitles_only), tempfile.TemporaryDirectory() as tmp:

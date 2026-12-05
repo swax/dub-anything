@@ -7,6 +7,8 @@ import io
 import json
 import os
 import pathlib
+import shutil
+import subprocess
 import sys
 import tempfile
 import types
@@ -16,6 +18,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 
 import core
+import ass
+import deliver
 import voicecast
 import dub_anything as runner
 import voices as voice_tool
@@ -43,8 +47,8 @@ class JobLayoutTests(unittest.TestCase):
             p.stop()
         self.tmp.cleanup()
 
-    def new_job(self, slug, *flags):
-        source = self.root / f"{slug}.mp4"
+    def new_job(self, slug, *flags, ext="mp4"):
+        source = self.root / f"{slug}.{ext}"
         source.touch()
         argv = ["dub_anything.py", "new", str(source), "--slug", slug, *flags]
         with patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()):
@@ -60,7 +64,7 @@ class JobLayoutTests(unittest.TestCase):
         original = self.root / "show.mp4"
         self.assertEqual(pathlib.Path(job["video"]), home / "bulk" / "media" / "show.mp4")
         self.assertTrue(pathlib.Path(job["video"]).exists())
-        # Delivery replaces its source: a working copy in bulk/, never the original.
+        # Delivery replaces its source: a working copy in bulk/, before library publication.
         self.assertEqual(pathlib.Path(job["source"]), home / "bulk" / "media" / "source" / "show.mp4")
         self.assertTrue(pathlib.Path(job["source"]).exists())
         self.assertEqual(pathlib.Path(job["original"]), original.resolve())
@@ -206,7 +210,7 @@ class JobLayoutTests(unittest.TestCase):
 
     def test_cleanup_lists_then_deletes_only_bulk_and_the_jobs_voicestudio_folders(self):
         home, part = self.delivered_job()
-        published = self.root / "show (dubbed).mkv"
+        published = self.root / "show.mkv"
         self.assertEqual(published.read_bytes(), b"dub")
         code, listing = self.cleanup()
         self.assertEqual(code, 0)
@@ -216,7 +220,7 @@ class JobLayoutTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertFalse((home / "bulk").exists())
         self.assertEqual(sorted(p.name for p in self.jobs.iterdir()), ["showcase-01"])
-        for kept in (part / "script.json", home / "scratch", home / "job.json", published, self.root / "show.mp4"):
+        for kept in (part / "script.json", home / "scratch", home / "job.json", published):
             self.assertTrue(kept.exists(), kept)
         self.assertGreater(runner.load_job("show")["cleaned"]["freed"], 0)
 
@@ -249,8 +253,8 @@ class JobLayoutTests(unittest.TestCase):
             code, _ = self.cleanup(delete=True)
             self.assertEqual(code, 0)
             self.assertFalse((home / "bulk").exists())
-            self.assertTrue((long_root / "show.mp4").exists())
-            self.assertTrue((long_root / "show (dubbed).mkv").exists())
+            self.assertFalse((long_root / "show.mp4").exists())
+            self.assertTrue((long_root / "show.mkv").exists())
 
     @unittest.skipUnless(os.name == "nt", "Windows case-insensitive paths")
     def test_cleanup_accepts_a_case_alias(self):
@@ -265,7 +269,7 @@ class JobLayoutTests(unittest.TestCase):
             code, _ = self.cleanup(delete=True)
             self.assertEqual(code, 0)
             self.assertFalse((home / "bulk").exists())
-            self.assertTrue((self.root / "show.mp4").exists())
+            self.assertTrue((self.root / "show.mkv").exists())
 
     def test_cleanup_refuses_a_reparse_point_in_a_backend_ancestor(self):
         home, _ = self.delivered_job()
@@ -298,7 +302,7 @@ class JobLayoutTests(unittest.TestCase):
 
     def test_cleanup_refuses_when_the_published_dub_changed(self):
         home, _ = self.delivered_job()
-        (self.root / "show (dubbed).mkv").write_bytes(b"something else")
+        (self.root / "show.mkv").write_bytes(b"something else")
         with self.assertRaises(SystemExit):
             self.cleanup(delete=True)
         self.assertTrue((home / "bulk").is_dir())
@@ -312,14 +316,85 @@ class JobLayoutTests(unittest.TestCase):
         sidecar.write_text("1", encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()):
             first = runner.publish(job, out)
-            self.assertEqual([pathlib.Path(f["path"]).name for f in first["files"]], [out.name, sidecar.name])
+            self.assertFalse((self.root / "show.mp4").exists())
+            self.assertEqual([pathlib.Path(f["path"]).name for f in first["files"]], ["show.mkv", "show.en.srt"])
             out.write_bytes(b"second")
             second = runner.publish(job, out, first)  # its own earlier delivery: replaced
-            self.assertEqual((self.root / out.name).read_bytes(), b"second")
-            (self.root / out.name).write_bytes(b"the user's own file")
+            self.assertEqual((self.root / "show.mkv").read_bytes(), b"second")
+            (self.root / "show.mkv").write_bytes(b"the user's own file")
             self.assertIsNone(runner.publish(job, out, second))  # changed since: left alone
-        self.assertEqual((self.root / out.name).read_bytes(), b"the user's own file")
+        self.assertEqual((self.root / "show.mkv").read_bytes(), b"the user's own file")
         self.assertFalse(list(self.root.glob(".*.partial")))
+
+    def test_replaces_an_mkv_in_place_and_can_revise_it(self):
+        self.new_job("show", "--director-model", "director-test", ext="mkv")
+        job = runner.load_job("show")
+        self.assertEqual(job["director_model"], "director-test")
+        original = pathlib.Path(job["original"])
+        out = pathlib.Path(job["source"]).with_name("show (dubbed).mkv")
+        out.write_bytes(b"dub")
+        first = runner.publish(job, out)
+        self.assertEqual(pathlib.Path(first["path"]), original)
+        self.assertEqual(original.read_bytes(), b"dub")
+        out.write_bytes(b"styled dub")
+        second = runner.publish(job, out, first)
+        self.assertEqual(pathlib.Path(second["path"]).read_bytes(), b"styled dub")
+        self.assertEqual(pathlib.Path(second["path"]), original)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_library_mkv_contains_the_recorded_models_and_positioned_subtitles(self):
+        original = self.root / "show.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=128x72:duration=1",
+                        "-f", "lavfi", "-i", "sine=duration=1", "-c:v", "libx264", "-c:a", "aac",
+                        "-shortest", str(original)], check=True)  # fmt: skip
+        home = self.new_job("show", "--director-model", "director-test")
+        job = runner.load_job("show")
+        part = home / "parts" / "01"
+        core.save_json(part / "script.json", {"lines": [{"start": 0, "end": 1, "text": "Hello."}]})
+        core.save_json(part / "generate-result.json", {"client": {"policy": {"engine": "speech-test"}}})
+        assembly = home / "scratch" / "assembled.mp4"
+        shutil.copyfile(original, assembly)
+        signs = [{"start": 0, "end": 1, "text": "Exit", "box": [0.1, 0.1, 0.3, 0.3]}]
+        ass.write(assembly.with_suffix(".en.ass"), 128, 72, [(0, 1, "Hello.")], signs)
+        with patch.object(runner, "tool", return_value=(True, "", {"output": str(assembly)})):
+            self.assertTrue(runner.deliver_job(job, [{"name": "show-01"}]))
+        library = original.with_suffix(".mkv")
+        self.assertFalse(original.exists())
+        done = runner.load_job("show")["delivered"]
+        self.assertEqual(done["published"]["files"][0]["sha256"], runner.file_sha256(library))
+        tags = deliver.probe(library)["format"]["tags"]
+        self.assertEqual(tags["DUB_DIRECTOR_MODEL"], "director-test")
+        self.assertEqual(tags["DUB_VOICE_MODELS"], "speech-test")
+        self.assertEqual({k: tags[k] for k in done["metadata"]}, done["metadata"])
+        subtitles = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(library), "-map", "0:s:0",
+                                             "-c", "copy", "-f", "ass", "-"])  # fmt: skip
+        self.assertIn(b"\\pos(", subtitles)
+
+    def test_changed_library_source_survives_for_both_input_containers(self):
+        for ext in ("mp4", "mkv"):
+            self.new_job(ext, ext=ext)
+            job = runner.load_job(ext)
+            original = pathlib.Path(job["original"])
+            original.write_bytes(b"new library edit")
+            out = pathlib.Path(job["source"]).with_name(f"{ext} (dubbed).mkv")
+            out.write_bytes(b"dub")
+            self.assertIsNone(runner.publish(job, out))
+            self.assertEqual(original.read_bytes(), b"new library edit")
+            if ext == "mp4":
+                self.assertFalse(original.with_suffix(".mkv").exists())
+
+    def test_subtitle_and_legacy_jobs_keep_separate_library_files(self):
+        for slug, flags, suffix in (("subs", ["--voices", "none"], "subtitled"), ("legacy", [], "dubbed")):
+            self.new_job(slug, *flags)
+            job = runner.load_job(slug)
+            if slug == "legacy":
+                del job["original_sha256"]
+            self.assertNotIn("original_sha256", job)
+            out = pathlib.Path(job["source"]).with_name(f"{slug} ({suffix}).mkv")
+            out.write_bytes(b"delivery")
+            receipt = runner.publish(job, out)
+            self.assertEqual(pathlib.Path(receipt["path"]), self.root / out.name)
+            self.assertEqual(pathlib.Path(job["original"]).read_bytes(), b"")
 
     def test_a_sidecar_conflict_is_found_before_publishing_the_video(self):
         self.new_job("show")
@@ -328,11 +403,11 @@ class JobLayoutTests(unittest.TestCase):
         out.write_bytes(b"dub")
         sidecar = out.with_suffix(".en.srt")
         sidecar.write_bytes(b"translation")
-        unrelated = self.root / sidecar.name
+        unrelated = self.root / "show.en.srt"
         unrelated.write_bytes(b"the user's subtitles")
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertIsNone(runner.publish(job, out))
-        self.assertFalse((self.root / out.name).exists())
+        self.assertFalse((self.root / "show.mkv").exists())
         self.assertEqual(unrelated.read_bytes(), b"the user's subtitles")
 
     def test_publishing_resumes_after_a_copy_was_verified_but_not_recorded(self):
@@ -342,14 +417,14 @@ class JobLayoutTests(unittest.TestCase):
         out.write_bytes(b"dub")
         sidecar = out.with_suffix(".en.srt")
         sidecar.write_bytes(b"translation")
-        target = self.root / out.name
+        target = self.root / "show.mkv"
         target.write_bytes(b"dub")
         before = target.stat().st_mtime_ns
         with contextlib.redirect_stdout(io.StringIO()):
             published = runner.publish(job, out)
         self.assertIsNotNone(published)
         self.assertEqual(target.stat().st_mtime_ns, before)
-        self.assertEqual((self.root / sidecar.name).read_bytes(), b"translation")
+        self.assertEqual((self.root / "show.en.srt").read_bytes(), b"translation")
         self.assertEqual(published["files"][0]["sha256"], runner.file_sha256(target))
 
     def test_a_destination_changed_during_copy_is_preserved(self):
@@ -357,7 +432,7 @@ class JobLayoutTests(unittest.TestCase):
         job = runner.load_job("show")
         out = pathlib.Path(job["source"]).with_name("show (dubbed).mkv")
         out.write_bytes(b"dub")
-        target = self.root / out.name
+        target = self.root / "show.mkv"
         copy = runner.shutil.copy2
 
         def changed(source, destination):
@@ -381,17 +456,20 @@ class JobLayoutTests(unittest.TestCase):
             previous = job["delivered"]["published"]
             out.write_bytes(b"second dub")
             sidecar.write_bytes(b"second subtitles")
-            target = self.root / sidecar.name
+            target = self.root / "show.en.srt"
             target.write_bytes(b"the user's subtitles")
-            self.assertFalse(runner.delivered(job, out, "second-state", job["delivered"]))
+            metadata = {"DUB_DATE": "2026-01-02", "DUB_DIRECTOR_MODEL": "test-model"}
+            self.assertFalse(runner.delivered(job, out, "second-state", job["delivered"], metadata))
             saved = runner.load_job("show")
             self.assertNotIn("published", saved["delivered"])
             self.assertEqual(saved["delivered"]["publication_previous"], previous)
-            self.assertEqual((self.root / out.name).read_bytes(), b"first dub")
+            self.assertEqual((self.root / "show.mkv").read_bytes(), b"first dub")
             # The user resolves the conflict by restoring their earlier sidecar.
             target.write_bytes(b"first subtitles")
-            self.assertTrue(runner.delivered(saved, out, "second-state", saved["delivered"]))
-        self.assertEqual((self.root / out.name).read_bytes(), b"second dub")
+            with patch.object(runner, "delivery_sha", return_value="second-state"):
+                self.assertTrue(runner.deliver_job(saved, []))
+            self.assertEqual(runner.load_job("show")["delivered"]["metadata"], metadata)
+        self.assertEqual((self.root / "show.mkv").read_bytes(), b"second dub")
         self.assertEqual(target.read_bytes(), b"second subtitles")
         self.assertNotIn("publication_previous", runner.load_job("show")["delivered"])
 
@@ -457,7 +535,7 @@ class JobLayoutTests(unittest.TestCase):
         (self.jobs / "show-01").mkdir(parents=True)
         job = json.loads((home / "job.json").read_text(encoding="utf-8"))
         job["video"] = str(home / "media" / "show.mp4")
-        job["delivered"] = {"path": str(self.root / "show (dubbed).mkv"), "at": "then"}
+        job["delivered"] = {"path": str(self.root / "show.mkv"), "at": "then"}
         core.save_json(home / "job.json", job)
         return home, part
 

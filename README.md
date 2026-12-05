@@ -4,9 +4,12 @@ Dub any video into another language **in each actor's own voice**, with
 the original music and sound effects intact. It runs on your own PC, and an AI
 coding agent directs the dub line by line, the way a dubbing director would.
 
-You give it a video file and target language. You get the same file back as
-`my-video (dubbed).mkv`: the dub plays by default, the original audio is one
-track away, and subtitles in both languages are included.
+You give it a video file and target language. The verified dub replaces that
+file in your library as `my-video.mkv`. Every dub uses Matroska so subtitles
+can be positioned on screen. The dub plays by default, the original audio is
+one track away, and subtitles in both languages are included. The file's
+metadata records the dub date, the directing and speech models, and the Dub
+Anything Git commit.
 
 Or ask for subtitles alone: the same agent-directed transcript and translation,
 timed for reading, with text on screen translated where it appears, as
@@ -173,8 +176,8 @@ use unless you have permission.
 7. **Fit, mix and check.** Each take is re-timed to end where the actor stops,
    mixed over the original background, and transcribed back to catch garbled
    words.
-8. **Deliver** into your video file. Nothing is re-encoded, and every stream is
-   checked against the original before the file is replaced.
+8. **Deliver** the verified MKV to your library. Video and audio are
+   stream-copied, and each copied stream is checked before the file is replaced.
 
 <details>
 <summary>The whole pipeline in one diagram</summary>
@@ -242,7 +245,7 @@ With the backend running (`scripts/backend.py start`):
 & $py scripts\dub.py generate video-01 --match-level       # clone, time, mix, export
 & $py scripts\lineqa.py video-01                           # check each rendered line
 & $py scripts\assemble.py video --parts 1-4                # one video with both audio tracks
-& $py scripts\deliver.py D:\videos\video.mkv actor=videos\video-parts\dubbed\video.dubbed.mp4
+& $py scripts\deliver.py work\video\source\video.mkv actor=videos\video-parts\dubbed\video.dubbed.mp4 --director-model manual --voice-models omnivoice
 ```
 
 Some steps need their own environments (`separate.py`, `subs.py`,

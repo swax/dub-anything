@@ -18,8 +18,8 @@ this order:
   - subtitles: the dub's per voice (the default voice's first and on by
     default), the corrected transcript of the source, then the source's own.
 Track names are in each track's language (TITLES in languages/<code>.py).
-When a variant has styled subtitles, delivery uses that ASS track and Matroska
-("<name> (dubbed).mkv"): MP4's subtitles can't be placed. With signs, a
+Delivery always uses Matroska ("<name> (dubbed).mkv"). When a variant has
+styled subtitles, its ASS track preserves their placement. With signs, a
 signs-only track follows, marked forced for players that show forced subtitles
 when subtitles are off.
 Nothing is re-encoded; the new subtitles are written in the container's format.
@@ -37,6 +37,7 @@ subtitles from a file.
 """
 
 import argparse
+import datetime
 import json
 import pathlib
 import re
@@ -44,7 +45,7 @@ import shutil
 import subprocess
 import sys
 
-from core import VOICE_LABEL, original_audio_language
+from core import ROOT, VOICE_LABEL, original_audio_language
 from languages import ISO3, LANGUAGES, PAIR, PAIRS
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -63,8 +64,8 @@ def ours(name):
 
 def probe(path):
     out = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
-                          "format=duration:stream=index,codec_type,codec_name:stream_tags=language,title,handler_name"
-                          ":stream_disposition=attached_pic", "-of", "json", str(path)],
+                          "format=duration:format_tags:stream=index,codec_type,codec_name,extradata_hash:stream_tags=language,title,handler_name"
+                          ":stream_disposition=attached_pic", "-show_data_hash", "sha256", "-of", "json", str(path)],
                          capture_output=True, encoding="utf-8", check=True).stdout  # fmt: skip
     return json.loads(out)
 
@@ -128,19 +129,36 @@ def verify_subtitle_packets(path, video_indices, subtitle_indices):
         )
 
 
-def delivered_name(source, mkv=False, suffix=SUFFIX):
+def delivered_name(source, suffix=SUFFIX):
     stem = source.stem[: -len(suffix)] if source.stem.endswith(suffix) else source.stem
-    ext = source.suffix.lower() if source.suffix.lower() in (".mp4", ".m4v", ".mov", ".mkv") and not mkv else ".mkv"
-    return source.with_name(f"{stem}{suffix}{ext}")
+    return source.with_name(f"{stem}{suffix}.mkv")
 
 
-def deliver(source, dubs, default, pair=PAIR, quicktime_audio=False):
+def dub_metadata(director_model=None, voice_models=None):
+    """Container tags for this delivery. Use the checkout that is doing the packaging."""
+    try:
+        checkout, head = subprocess.check_output(
+            ["git", "rev-parse", "--show-toplevel", "HEAD"], cwd=ROOT, stderr=subprocess.DEVNULL, text=True
+        ).splitlines()
+        commit = head if pathlib.Path(checkout).resolve() == ROOT.resolve() else "unknown"
+    except (OSError, subprocess.CalledProcessError):
+        commit = "unknown"
+    return {
+        "DUB_DATE": datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
+        "DUB_DIRECTOR_MODEL": director_model or "unknown",
+        "DUB_VOICE_MODELS": voice_models or "unknown",
+        "DUB_ANYTHING_COMMIT": commit,
+    }
+
+
+def deliver(source, dubs, default, pair=PAIR, quicktime_audio=False, metadata=None):
     """dubs: {voice: assembled mp4}; pair: (source, target) languages. Returns the
     delivered file's path."""
     src, tgt = pair
     titles = LANGUAGES[tgt].TITLES
     source = pathlib.Path(source)
     voices = sorted(dubs, key=lambda v: v != default)
+    metadata = metadata or dub_metadata()
     info = probe(source)
     duration = float(info["format"]["duration"])
     for v in voices:
@@ -152,11 +170,11 @@ def deliver(source, dubs, default, pair=PAIR, quicktime_audio=False):
     vids = [s for s in keep if s["codec_type"] == "video"]
     auds = [s for s in keep if s["codec_type"] == "audio"]
     subs = [s for s in keep if s["codec_type"] == "subtitle"]
+    extras = [s for s in keep if s["codec_type"] not in ("video", "audio", "subtitle")]
     signs = next((p for v in voices if (p := dubs[v].with_suffix(".signs.ass")).exists()), None)
     styled = {v: dubs[v].with_suffix(f".{tgt}.ass") for v in voices}
-    out = delivered_name(source, mkv=bool(signs) or any(p.exists() for p in styled.values()))
+    out = delivered_name(source)
     tmp = out.with_name(out.stem + ".delivering" + out.suffix)
-    mkv = out.suffix == ".mkv"
 
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(source)]
     for v in voices:
@@ -182,15 +200,15 @@ def deliver(source, dubs, default, pair=PAIR, quicktime_audio=False):
         cmd += ["-map", f"0:{s['index']}"]
     for k in range(len(srts)):
         cmd += ["-map", f"{1 + len(voices) + k}:0"]
-    for s in subs:
+    for s in subs + extras:
         cmd += ["-map", f"0:{s['index']}"]
     # Long, overlapping subtitle events can hold back later packets. Do not
     # flush video ahead of subtitles that the input scheduler has not read yet.
     cmd += ["-c", "copy", "-max_interleave_delta", "0"]
     for k, (path, _, _) in enumerate(srts):  # ours are .srt and .ass files
-        cmd += [f"-c:s:{k}", "ass" if path.suffix == ".ass" else "srt" if mkv else "mov_text"]
+        cmd += [f"-c:s:{k}", "ass" if path.suffix == ".ass" else "srt"]
     for k, s in enumerate(subs, len(srts)):  # the source's own stay as they are, unless Matroska can't hold them
-        if mkv and s["codec_name"] == "mov_text":
+        if s["codec_name"] == "mov_text":
             cmd += [f"-c:s:{k}", "srt"]
 
     def label(spec, lang, title):
@@ -222,8 +240,8 @@ def deliver(source, dubs, default, pair=PAIR, quicktime_audio=False):
         ]
     for k, s in enumerate(subs, len(srts)):
         cmd += [f"-disposition:s:{k}", "0"]
-    if not mkv:
-        cmd += ["-movflags", "+faststart"]
+    for key, value in metadata.items():
+        cmd += ["-metadata", f"{key}={value}"]
     cmd.append(str(tmp))
     print(
         f"deliver {', '.join(voices)} into {source.name}"
@@ -232,11 +250,27 @@ def deliver(source, dubs, default, pair=PAIR, quicktime_audio=False):
     subprocess.run(cmd, check=True)
 
     # Every stream copied, not converted, must match its input exactly.
-    got = probe(tmp)["streams"]
+    output = probe(tmp)
+    tags = {k.upper(): v for k, v in output["format"].get("tags", {}).items()}
+    if any(tags.get(k) != v for k, v in metadata.items()):
+        tmp.unlink(missing_ok=True)
+        raise SystemExit("dub metadata did not survive packaging")
+    got = output["streams"]
     by_type = {t: [s for s in got if s["codec_type"] == t] for t in ("video", "audio", "subtitle")}
     checks = [(source, s["index"], by_type["video"][k]["index"]) for k, s in enumerate(vids)]
     checks += [(dubs[v], "a:0", by_type["audio"][k]["index"]) for k, v in enumerate(voices)]
     checks += [(source, s["index"], by_type["audio"][len(voices) + k]["index"]) for k, s in enumerate(auds)]
+    checks += [
+        (source, s["index"], by_type["subtitle"][k]["index"])
+        for k, s in enumerate(subs, len(srts))
+        if s["codec_name"] != "mov_text"
+    ]
+    extra_output = [s for s in got if s["codec_type"] not in by_type]
+    for s, copied in zip(extras, extra_output, strict=True):
+        if s["codec_type"] != copied["codec_type"] or s.get("extradata_hash") != copied.get("extradata_hash"):
+            raise SystemExit(f"stream {s['index']} of {source.name} changed in the copy")
+        if s["codec_type"] != "attachment":
+            checks.append((source, s["index"], copied["index"]))
     for path, index, out_index in checks:
         if md5(path, index) != md5(tmp, out_index):
             tmp.unlink(missing_ok=True)
@@ -277,7 +311,7 @@ def deliver_subtitles(source, base, pair=PAIR):
     vids = [s for s in keep if s["codec_type"] == "video"]
     auds = [s for s in keep if s["codec_type"] == "audio"]
     subs = [s for s in keep if s["codec_type"] == "subtitle"]
-    out = delivered_name(source, mkv=True, suffix=SUBTITLED)
+    out = delivered_name(source, suffix=SUBTITLED)
     tmp = out.with_name(out.stem + ".delivering" + out.suffix)
 
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(source)]
@@ -350,6 +384,8 @@ def main():
     ap.add_argument("--default", help="the voice that plays first (default: actor if given, else the first)")
     ap.add_argument("--source", default="ja", help="language the source speaks (default ja)")
     ap.add_argument("--target", default="en", help="language of the dubs (default en)")
+    ap.add_argument("--director-model", help="model ID used to direct the dub")
+    ap.add_argument("--voice-models", help="speech models used in the assembled dubs")
     ap.add_argument(
         "--quicktime-audio",
         action="store_true",
@@ -376,7 +412,14 @@ def main():
             raise SystemExit(f"{d}: expected actor=FILE or american=FILE")
         dubs[voice] = pathlib.Path(path)
     default = args.default or ("actor" if "actor" in dubs else next(iter(dubs)))
-    deliver(args.source_video, dubs, default, (args.source, args.target), quicktime_audio=args.quicktime_audio)
+    deliver(
+        args.source_video,
+        dubs,
+        default,
+        (args.source, args.target),
+        quicktime_audio=args.quicktime_audio,
+        metadata=dub_metadata(args.director_model, args.voice_models),
+    )
 
 
 if __name__ == "__main__":

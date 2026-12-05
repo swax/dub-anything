@@ -479,7 +479,7 @@
     "width": 450,
     "height": 130
    },
-   "label": "deliver.py  →  <name> (dubbed)\ninto the source file itself: a dub track\nper voice, then the original audio, both\nlanguages' subtitles; every copied stream\nchecked before the source is replaced",
+   "label": "Package the MKV with a track per voice,\noriginal audio and both subtitle languages.\nRecord the date, models and Git commit.\nVerify the streams and library hashes\nbefore replacing the input.",
    "shape": "rounded-rectangle",
    "nodeColor": "#1976D2",
    "labelColor": "#ffffff",
@@ -506,7 +506,7 @@
     "width": 450,
     "height": 90
    },
-   "label": "<name> (dubbed).mp4  (.mkv with signs)\nthe dub plays by default · original audio\nsubtitles in both languages",
+   "label": "<original name>.mkv\nthe dub plays by default · original audio\nsubtitles in both languages",
    "shape": "ellipse",
    "nodeColor": "#43A047",
    "labelColor": "#ffffff"

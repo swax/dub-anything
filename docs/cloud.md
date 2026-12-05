@@ -318,10 +318,15 @@ over on another box from what you copied back.
 
 ## Deliver and tear down
 
-1. Delivery publishes `<name> (dubbed)` beside the uploaded copy on the box.
-   Copy it into the library folder under a temporary name, compare its SHA-256
-   with `delivered.published` in the box's `job.json`, then rename it. Never
-   copy over a file that is already there.
+1. Download the video at `delivered.published.path` in the box's `job.json`
+   to a temporary file in the local library folder. Verify its SHA-256 against
+   the publication receipt and the local source against the recorded intake
+   hash (`original_sha256`). For a new dub, atomically replace the local input
+   with the verified download. If the extension changed, publish to the new
+   name first, check its SHA-256 and recheck the input before removing it.
+   Stop on a changed source or a conflicting destination. For a subtitles-only
+   job or an older job without an intake hash, publish under the separate
+   delivered name and verify any sidecar against its receipt.
 2. Copy what the job keeps to `work/cloud/jobs/<slug>/` on your machine:
    `job.json`, `report.md`, `NOTES.md`, `voices.json`, `voices/`, `parts/`,
    `scratch/` and `bulk/logs/`. The next episode casts from these.
