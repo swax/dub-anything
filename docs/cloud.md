@@ -123,6 +123,19 @@ vastai ssh-url <id>
   A good box downloads at tens of megabytes a second and answers in about a
   second. One that doesn't costs more in waiting than the minutes already
   billed: destroy it and rent another before the token or the source goes up.
+- **Count the cores you really get.** `nproc` shows the host's cores, not your
+  share: that is the container's CPU quota (`cat /sys/fs/cgroup/cpu.max`, quota
+  and period in microseconds, so `880000 100000` is 8.8 cores), about the
+  offer's `cpu_cores_effective`. One box showed 64 cores and ran on 8.8. The
+  image's ffmpeg can't reach the card's video encoder either: the container gets
+  only the driver's compute and utility parts (`NVIDIA_DRIVER_CAPABILITIES`), so
+  `split.py` falls back to libx264 on those few cores. A two-hour film took 90
+  minutes to split there, the longest single step of the job. Adding
+  `-e NVIDIA_DRIVER_CAPABILITIES=all` to `create instance`'s `--env` should
+  expose NVENC (not tried yet: check it with the probe `split.py` runs, an
+  `h264_nvenc` encode of a blank frame). Without it, prefer offers with more
+  effective cores, and start on the parts while the split runs (see
+  [Run the job on the box](#run-the-job-on-the-box)).
 
 That image is a plain Ubuntu 22.04 with CUDA 12.8. `--onstart` gives the box a
 startup script that starts the [watchdog](#if-you-go-away-the-watchdog) at the
@@ -209,6 +222,14 @@ nothing renders until it has one.
   Follow `/workspace/run.log` (`tail -F` over SSH, filtered to the step lines,
   `BLOCKED` and errors). `run --watch` exits when every part left is waiting on
   you; start it the same way after you mark a part ready or fix a block.
+- **Don't wait for a slow split.** The runner does nothing else while it splits,
+  but `split.py` writes the parts in film order, and the runner skips a part's
+  prep, separation and draft when its `segments.json`, `separator.json` and
+  `draft.json` are there. So once a few parts are written (every part file but
+  the one still growing), run `dub.py prep` on each, then `separate.py` and
+  `draft.py` over them together, as the runner would, from a small script in
+  the job's `scratch/`. On a box that took 90 minutes to split, twelve parts were
+  drafted, and the main voices cast, before the split ended.
 - **Direct over SSH.** Run `asr_words.py`, `voices.py`, `frames.py` and
   `check.py` on the box, and copy frames and sign previews down to look at
   them. Write each `script.json` on your machine and copy it up. `check.py`
