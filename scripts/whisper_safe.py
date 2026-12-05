@@ -3,13 +3,14 @@
 CTranslate2 before 4.8.1 divides by zero when an alignment window has fewer
 than two mel frames. A trailing Whisper segment can reach this even in a long
 recording. Keep the existing CUDA/cuDNN setup and discard only those timings.
-See https://github.com/OpenNMT/CTranslate2/pull/2065. On the CPU it also uses a
-thread per physical core instead of faster-whisper's four.
+See https://github.com/OpenNMT/CTranslate2/pull/2065.
 """
 
 import logging
 import os
+import sys
 from numbers import Integral
+from pathlib import Path
 
 from faster_whisper import WhisperModel as BaseWhisperModel
 
@@ -32,12 +33,30 @@ def hold_gpu_for_whisper():
         hold_gpu()
 
 
+def whisper_cpu_threads():
+    """Size the automatic CPU pool to the process and its container."""
+    available = os.cpu_count() or 8
+    if hasattr(os, "sched_getaffinity"):
+        available = min(available, len(os.sched_getaffinity(0)))
+    if sys.platform.startswith("linux"):
+        try:
+            quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()
+            if quota != "max" and int(period) > 0:
+                available = min(available, max(1, int(quota) // int(period)))
+        except (OSError, ValueError):
+            pass  # No cgroup v2 CPU quota at the mounted root.
+    # About one thread per physical core was faster on a full workstation.
+    threads = min(available, max(4, available // 2))
+    omp = os.environ.get("OMP_NUM_THREADS", "").split(",")[0].strip()
+    limit = int(omp) if omp.isdecimal() else 0
+    return min(threads, limit) if limit else threads
+
+
 class WhisperModel(BaseWhisperModel):
     def __init__(self, *args, cpu_threads=0, **kwargs):
-        # On the CPU (no CUDA: an AMD GPU, a Mac) faster-whisper uses 4 threads by
-        # default; one per physical core transcribed 1.4x as fast on 12 cores.
-        if not cpu_threads and not whisper_on_gpu():
-            cpu_threads = max(4, (os.cpu_count() or 8) // 2)
+        device = args[1] if len(args) > 1 else kwargs.get("device", "auto")
+        if not cpu_threads and (device == "cpu" or (device == "auto" and not whisper_on_gpu())):
+            cpu_threads = whisper_cpu_threads()
         super().__init__(*args, cpu_threads=cpu_threads, **kwargs)
 
     def find_alignment(self, tokenizer, text_tokens, encoder_output, num_frames, median_filter_width=7):

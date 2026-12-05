@@ -262,7 +262,10 @@ nothing renders until it has one.
 - **Direct over SSH.** Give every director the rental's SSH config and job path.
   Run full-mix transcription, gap sweeps, frame extraction and other media
   analysis on the rental too. Several local CPU recognizers can saturate the
-  workstation even while the main pipeline runs on the box. Run
+  workstation even while the main pipeline runs on the box. For simultaneous
+  CPU Whisper checks on the rental, set `OMP_NUM_THREADS=2` on each command.
+  The automatic pool also accounts for CPU affinity and the rented container's
+  cgroup v2 root quota. Run
   `asr_words.py`, `voices.py`, `frames.py` and
   `check.py` on the box, and copy frames and sign previews down to look at
   them. Write each `script.json` on your machine and copy it up. `check.py`

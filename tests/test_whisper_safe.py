@@ -1,5 +1,6 @@
 """Degenerate Whisper windows must never reach native alignment unguarded."""
 
+import os
 import pathlib
 import sys
 import unittest
@@ -9,7 +10,37 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 from core import whisper_setup
 
 whisper_setup()
-from whisper_safe import BaseWhisperModel, WhisperModel  # noqa: E402
+from whisper_safe import BaseWhisperModel, WhisperModel, whisper_cpu_threads  # noqa: E402
+
+
+class CpuPoolTests(unittest.TestCase):
+    def test_cpu_pool_respects_affinity_quota_and_openmp(self):
+        with (
+            patch("whisper_safe.sys.platform", "linux"),
+            patch("whisper_safe.os.cpu_count", return_value=64),
+            patch("whisper_safe.os.sched_getaffinity", return_value=set(range(24)), create=True),
+            patch("whisper_safe.Path.read_text") as quota,
+            patch.dict(os.environ, {"OMP_NUM_THREADS": ""}),
+        ):
+            for value, expected in (("max 100000", 12), ("1536000 100000", 7), ("50000 100000", 1)):
+                quota.return_value = value
+                with self.subTest(quota=value):
+                    self.assertEqual(whisper_cpu_threads(), expected)
+            quota.side_effect = FileNotFoundError
+            self.assertEqual(whisper_cpu_threads(), 12)
+            os.environ["OMP_NUM_THREADS"] = "2,1"
+            self.assertEqual(whisper_cpu_threads(), 2)
+
+    def test_cpu_pool_applies_to_cpu_devices_and_honors_explicit_threads(self):
+        with (
+            patch.object(BaseWhisperModel, "__init__", return_value=None) as native,
+            patch("whisper_safe.whisper_on_gpu", return_value=True),
+            patch("whisper_safe.whisper_cpu_threads", return_value=2),
+        ):
+            for device, requested, expected in (("cpu", 0, 2), ("cpu", 3, 3), ("auto", 0, 0), ("cuda", 0, 0)):
+                with self.subTest(device=device, requested=requested):
+                    WhisperModel("unused", device, cpu_threads=requested)
+                    self.assertEqual(native.call_args.kwargs["cpu_threads"], expected)
 
 
 class AlignmentTests(unittest.TestCase):
