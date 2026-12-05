@@ -284,4 +284,6 @@ over on another box from what you copied back.
 3. Check the box's label, then `vastai destroy instance <id>`, and confirm with
    `vastai show instances`. Everything `cleanup` would delete goes with the box.
 4. Note the delivered path, its hash, the instance ID and what it cost in the
-   job's `NOTES.md` (`vastai show invoices-v1 --charges`).
+   job's `NOTES.md` (`vastai show invoices-v1 --charges -s <rental date> -e
+   <the day after>`: the CLI fails on a start date given alone, and on
+   Windows it needs `PYTHONIOENCODING=utf-8` and `--no-color` for its table).
