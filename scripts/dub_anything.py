@@ -1516,7 +1516,11 @@ def run_job(args, job):
             final = signs_read and all(ready(p) and all(finished(p, v) for v in job["voices"]) for p in ps)
         except ScriptError:
             final = False
-        if final and (reason := held(job)):
+        if not final:
+            # A part is at work again (its script changed): say once more when it's all
+            # final, or a director waiting for that line to release the hold waits on silence.
+            held_logged = None
+        elif reason := held(job):
             # Everything is rendered and checked: the director audits it before it's packaged.
             if reason != held_logged:
                 log(

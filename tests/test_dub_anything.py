@@ -161,13 +161,13 @@ class OriginalAudioTextTests(unittest.TestCase):
 
 
 class DeliveryHoldTests(unittest.TestCase):
-    def run_final_job(self, work, marker):
+    def run_final_job(self, work, marker, watch=False, out=None):
         part = {"name": "sample-01", "file": "opening.mp4"}
         folder = work / part["name"]
         folder.mkdir(exist_ok=True)
         (folder / "script.json").write_text('{"lines": []}', encoding="utf-8")
         job = {"slug": "sample", "voices": ["actor"], "signs": False, "delivered": {"path": "out.mkv"}}
-        out = io.StringIO()
+        out = out or io.StringIO()
         with (
             patch.object(core, "WORK", work),
             patch.object(runner, "hold_file", return_value=marker),
@@ -184,8 +184,33 @@ class DeliveryHoldTests(unittest.TestCase):
             patch.object(runner, "report", return_value=work / "report.md"),
             contextlib.redirect_stdout(out),
         ):
-            result = runner.cmd_run(types.SimpleNamespace(slug="sample", watch=False))
+            result = runner.cmd_run(types.SimpleNamespace(slug="sample", watch=watch))
         return result, delivery.call_count, out.getvalue()
+
+    def test_a_hold_is_announced_again_once_a_part_rendered_again_is_final(self):
+        class Stop(Exception):
+            pass
+
+        sleeps = []
+
+        def sleep(seconds):
+            sleeps.append(seconds)
+            if len(sleeps) == 5:
+                raise Stop
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp)
+            marker = work / "delivery-hold"
+            marker.write_text("auditing signs", encoding="utf-8")
+            out = io.StringIO()
+            # Final, final, a part rendering again after its script changed, final, final.
+            with (
+                patch.object(runner, "finished", side_effect=lambda p, v: len(sleeps) != 2),
+                patch.object(runner.time, "sleep", side_effect=sleep),
+                self.assertRaises(Stop),
+            ):
+                self.run_final_job(work, marker, watch=True, out=out)
+        self.assertEqual(out.getvalue().count("delivery held (auditing signs)"), 2)
 
     def test_held_job_is_not_delivered_until_released(self):
         with tempfile.TemporaryDirectory() as tmp:
