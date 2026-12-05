@@ -209,12 +209,13 @@ def vocals_wav(name):
     return vs_job(name) / "vocals.wav"
 
 
-def new_vs_job_id(name):
+def new_vs_job_id(name, taken=()):
     """The id to give a part's new VoiceStudio job: its name, so the folder says
-    whose it is (letters, digits, - and _ only), numbered if one is there already."""
+    whose it is (letters, digits, - and _ only), numbered if one is there already
+    or the backend refused it (`taken`)."""
     base = re.sub(r"[^A-Za-z0-9_-]", "-", name)[:56]
     job_id, n = base, 1
-    while (JOBS / job_id).exists():
+    while (JOBS / job_id).exists() or job_id in taken:
         n += 1
         job_id = f"{base}-{n}"
     return job_id

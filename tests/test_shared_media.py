@@ -164,6 +164,60 @@ class ForkTests(unittest.TestCase):
             self.assertTrue((work / "probe-01.us" / "zh.srt").exists())
             self.assertTrue((jobs / "probe-01-us" / "separator.json").exists())
 
+    def test_a_fork_takes_the_next_number_when_the_backend_still_knows_the_id(self):
+        # Cleanup deletes a job's folder; the backend's history keeps its id.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            work, jobs = root / "work", root / "dub_jobs"
+            (work / "again-01").mkdir(parents=True)
+            doc = {"job_id": "again-01", "video": "p.mp4", "source_lang": "ja", "target_lang": "en", "segments": [1]}
+            (work / "again-01" / "segments.json").write_text(json.dumps(doc), encoding="utf-8")
+            (jobs / "again-01").mkdir(parents=True)
+            requests = MagicMock()
+
+            def forked(url, json, timeout):
+                if json["job_id"] in ("again-01-us", "again-01-us-2"):
+                    return MagicMock(ok=False, status_code=409)
+                (jobs / json["job_id"]).mkdir()
+                return MagicMock(ok=True, status_code=200)
+
+            requests.post.side_effect = forked
+            with (
+                patch.object(core, "WORK", work),
+                patch.object(dub, "JOBS", jobs),
+                patch.object(core, "JOBS", jobs),
+                patch.object(dub, "requests", requests),
+                patch.object(dub, "require_shared_media"),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                dub.fork("again-01.us")
+
+            asked = [call.kwargs["json"]["job_id"] for call in requests.post.call_args_list]
+            self.assertEqual(asked, ["again-01-us", "again-01-us-2", "again-01-us-3"])
+            self.assertEqual(core.load_json(work / "again-01.us" / "segments.json")["job_id"], "again-01-us-3")
+
+    def test_a_fork_the_backend_keeps_refusing_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            work, jobs = root / "work", root / "dub_jobs"
+            (work / "refused-01").mkdir(parents=True)
+            doc = {"job_id": "refused-01", "source_lang": "ja", "target_lang": "en", "segments": [1]}
+            (work / "refused-01" / "segments.json").write_text(json.dumps(doc), encoding="utf-8")
+            jobs.mkdir()
+            requests = MagicMock()
+            requests.post.return_value = MagicMock(ok=False, status_code=409, text="This job ID is already in use.")
+            with (
+                patch.object(core, "WORK", work),
+                patch.object(dub, "JOBS", jobs),
+                patch.object(core, "JOBS", jobs),
+                patch.object(dub, "requests", requests),
+                patch.object(dub, "require_shared_media"),
+                self.assertRaises(RuntimeError) as refused,
+            ):
+                dub.fork("refused-01.us")
+            self.assertIn("409", str(refused.exception))
+            self.assertEqual(requests.post.call_count, 21)
+
     def test_the_runner_forks_rather_than_uploading_again(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = pathlib.Path(tmp)

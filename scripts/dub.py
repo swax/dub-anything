@@ -558,8 +558,15 @@ def fork(name):
     if not doc:
         raise SystemExit(f"{name}: prep {base} first")
     require_shared_media()
-    job_id = new_vs_job_id(name)
-    r = requests.post(f"{API}/dub/fork/{doc['job_id']}", json={"job_id": job_id}, timeout=300)
+    # The backend refuses an id it still knows (409): in its history, when cleanup
+    # deleted that job's folder, or held by a delete. The next number is free.
+    taken = set()
+    while True:
+        job_id = new_vs_job_id(name, taken)
+        r = requests.post(f"{API}/dub/fork/{doc['job_id']}", json={"job_id": job_id}, timeout=300)
+        if r.status_code != 409 or len(taken) == 20:
+            break
+        taken.add(job_id)
     if not r.ok:
         raise RuntimeError(f"fork {doc['job_id']} as {job_id}: {r.status_code} {r.text[:300]}")
     marker = JOBS / doc["job_id"] / "separator.json"

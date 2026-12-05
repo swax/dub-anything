@@ -84,13 +84,14 @@ Apple GPUs. Directing's own are in [gotchas.md](gotchas.md).
   split one speaker. Confirm casting with multiple signals. Sortformer can't
   handle clips over 120 s or more than 4 speakers, ignores
   count hints, and has CC-BY-NC weights.
-- **VoiceStudio integration (`vendor/VoiceStudio`).** The fork forwards the
-  source-language hint, supports per-line voice/emotion/seed conditioning with
-  matching cache fingerprints, and preserves echo/PA reverb tails. Its Windows
-  AMD compatibility shims cover the verified legacy `2.9.1+rocm7.13.x` build
-  only. Current upstream supplies CPU float32 and IndexTTS speed control, and
-  its atomic publication rules keep failed or cancelled renders from replacing
-  published takes. See the fork's maintenance notes before changing that policy.
+- **VoiceStudio integration (`vendor/VoiceStudio`).** The fork supports
+  per-line voice/emotion/seed conditioning with matching cache fingerprints,
+  and preserves echo/PA reverb tails. Its Windows AMD compatibility shims cover
+  the verified legacy `2.9.1+rocm7.13.x` build only. Current upstream supplies
+  the source-language hint, CPU float32, IndexTTS speed control, the
+  external-stems upload and job forking, and its atomic publication rules keep
+  failed or cancelled renders from replacing published takes. See the fork's
+  maintenance notes before changing that policy.
 - **On an AMD GPU, check that IndexTTS is on it.** "CPU mode" in `backend.log`
   after the sidecar spawns means it is not (setup.md); a line then takes about
   a minute.

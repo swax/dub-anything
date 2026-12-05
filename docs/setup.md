@@ -173,10 +173,10 @@ The pinned backend honors source-language hints during dubbing transcription.
 The fork adds per-line voice references (`scripts/dub.py generate --line-ref`),
 emotion references for engines that support them, and per-segment seed overrides.
 These controls also participate in take fingerprints. Its `echo` and `pa` effects
-preserve their reverb tails, and a prepared job can be forked for a second voice
-over the same media (`scripts/dub.py fork`). CPU float32 selection, IndexTTS
-duration/speed control and the upload that waits for a client's separated stems
-(`external_stems`, with the route that attaches them) are now supplied by upstream.
+preserve their reverb tails. CPU float32 selection, IndexTTS duration/speed
+control, the upload that waits for a client's separated stems (`external_stems`,
+with the route that attaches them) and forking a prepared job for a second voice
+over the same media (`scripts/dub.py fork`) are now supplied by upstream.
 
 The integration retains upstream's atomic take publication. A successful
 render publishes reusable takes; failed or cancelled attempts cannot replace
