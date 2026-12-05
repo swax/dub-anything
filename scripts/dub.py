@@ -1434,12 +1434,18 @@ class PartRender:
 
     def _passes(self):
         """The first render, then fill's passes while a take still needs re-timing.
+        A pass the backend rejected only for one line's re-timing, when that line's
+        published take fits, is not counted: it published nothing, and the line keeps
+        its published pace. (Lines on quiet, noisy references vary so much from take
+        to take that fill's slowing can overshoot on a different line in every pass.)
         Returns the last result (None: a line doesn't fit), the last plan's ids,
         whether anything was synthesized, whether the last rejected re-timing fell
         back to the pace already published, and where the backend's check stopped."""
         args, mode, job_id, tgt = self.args, self.mode, self.job_id, self.tgt
         done, synthesized, stopped = None, False, None
-        for n in range(1 + (FILL_PASSES if mode["fill"] else 0)):
+        last, n = (FILL_PASSES if mode["fill"] else 0), -1
+        while n < last:
+            n += 1
             # An unrelated failed pace adjustment publishes none of this pass,
             # so its requested word re-rolls remain due on the recovery pass.
             segments, ids, settings, regen = self.plan(first=n == 0 or self.pending_rerolls)
@@ -1488,7 +1494,13 @@ class PartRender:
             print(f"    ({time.time() - t0:.0f} s)")
             synthesized |= regen is None or bool(regen)
             if done is None:
-                if not mode["fill"] or n == FILL_PASSES or (self.forced_regeneration and not recovered_adjustment):
+                if recovered_adjustment and last < FILL_PASSES + len(self.lines):
+                    # Nothing of this pass was published, and the line whose re-timing
+                    # the backend rejected keeps its fitting pace from now on: the pass
+                    # doesn't count, so a different line's rejected re-timing in each
+                    # pass can't use up the passes before the word re-rolls publish.
+                    last += 1
+                if not mode["fill"] or n == last or (self.forced_regeneration and not recovered_adjustment):
                     break
                 if not any(take_wav(job_id, lid, tgt).exists() for lid in ids):
                     print("  no published takes to measure; revise the reported line before retrying")

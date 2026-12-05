@@ -301,8 +301,41 @@ class IncrementalRenderTests(unittest.TestCase):
         self.write("reroll.json", [{"id": "L2"}])
         with patch.object(dub, "FILL_PASSES", 0), self.assertRaises(SystemExit):
             self.run_generate(self.args(), wait=self.overflow, fill=True)
-        self.assertEqual(len(self.requests), 1)
-        self.assertIn("L2", self.requests[0]["regen_only"])
+        # The rejected re-timing costs no pass; the next one keeps L0's pace and still fails.
+        self.assertEqual(len(self.requests), 2)
+        self.assertTrue(all("L2" in r["regen_only"] for r in self.requests))
+        self.assertNotIn("L0", self.requests[1]["regen_only"])
+
+    def test_a_rejected_retiming_does_not_use_up_the_pass_that_publishes_the_rerolls(self):
+        self.write("reroll.json", [{"id": "L2"}])
+        before = (self.root / "L0.wav").read_bytes()
+
+        def wait(*args):
+            if len(self.requests) == 1:
+                return self.overflow(*args)  # L0's slowing overshoots: nothing is published
+            sf.write(self.root / "L2.wav", np.full(8000, 0.2), 16000)
+            return {"type": "done"}
+
+        with patch.object(dub, "FILL_PASSES", 0):
+            self.run_generate(self.args(), wait=wait, fill=True)
+        self.assertEqual(len(self.requests), 2)
+        self.assertEqual(self.requests[0]["regen_only"], ["L0", "L2"])
+        self.assertEqual(self.requests[1]["regen_only"], ["L2"])
+        self.assertNotIn("speed", self.requests[1]["segments"][0])  # L0 at its published pace
+        self.assertEqual((self.root / "L0.wav").read_bytes(), before)
+        self.assertFalse((self.work / "reroll.json").exists())
+
+    def test_rejected_retimings_cannot_add_passes_without_end(self):
+        def wait(*args):
+            raise dub.BackendTaskError(
+                "task",
+                {"type": "error", "segment": 0, "segment_id": "L0", "error_code": "dub_timing_overflow"},
+            )
+
+        with patch.object(dub, "FILL_PASSES", 0), self.assertRaises(SystemExit):
+            self.run_generate(self.args(), wait=wait, fill=True)
+        # L0's pace is kept after the first rejection, so the second can't be recovered.
+        self.assertEqual(len(self.requests), 2)
 
     def test_failed_full_regeneration_cannot_reuse_a_previous_publication(self):
         args = self.args()
