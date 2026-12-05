@@ -12,6 +12,7 @@ the tools produce evidence and render each part.
 | Stop a rented box left alone (`status` shows what it sees) | `scripts/cloud_watchdog.sh`, run on the box; `scripts/cloud_onstart.sh` starts it at each boot |
 | Create, run, inspect, and finish a dub (or subtitles: `--voices none`) | `scripts/dub_anything.py` |
 | Start or inspect the voice backend | `scripts/backend.py` |
+| Review a long video's cuts before its parts are encoded | `split.py --dry-run`, then `cuts.py` on the cut times |
 | Cast voices and inspect speakers | `voices.py`, `cast.py`, `frames.py` |
 | Read speech and on-screen text | `asr_words.py`, `subs.py`, `signs.py`, `second.py` |
 | Check a directed part before it renders, in one pass | `check.py` (`edges.py`, `tails.py` and `fit.py`, with only the flags printed; `--ready` marks it ready) |

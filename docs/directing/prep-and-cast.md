@@ -40,9 +40,23 @@ nothing. For each flagged or doubtful cut, transcribe a short extract around it
 (a focused pass hears a shout the full-clip pass turned into a music
 hallucination), look at frames either side when the picture carries captions (a
 caption on screen at the cut is a line being spoken), and read the full mix's
-level in 100 ms steps to find the real silence. Then give every part's bounds
-as `--whole`, which cuts exactly there; `dub_anything.py run` keeps a split
-that already has its `parts.json`.
+level in 100 ms steps to find the real silence. `scripts/cuts.py <video> <t>
+...` does the listening for each cut time given: the words heard a few seconds
+either side with their times, the mix's level around the cut, the quietest
+moment within two seconds, and a `!` when a word may be sounding at the cut.
+Then give every part's bounds as `--whole`, which cuts exactly there: to
+`split.py`, or in the job's `job.json` (`split.whole`, a list of `"A-B"`) before
+the first `run`, which keeps a split that already has its `parts.json`.
+
+A setting whose noise is as loud as its speech (a game arcade, a factory floor,
+a festival) hides whole scenes from the splitter's speech detection. In one film
+it reported "pauses" of five and eight minutes there, and proposed a 22-second
+part beside a seven-minute one. Review every cut of such a film, flagged or not,
+drop a cut that leaves a part under a minute, and add one in a real silence
+where a part runs past five (`ffmpeg -af silencedetect=noise=-45dB:d=2` over the
+whole video lists the real silences in seconds). A cut in the pause inside a
+sentence ("Well... I'll think about it") splits it between two directors: move
+it before the sentence.
 
 Review both sides of cuts beside an original-audio block, too, especially the
 last spoken sentence before credits. A closing shot or music cue can begin

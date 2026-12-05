@@ -345,6 +345,7 @@ The loop, in the order it runs:
 |---|---|
 | `scripts/dub_anything.py new\|run\|status\|ready\|hold\|report\|cleanup` | A whole dub (or with `--voices none`, subtitles): runs every machine step below in order, renders each part when its script is ready, QA rounds, delivery (unless held), the report |
 | `scripts/split.py <video>` | Cut a long video into ~N-minute parts at pauses in speech (frame-accurate) |
+| `scripts/cuts.py <video> <t> ...` | Review the cuts `split.py --dry-run` proposes: the words heard around each, the mix's level in 100 ms steps, the quietest moment nearby, a `!` on a cut inside a word |
 | `scripts/dub.py prep <video> [--source en\|es\|ko\|zh --target ja\|en\|es] [--subtitles-only]` | Upload (VoiceStudio doesn't separate it), separate the voices with `separate.py`, attach the stems to the job, transcribe, diarize → `<part>/segments.json` (with the language pair), source-language `.srt`; `--subtitles-only`: the audio alone, no backend |
 | `scripts/dub.py fork <part>.us` | Another voice of a prepped part: a VoiceStudio job over the same hard-linked media and stems, nothing uploaded or separated again (`dub_anything.py` does it for the American voice) |
 | `scripts/separate.py <clip> ... [--restore]` | Separate prepped clips with Mel-Band Roformer, which leaves far less music in the vocals than htdemucs. `dub.py prep` runs it; run it by hand for subtitles-only parts, parts prepped before that, or another `--model` (own environment; see AGENTS.md) |
