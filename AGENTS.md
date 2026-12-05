@@ -276,6 +276,12 @@ wait for their drafts. Their `asr_words.py`, `fit.py` and `voices.py` calls
 queue for the same GPU lock as the machine (in one film, parts rendered at a
 third of their pace, 28 against 10 minutes a part, while seven directors
 worked), so have them re-listen to the stretches in doubt, not whole parts.
+With `--signs`, the text in the picture can go to subagents of its own while
+the directors write: each keeps a part's signs in a file and merges it with
+`scripts/signs.py <part> --set <file>`, which leaves the lines alone. A
+director's upload replaces the whole script and the signs with it, so hold the
+delivery (`hold <slug>`), and merge every signs file once more after the last
+script change, before you release it.
 
 Budget a feature film in both voices at about seven hours, nearly all of it GPU
 work: about half the American voice (some 2.5 times the actor's voice per

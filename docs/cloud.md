@@ -202,7 +202,21 @@ nothing renders until it has one.
   `check.py` on the box, and copy frames and sign previews down to look at
   them. Write each `script.json` on your machine and copy it up. `check.py`
   rewrites the script when it moves window edges, so copy the box's version
-  back before you edit it again.
+  back before you edit it again. A command with quotes inside quotes (a clip
+  list for `voices.py add`, Japanese text) goes in a small script: write it on
+  your machine, copy it to the job's `scratch/` on the box and run it with
+  `bash`. `scp` does not expand `{a,b}` or `*` on the box, so to fetch many
+  frames or sign sheets, `tar` them there and copy the one file (on Windows,
+  unpack it with PowerShell's `tar`: Git Bash's takes `C:` for a host name).
+- **Run the tests there.** A PC without VoiceStudio's environment can't run the
+  whole suite. To test an uncommitted change to the scripts without touching the
+  running job, add a second checkout on the box (`git worktree add --detach
+  /workspace/tt HEAD`), apply `git diff --output=<file>` to it (`git apply`;
+  a diff piped through PowerShell loses its line endings) and run the tests in
+  it with the main checkout's Python. Then commit, push the commit to a branch
+  on the box (`git push box:/workspace/dub-anything HEAD:refs/heads/pc`, with
+  `GIT_SSH_COMMAND="ssh -F <config>"`) and `git merge --ff-only pc` there: the
+  runner keeps the code it started with, and each tool it starts gets the new.
 - **Copy each finished script and the cast back as you go** (`voices.json` and
   `voices/` after each casting change). A box lost before delivery takes
   everything else with it.
