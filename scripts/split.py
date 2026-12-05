@@ -147,7 +147,8 @@ for i, (a, b) in enumerate(zip(cuts, cuts[1:]), 1):
                     "-map", "0:v:0", "-map", "0:a:0", "-c:v", args.encoder, *quality, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(dst)], check=True)  # fmt: skip
     parts.append({"name": name, "file": str(dst), "start": a, "end": b})
 if args.dry_run:
-    raise SystemExit(f"{len(cuts) - 1} parts planned, nothing written (--dry-run)")
+    print(f"{len(cuts) - 1} parts planned, nothing written (--dry-run)")
+    raise SystemExit(0)
 # In one step: the runner takes the file's being there for a video that is split.
 manifest = out / "parts.json.tmp"
 manifest.write_text(json.dumps({"video": str(video), "parts": parts}, indent=2), encoding="utf-8")

@@ -30,8 +30,13 @@ third party's hardware. Tell the user so before the first rental.
   (`--accept-terms`). Then run the dub to the end without stopping to ask; the
   next question is the listen list. The terms are identified by the
   fingerprint the backend reports (`/models/licenses/acceptance/<repo>`); keep
-  the one the user last accepted in `work/NOTES.md`, and if a box shows another,
-  the terms changed: show them before accepting. A user can also set a standing
+  the one the user last accepted in `work/NOTES.md`. When they explicitly
+  authorize reuse on future rentals, save the exact `repo=v2:<64 hex digits>`
+  in `work/cloud/model-terms.txt`, one acceptance per line. Copy that file
+  beside the uploaded setup script on each new box. Setup reads it automatically
+  and compares each fingerprint with the backend's. An absent file leaves
+  one-rental acceptance available through `--accept-terms`. If the terms
+  change, show the new terms to the user first. A user can also set a standing
   limit ("any box up to this hourly price, without asking"): note it in
   `work/NOTES.md`, rent within it, and tell them which box you picked, its
   price and the expected total. The same goes for replacing a box that proved
@@ -150,8 +155,20 @@ file under `work/cloud/`, so every command is `ssh -F <that file> box '...'`.
 
 ## Set up the box
 
-The gated pyannote model needs the user's Hugging Face token on the box. Copy
-their machine's token file across first, without opening or printing it (on
+If the directing machine already has a complete VoiceStudio pyannote install,
+copy its three model-cache directories into `/workspace/VoiceStudioData/models/`:
+`models--pyannote--speaker-diarization-3.1`, `models--pyannote--segmentation-3.0`
+and `models--pyannote--wespeaker-voxceleb-resnet34-LM`. Preserve snapshots,
+weights and revision markers. Setup checks the backend's installed-engine
+inventory and selects this local bundle without a Hugging Face login.
+
+For saved model acceptance, copy `work/cloud/model-terms.txt` beside
+`/workspace/cloud_setup.sh` before running setup. Run the script with no
+acceptance arguments to apply the saved fingerprints. Keep that file private
+to the directing machine and its job instances.
+
+Downloading the gated pyannote model on the box requires the user's Hugging
+Face login. With their permission, copy the token file without opening or printing it (on
 Windows it is `%USERPROFILE%\.cache\huggingface\token`):
 
 ```bash

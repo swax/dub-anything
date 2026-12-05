@@ -19,8 +19,8 @@
 # It also starts cloud_watchdog.sh, which stops the box when nobody is connected
 # and nothing runs, if the rental's startup script has not started it already.
 #
-# Not done here, on purpose: the backend's model-licence acknowledgements, which
-# need the user's explicit answer (setup.md section 5).
+# A user may save acceptance for subsequent rentals by copying their own
+# model-terms.txt beside this script. See docs/cloud.md for its format.
 set -euo pipefail
 
 ROOT=${ROOT:-/workspace}
@@ -108,9 +108,17 @@ wait_models
 du -sh "$DATA"/models/models--* || true
 
 say "pyannote"
-if "$REPO/vendor/VoiceStudio/.venv/bin/hf" auth whoami > /dev/null 2>&1; then
+pyannote_installed() {
+  curl -fsS "$API/engines/diarisation" | "$PY" -c '
+import json, sys
+options = json.load(sys.stdin)["options"]
+sys.exit(0 if any(o["id"] == "pyannote" and o["installed"] for o in options) else 1)'
+}
+if ! pyannote_installed && "$REPO/vendor/VoiceStudio/.venv/bin/hf" auth whoami > /dev/null 2>&1; then
   post /models/install '{"repo_id":"pyannote/speaker-diarization-3.1"}'
   wait_models
+fi
+if pyannote_installed; then
   # The audio.cpp bundle can switch diarisation to Sortformer: select pyannote
   # again, and keep large-v3 across restarts. The profile takes a tier for TTS
   # and ASR only ("applicable_families"): one for diarisation is refused with
@@ -119,9 +127,8 @@ if "$REPO/vendor/VoiceStudio/.venv/bin/hf" auth whoami > /dev/null 2>&1; then
   curl -fsS -X PUT "$API/api/settings/performance-profile" -H 'Content-Type: application/json' \
     -d '{"tier":"quality","family":"asr"}' > /dev/null && echo "ASR profile: quality"
 else
-  echo "No Hugging Face token at $HF_TOKEN_PATH, or it was refused. Copy the user's token file"
-  echo "there (docs/cloud.md) or run $REPO/vendor/VoiceStudio/.venv/bin/hf auth login"
-  echo "(read token, with the pyannote licences accepted), then run this script again."
+  echo "The pyannote bundle is incomplete. Restore the installed model caches or use"
+  echo "a Hugging Face login with access to pyannote (docs/cloud.md), then rerun setup."
 fi
 
 if (( AMERICAN )); then
@@ -133,6 +140,19 @@ if (( AMERICAN )); then
 fi
 
 say "Model terms"
+# This optional file comes from the directing machine. Keep it out of Git.
+saved_terms="$(dirname -- "$0")/model-terms.txt"
+if [[ -f $saved_terms ]]; then
+  while IFS= read -r item || [[ -n $item ]]; do
+    item=${item%$'\r'}
+    [[ -z $item || $item == \#* ]] && continue
+    if [[ ! $item =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+=v[0-9]+:[0-9a-f]{64}$ ]]; then
+      echo "Invalid model terms entry in $saved_terms" >&2
+      exit 2
+    fi
+    TERMS+=("$item")
+  done < "$saved_terms"
+fi
 # Each model the backend marks "required" needs the user's acceptance on this
 # box before it renders. Record only the exact terms the user said yes to: a
 # fingerprint that differs means the terms changed, so show them again first.
