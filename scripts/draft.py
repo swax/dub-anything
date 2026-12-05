@@ -49,6 +49,7 @@ the cast, merge or split lines, then write script.json.
 
 import argparse
 import glob
+import json
 import os
 import re
 import sys
@@ -296,7 +297,13 @@ def cast_centroids(embed, keys, exclude=None, per_voice=30):
         # Another voice's copy of a part (<part>.us) repeats the director's lines.
         if name == exclude or any(s and name.endswith(s) for s in VOICE_SUFFIX.values()):
             continue
-        for line in load_json(script).get("lines", []):
+        try:
+            other = load_json(script, {})
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            # Another part's dialogue supplies optional speaker evidence.
+            print(f"Skipping cast samples from unreadable {script}: {exc}", file=sys.stderr)
+            continue
+        for line in other.get("lines", []):
             who = base.get(line.get("voice"))
             if who in wanted and line["end"] - line["start"] >= 1.0:
                 samples.setdefault(who, []).append((name, line["start"], line["end"]))

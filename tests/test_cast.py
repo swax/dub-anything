@@ -15,6 +15,18 @@ import voicecast
 
 
 class CastJobSelectionTests(unittest.TestCase):
+    def test_incomplete_neighbor_script_does_not_interrupt_speaker_suggestions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pending = pathlib.Path(directory) / "script.json"
+            pending.write_text('{"lines":', encoding="utf-8")
+            with (
+                patch.object(cast.draft, "load_voices", return_value={}),
+                patch.object(cast.draft, "script_files", return_value=[("scene-02", pending)]),
+                patch("sys.stderr") as errors,
+            ):
+                self.assertEqual(cast.draft.cast_centroids(None, set(), exclude="scene-01"), {})
+                self.assertIn(str(pending), "".join(call.args[0] for call in errors.write.call_args_list))
+
     def test_the_first_part_selects_its_job_before_centroids_are_loaded(self):
         class StopAfterCentroids(Exception):
             pass

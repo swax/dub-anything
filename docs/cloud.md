@@ -268,7 +268,10 @@ nothing renders until it has one.
   cgroup v2 root quota. Run
   `asr_words.py`, `voices.py`, `frames.py` and
   `check.py` on the box, and copy frames and sign previews down to look at
-  them. Write each `script.json` on your machine and copy it up. `check.py`
+  them. When uploading a script, copy it to a unique sibling such as
+  `script.<director>.pending` in that part's directory, then rename it to
+  `script.json` on the box with `mv -f`. Readers see a complete script even
+  when another part is being cast during the transfer. `check.py`
   rewrites the script when it moves window edges, so copy the box's version
   back before you edit it again. A command with quotes inside quotes (a clip
   list for `voices.py add`, Japanese text) goes in a small script: write it on
