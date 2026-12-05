@@ -88,10 +88,19 @@ vastai show instance <id>      # until its status is "running"
 vastai ssh-url <id>
 ```
 
+- **Search twice, then rent.** Search once at the start, do the job's local
+  intake (hash the source, skim it for whole blocks and text in the picture),
+  and search again just before renting. The cheapest offers come and go within
+  minutes: in one ten-minute intake, three of the fourteen cheapest offers left
+  and the new cheapest appeared. Don't wait a fixed time for a better price: at
+  these rates fifteen minutes of waiting saves cents, while the directing is
+  what sets the job's length.
 - **Keep the instance's key out of sight.** `create instance` answers with the
   new instance's ID (`new_contract`) and its own API key (`instance_api_key`,
   the one the watchdog uses). Print only the ID and `success`: filter the reply
   rather than showing it, and never write the key into notes or logs.
+  `success: false` with an ID means the GPU was already taken: see the next
+  point.
 - **On Windows, set `PYTHONUTF8=1`** for the CLI: `vastai show instances` and
   `show user` otherwise stop on a character the console's code page lacks
   (`'charmap' codec can't encode`).
@@ -100,7 +109,9 @@ vastai ssh-url <id>
   stopped (`intended_status: stopped` in `show instance --raw`), and `vastai
   start instance` answers "Required resources are currently unavailable". It
   bills for its disk while it waits. Destroy it (after checking its label) and
-  rent the next offer.
+  rent the next offer. The cheapest offers are the most contested: once, the
+  two cheapest went this way within a minute of the search, and an offer that
+  had stayed listed through both searches started at once.
 - **Try the box before you load it.** As soon as it runs, check the GPU, time a
   download from Hugging Face and an upload of a few tens of megabytes, and see
   how long one SSH command takes:
