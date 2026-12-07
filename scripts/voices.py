@@ -98,8 +98,6 @@ def add(key, src, clips, text, replace, fallback_of=None):
 
 
 def check(keys):
-    voices = load_voices()
-    wavs = {k: voice_wav(k) for k in keys}
     whisper_setup()
     from faster_whisper.audio import decode_audio
     from whisper_safe import WhisperModel, hold_gpu_for_whisper
@@ -108,10 +106,16 @@ def check(keys):
 
     model = WhisperModel("Systran/faster-whisper-large-v3", device="auto", compute_type="default")
     for k in keys:
-        audio = decode_audio(str(wavs[k]), sampling_rate=SR)
-        print(f"=== {k}  {len(audio) / SR:.1f} s  ref_text: {voices[k]['ref_text']}")
+        # A director can replace a reference while this check queues or transcribes another voice.
+        # Keep each decoded waveform with the clip list that was current when it was read.
+        while True:
+            spec = load_voices()[k]
+            audio = decode_audio(str(voice_wav(k)), sampling_rate=SR)
+            if load_voices()[k] == spec:
+                break
+        print(f"=== {k}  {len(audio) / SR:.1f} s  ref_text: {spec['ref_text']}")
         t = 0.0
-        for clip, a, b in voice_clips(voices[k]):
+        for clip, a, b in voice_clips(spec):
             piece = audio[int(t * SR) : int((t + b - a) * SR)]
             segs, _ = model.transcribe(
                 piece, language=langs(clip)[0], beam_size=5, vad_filter=False, condition_on_previous_text=False
