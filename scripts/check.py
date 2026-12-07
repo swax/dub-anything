@@ -18,8 +18,8 @@ Lines marked "!" must be fixed before rendering: structural problems, OVER and
 OVER?, "risk" on a window under 1 s (short English is stretched past what fill
 can recover), and in subtitles FAST, LONG and SPLIT?. The rest are to review, not to
 pad: SHORT?, risk, edges left alone, wet lines, fallbacks, reference reviews.
-Only what needs a look is printed; --all also lists timed source words in
-gaps between directed cues, for a focused hearing of possible omissions.
+Only what needs a look is printed. --all also lists possible gaps in the
+translation and strong disagreements between a draft voice match and the script.
 
 --ready marks each part ready when nothing must be fixed (as `dub_anything.py
 ready` does), so the run renders it: review the rest first. --dry-run leaves
@@ -57,6 +57,27 @@ def job_of(name):
 
 def fit_must(row):
     return row["flag"] in MUST_FIT or (row["flag"] == "risk" and row["window"] < SHORT_WINDOW)
+
+
+def cast_disagreements(draft, script, cast):
+    """Find a scored source phrase inside one directed turn that favors another known voice."""
+    phrases = draft.get("lines", [])
+    # A character may have been added after the draft was scored. Require evidence
+    # that both candidates were in the original comparison.
+    scored = {p.get(key) for p in phrases for key in ("voice", "alt")}
+    for p in phrases:
+        best, score, runner_up = p.get("voice"), p.get("score", 0), p.get("alt_score")
+        if best not in cast or runner_up is None or score < 0.45 or score - runner_up < 0.15:
+            continue
+        start, end = p["start"], p["end"]
+        if end - start < 0.75 or p.get("suspect") or p.get("song") or cast[best].get("register_of"):
+            continue
+        for i, line in enumerate(script["lines"]):
+            actor = line["voice"]
+            if line["start"] - 0.15 <= start and end <= line["end"] + 0.15:
+                if actor in scored and best != actor and not cast[actor].get("register_of"):
+                    yield i, start, end, actor, best, score, runner_up
+                break
 
 
 def source_gap_words(segments, script):
@@ -193,6 +214,12 @@ def check(name, apply=True, show_all=False):
                 show_all,
             )
     if show_all and not subs:
+        draft = load_json(work / "draft.json", {})
+        for i, start, end, actor, best, score, runner_up in cast_disagreements(draft, CHECKED[name], cast):
+            print(
+                f"  cast review L{i:02d} {start:.2f}-{end:.2f}: directed {actor}, "
+                f"draft favored {best} ({score:.2f}, next {runner_up:.2f})"
+            )
         for start, end, phrase in source_gap_words(seg, CHECKED[name]):
             print(f"  source gap {start:.2f}-{end:.2f}: {phrase}")
     return must

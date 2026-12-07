@@ -61,6 +61,12 @@ Part of [directing a dub](../directing.md): read its file formats and workflow o
   plea can survive in Japanese just before the English starts. Check the
   original mix and the separated waveform before extending the line. Laughter,
   recognizer drift and words invented over music can produce the same flag.
+- A `cast review` in that report gives a draft phrase that fits inside one
+  directed turn and strongly favors another speaker. Compare mouth movement
+  through the phrase and independent samples of both voices. The person in
+  the foreground may be listening to someone behind them. If the disputed
+  phrase also supplied a voice reference, check its clip list when correcting
+  the assignment. The draft scores reflect the cast when the draft was made.
 - **Size the text:** each clone follows its actor's pace, from about 8 to 16
   letters per second. Short lines cost more than their length suggests: even
   "Really?" takes 0.8–1.2 s. `scripts/fit.py <clip>` computes the length

@@ -85,6 +85,33 @@ class MustFixTests(unittest.TestCase):
 
 
 class ReportTests(unittest.TestCase):
+    def test_draft_voice_disagreement_is_advisory_only_for_one_known_speaker(self):
+        part = Part(self, LINES)
+        cast = {"speaker": {}, "other": {}, "register": {"register_of": "speaker"}}
+        (part.root / "voices.json").write_text(json.dumps(cast), encoding="utf-8")
+        match = {"start": 0.35, "end": 1.8, "voice": "other", "score": 0.62, "alt": "speaker", "alt_score": 0.31}
+        phrases = [
+            match,
+            {**match, "score": 0.39},
+            {**match, "alt_score": 0.58},
+            {**match, "voice": "speaker"},
+            {**match, "voice": "register"},
+            {**match, "end": 0.68},
+            {**match, "suspect": True},
+            {**match, "start": 1, "end": 3.8},
+            {"start": 6, "end": 7, "voice": ""},
+        ]
+        (part.work / "draft.json").write_text(json.dumps({"lines": phrases}), encoding="utf-8")
+        code, out = part.run("--all", "--ready")
+        self.assertEqual(code, 0)
+        self.assertTrue(part.ready())
+        self.assertEqual(out.count("cast review"), 1)
+        self.assertIn("cast review L00 0.35-1.80: directed speaker, draft favored other", out)
+        self.assertNotIn("cast review", part.run()[1])
+        self.assertEqual(
+            list(check.cast_disagreements({"lines": [{**match, "alt": "previous"}]}, {"lines": LINES}, cast)), []
+        )
+
     def test_full_report_shows_words_between_cues_without_blocking_ready(self):
         def timed(start, end, text):
             return {"start": start, "end": end, "text": text}
