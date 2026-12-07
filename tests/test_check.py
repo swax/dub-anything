@@ -85,6 +85,33 @@ class MustFixTests(unittest.TestCase):
 
 
 class ReportTests(unittest.TestCase):
+    def test_full_report_shows_words_between_cues_without_blocking_ready(self):
+        def timed(start, end, text):
+            return {"start": start, "end": end, "text": text}
+
+        words = [
+            timed(0.2, 0.6, "Before"),
+            timed(1.2, 1.8, "covered"),
+            timed(2.2, 2.6, "captioned"),
+            timed(3.1, 3.3, "Wait"),
+            timed(3.4, 3.7, "here"),
+            timed(4.9, 5.3, "across"),
+            timed(6.2, 6.6, "After"),
+            timed(7, 12, "stretched"),
+            {"text": "untimed"},
+        ]
+        lines = [{**LINES[0], "start": 1, "end": 2}, {**LINES[1], "start": 5, "end": 6}]
+        part = Part(self, lines, segments={"source_lang": "en", "segments": [{"words": words}, {}]})
+        part.script.write_text(json.dumps({"lines": lines, "captions": [{"start": 1.8, "end": 2.9, "text": "Yes."}]}))
+        code, output = part.run("--all", "--ready")
+        self.assertEqual(code, 0)
+        self.assertTrue(part.ready())
+        self.assertIn("source gap 0.20-0.60: Before", output)
+        self.assertIn("source gap 3.10-3.70: Wait here", output)
+        self.assertIn("source gap 6.20-6.60: After", output)
+        self.assertEqual(output.count("source gap"), 3)
+        self.assertNotIn("source gap", part.run()[1])
+
     def test_flags_are_marked_and_unflagged_lines_left_out(self):
         part = Part(self, LINES)
         code, out = part.run(rows=[row(0, "OVER?"), row(1), row(2, "SHORT?")])

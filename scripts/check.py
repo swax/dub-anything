@@ -18,7 +18,8 @@ Lines marked "!" must be fixed before rendering: structural problems, OVER and
 OVER?, "risk" on a window under 1 s (short English is stretched past what fill
 can recover), and in subtitles FAST, LONG and SPLIT?. The rest are to review, not to
 pad: SHORT?, risk, edges left alone, wet lines, fallbacks, reference reviews.
-Only what needs a look is printed; --all prints every line of each check.
+Only what needs a look is printed; --all also lists timed source words in
+gaps between directed cues, for a focused hearing of possible omissions.
 
 --ready marks each part ready when nothing must be fixed (as `dub_anything.py
 ready` does), so the run renders it: review the rest first. --dry-run leaves
@@ -26,6 +27,7 @@ the windows as they are. Exit 0 when nothing must be fixed, 2 otherwise.
 """
 
 import argparse
+import math
 import sys
 import warnings
 
@@ -38,6 +40,7 @@ import fit  # noqa: E402
 import tails  # noqa: E402
 import core  # noqa: E402
 from core import base_part, load_json, part_dir  # noqa: E402
+from languages import LANGUAGES, pair_of  # noqa: E402
 from lengths import fit_rows  # noqa: E402
 from voicecast import load_voices  # noqa: E402
 
@@ -54,6 +57,40 @@ def job_of(name):
 
 def fit_must(row):
     return row["flag"] in MUST_FIT or (row["flag"] == "risk" and row["window"] < SHORT_WINDOW)
+
+
+def source_gap_words(segments, script):
+    """Group plausible word timings clear of both spoken lines and original-audio captions."""
+    words = []
+    for segment in segments.get("segments", []):
+        for word in segment.get("words") or []:
+            start, end, text = word.get("start"), word.get("end"), word.get("text")
+            if not isinstance(start, (int, float)) or not isinstance(end, (int, float)) or not isinstance(text, str):
+                continue
+            # Aligners sometimes stretch one syllable across a long silence.
+            if 0 <= start < end <= start + 2.2 and text.strip():
+                words.append((start, end, text.strip()))
+    if not words:
+        return
+    words.sort()
+    cues = sorted((cue["start"], cue["end"]) for key in ("lines", "captions") for cue in script.get(key, []))
+    joiner = LANGUAGES[pair_of(segments)[0]].JOIN
+    previous_end = 0.0
+    # The final open interval includes words after the last cue.
+    for next_start, next_end in [*cues, (math.inf, math.inf)]:
+        if next_start - previous_end >= 0.8:
+            found = [
+                (a, b, text)
+                for a, b, text in words
+                if a >= previous_end - 0.12
+                and b <= next_start + 0.12
+                and previous_end + 0.1 < (a + b) / 2 < next_start - 0.1
+            ]
+            if found:
+                phrase = joiner.join(word for _, _, word in found)
+                if any(char.isalnum() for char in phrase):
+                    yield found[0][0], max(end for _, end, _ in found), phrase
+        previous_end = max(previous_end, next_end)
 
 
 def show(rows, show_all):
@@ -155,6 +192,9 @@ def check(name, apply=True, show_all=False):
                 ],
                 show_all,
             )
+    if show_all and not subs:
+        for start, end, phrase in source_gap_words(seg, CHECKED[name]):
+            print(f"  source gap {start:.2f}-{end:.2f}: {phrase}")
     return must
 
 

@@ -56,6 +56,11 @@ Part of [directing a dub](../directing.md): read its file formats and workflow o
   a later sentence across a long quiet gap. When one word appears to span that
   gap, inspect source energy and focused hearings on both sides before placing
   the boundary or assigning the response.
+- In the full `check.py --all` report, `source gap` gives the word times of
+  possible speech between directed lines and captions. A quiet lead-in or
+  plea can survive in Japanese just before the English starts. Check the
+  original mix and the separated waveform before extending the line. Laughter,
+  recognizer drift and words invented over music can produce the same flag.
 - **Size the text:** each clone follows its actor's pace, from about 8 to 16
   letters per second. Short lines cost more than their length suggests: even
   "Really?" takes 0.8–1.2 s. `scripts/fit.py <clip>` computes the length
