@@ -85,8 +85,8 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(
                 [c.args[0] for c in run.call_args_list],
                 [
-                    ["git", "submodule", "sync", "--recursive", "--", bootstrap.SUBMODULE],
-                    ["git", "submodule", "update", "--init", "--recursive", "--", bootstrap.SUBMODULE],
+                    ["git", "submodule", "sync", "--", bootstrap.SUBMODULE],
+                    ["git", "submodule", "update", "--init", "--", bootstrap.SUBMODULE],
                 ],
             )
             self.assertTrue(all(c.kwargs["check"] for c in run.call_args_list))

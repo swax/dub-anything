@@ -15,12 +15,12 @@ SUBMODULE = "vendor/VoiceStudio"
 
 
 def initialize_voicestudio():
-    """Check out the superproject's recorded commit, including nested submodules."""
+    """Check out the pinned backend. Its separate community gallery is optional."""
     if not shutil.which("git"):
         raise SystemExit("setup: git not found on PATH (see docs/setup.md)")
     for args in (
-        ["submodule", "sync", "--recursive", "--", SUBMODULE],
-        ["submodule", "update", "--init", "--recursive", "--", SUBMODULE],
+        ["submodule", "sync", "--", SUBMODULE],
+        ["submodule", "update", "--init", "--", SUBMODULE],
     ):
         subprocess.run(["git", *args], cwd=ROOT, check=True)
     bundled = ROOT / SUBMODULE

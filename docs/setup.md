@@ -145,12 +145,13 @@ python3 scripts/setup.py
 vendor/VoiceStudio/.venv/bin/python -c "import torch; print(torch.cuda.is_available())"   # True on NVIDIA
 ```
 
-Setup runs `git submodule update --init --recursive` for `vendor/VoiceStudio`,
+Setup runs `git submodule update --init` for `vendor/VoiceStudio`,
 then `uv sync --locked` and VoiceStudio's own prerequisite setup in that checkout.
-It checks out the exact commit recorded by Dub Anything, including nested
-submodules. A normal Git clone is enough; `git clone --recurse-submodules` also
-works. Use a Git clone rather than GitHub's source ZIP, which omits submodules
-and Git metadata. Setup installs Python dependencies, not model weights.
+It checks out the exact commit recorded by Dub Anything. A normal Git clone
+includes everything setup needs. VoiceStudio's nested community gallery is
+optional for dubbing. Recursively cloning it can prompt for separate GitHub
+access. GitHub's source ZIP omits the submodule and Git metadata. Setup installs
+the Python dependencies. Section 5 covers the model weights.
 
 For source initialization alone, run `python scripts/setup.py --init-only`
 (`python3` on macOS/Linux). This also updates an existing submodule to the pin

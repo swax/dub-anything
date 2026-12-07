@@ -3,6 +3,7 @@
 import os
 import pathlib
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -10,10 +11,21 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 from core import whisper_setup
 
 whisper_setup()
-from whisper_safe import BaseWhisperModel, WhisperModel, whisper_cpu_threads  # noqa: E402
+from whisper_safe import BaseWhisperModel, WhisperModel, _cgroup_cpu_limit, whisper_cpu_threads  # noqa: E402
 
 
 class CpuPoolTests(unittest.TestCase):
+    def test_v1_cpu_limit_on_separate_and_combined_controller_mounts(self):
+        for controller in ("cpu", "cpu,cpuacct"):
+            with self.subTest(controller=controller), tempfile.TemporaryDirectory() as folder:
+                root = pathlib.Path(folder)
+                cpu = root / controller
+                cpu.mkdir()
+                (cpu / "cpu.cfs_period_us").write_text("100000\n")
+                for quota, expected in (("860000", 8), ("50000", 1), ("-1", None)):
+                    (cpu / "cpu.cfs_quota_us").write_text(quota + "\n")
+                    self.assertEqual(_cgroup_cpu_limit(root), expected)
+
     def test_cpu_pool_respects_affinity_quota_and_openmp(self):
         with (
             patch("whisper_safe.sys.platform", "linux"),

@@ -130,7 +130,9 @@ vastai ssh-url <id>
   billed: destroy it and rent another before the token or the source goes up.
 - **Count the cores you really get.** `nproc` shows the host's cores, not your
   share: that is the container's CPU quota (`cat /sys/fs/cgroup/cpu.max`, quota
-  and period in microseconds, so `880000 100000` is 8.8 cores), about the
+  and period in microseconds, so `880000 100000` is 8.8 cores). With cgroup v1,
+  read `cpu.cfs_quota_us` and `cpu.cfs_period_us` under `/sys/fs/cgroup/cpu/`
+  or `/sys/fs/cgroup/cpu,cpuacct/`. This quota is about the
   offer's `cpu_cores_effective`. One box showed 64 cores and ran on 8.8. The
   image's ffmpeg can't reach the card's video encoder either: the container gets
   only the driver's compute and utility parts (`NVIDIA_DRIVER_CAPABILITIES`), so
@@ -265,7 +267,7 @@ nothing renders until it has one.
   workstation even while the main pipeline runs on the box. For simultaneous
   CPU Whisper checks on the rental, set `OMP_NUM_THREADS=2` on each command.
   The automatic pool also accounts for CPU affinity and the rented container's
-  cgroup v2 root quota. Run
+  cgroup v1 or v2 root quota. Run
   `asr_words.py`, `voices.py`, `frames.py` and
   `check.py` on the box, and copy frames and sign previews down to look at
   them. When uploading a script, copy it to a unique sibling such as

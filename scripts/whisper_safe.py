@@ -33,18 +33,38 @@ def hold_gpu_for_whisper():
         hold_gpu()
 
 
+def _cgroup_cpu_limit(root):
+    """Read the CPU budget at a container's cgroup mount root, in whole CPUs."""
+    try:
+        quota, period = (root / "cpu.max").read_text().split()
+    except (OSError, ValueError):
+        for controller in ("cpu", "cpu,cpuacct"):
+            try:
+                quota = (root / controller / "cpu.cfs_quota_us").read_text()
+                period = (root / controller / "cpu.cfs_period_us").read_text()
+                break
+            except OSError:
+                continue
+        else:
+            return None
+    try:
+        quota, period = int(quota), int(period)
+    except ValueError:
+        return None  # Includes cgroup v2's "max" (unlimited).
+    if quota > 0 and period > 0:
+        return max(1, quota // period)
+    return None  # Includes cgroup v1's -1 (unlimited).
+
+
 def whisper_cpu_threads():
     """Size the automatic CPU pool to the process and its container."""
     available = os.cpu_count() or 8
     if hasattr(os, "sched_getaffinity"):
         available = min(available, len(os.sched_getaffinity(0)))
     if sys.platform.startswith("linux"):
-        try:
-            quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()
-            if quota != "max" and int(period) > 0:
-                available = min(available, max(1, int(quota) // int(period)))
-        except (OSError, ValueError):
-            pass  # No cgroup v2 CPU quota at the mounted root.
+        quota = _cgroup_cpu_limit(Path("/sys/fs/cgroup"))
+        if quota is not None:
+            available = min(available, quota)
     # About one thread per physical core was faster on a full workstation.
     threads = min(available, max(4, available // 2))
     omp = os.environ.get("OMP_NUM_THREADS", "").split(",")[0].strip()
