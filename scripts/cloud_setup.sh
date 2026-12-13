@@ -23,6 +23,10 @@
 # model-terms.txt beside this script. See docs/cloud.md for its format.
 set -euo pipefail
 
+# Resolve the optional file beside the uploaded script before changing into
+# the checkout. A relative invocation must never read terms from the checkout.
+saved_terms="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)/model-terms.txt"
+
 ROOT=${ROOT:-/workspace}
 REPO_URL=${REPO_URL:-https://github.com/swax/dub-anything.git}
 REPO=$ROOT/dub-anything
@@ -141,7 +145,6 @@ fi
 
 say "Model terms"
 # This optional file comes from the directing machine. Keep it out of Git.
-saved_terms="$(dirname -- "$0")/model-terms.txt"
 if [[ -f $saved_terms ]]; then
   while IFS= read -r item || [[ -n $item ]]; do
     item=${item%$'\r'}
