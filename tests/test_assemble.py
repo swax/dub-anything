@@ -1,6 +1,7 @@
 """Timed subtitle placement survives part offsets and layout-only delivery."""
 
 import contextlib
+from array import array
 import io
 import json
 import pathlib
@@ -18,6 +19,69 @@ import core
 import ass
 import assemble
 import deliver
+
+
+class RoomToneTests(unittest.TestCase):
+    def test_default_keeps_the_original_audio_chain(self):
+        self.assertEqual(
+            assemble.part_audio_chain(2, 4.0, {}),
+            "[3:a:0]atrim=duration=4.000,asetpts=PTS-STARTPTS,apad=whole_dur=4.000[a2];",
+        )
+
+    def test_refuses_invalid_levels_windows_and_dialogue_sources(self):
+        fill = dict(source_start=0, start=2, end=3, gain_db=-6)
+        for changes in [
+            dict(source_start=-1),
+            dict(start=5),
+            dict(end=6),
+            dict(gain_db=4),
+            dict(start=float("nan")),
+            dict(source_start="0"),
+        ]:
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                assemble.part_audio_chain(0, 4, {"room_tone": [{**fill, **changes}]})
+        for key in ("lines", "captions"):
+            with self.assertRaisesRegex(ValueError, "overlaps"):
+                assemble.part_audio_chain(0, 4, {"room_tone": [fill], key: [dict(start=0.7, end=1.2)]})
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_fill_fades_in_place_and_preserves_dry_level_and_next_cut(self):
+        script = {"room_tone": [dict(source_start=0, start=1, end=2, gain_db=-6)]}
+        chain = assemble.part_audio_chain(0, 3, script) + assemble.part_audio_chain(1, 1, {})
+        chain += "[a0][a1]concat=n=2:v=0:a=1[out]"
+        tone = "aevalsrc='if(lt(t,1),0.4,0.1)':s=8000:d=3"
+        raw = subprocess.check_output(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=d=1",
+                "-f",
+                "lavfi",
+                "-i",
+                tone,
+                "-f",
+                "lavfi",
+                "-i",
+                "aevalsrc=0.3:s=8000:d=1",
+                "-filter_complex",
+                chain,
+                "-map",
+                "[out]",
+                "-f",
+                "f32le",
+                "-",
+            ]
+        )
+        x = array("f", raw)
+        if sys.byteorder == "big":
+            x.byteswap()
+        self.assertEqual(len(x), 32000)
+        for i, target in [(4000, 0.4), (8000, 0.1), (12000, 0.3), (15999, 0.1), (20000, 0.1), (24000, 0.3)]:
+            self.assertAlmostEqual(x[i], target, delta=0.002)
 
 
 class SubtitlePacketChecks(unittest.TestCase):

@@ -16,6 +16,29 @@ in the source are kept, and `--sub file.srt:lang[:title]` adds more (for example
 official subtitles). It also writes sidecar `.en.srt` / `.ja.srt` files.
 `--voice american` assembles the American renders instead.
 
+### Room tone
+
+When you can hear the mix, listen across a pause between English lines.
+Separation can remove crowd noise along with a speaker, leaving sudden
+silence under the dub. In a part's `script.json`, an optional top-level
+`room_tone` list can restore short stretches of ambience at assembly time.
+Leave it out unless you have heard a dropout and a suitable source.
+
+```json
+{"room_tone": [{"source_start": 3.5, "start": 12.6, "end": 14.8, "gain_db": -14}]}
+```
+
+This takes 2.2 seconds from the same rendered part at 3.5 seconds and fades
+it in and out under 12.6–14.8 seconds. The source must be clear of scripted
+lines and captions. Listen for other recognizable words, laughs, distinct
+effects or music before reusing it. Each entry needs at least 0.1 seconds
+inside the part and a gain of 0 dB or lower. The dry mix stays at full level.
+Check for clipping and repetition. Preview with `assemble.py <slug> --parts
+N-N --out <scratch-path>.mp4` and listen on both sides of the edit.
+Changing only room tone requires reassembly, with no speech regeneration.
+
+### Deliver the assembled tracks
+
 ```powershell
 & $py scripts\deliver.py <job-local source video> actor=<actor assembled.mp4> american=<american assembled.mp4> --director-model "<model ID>" --voice-models "<engines used>"
 ```

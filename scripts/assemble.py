@@ -32,6 +32,7 @@ read SRT alone), the transcript's .srt and, with signs or layout, the styled
 
 import argparse
 import json
+import math
 import pathlib
 import re
 import subprocess
@@ -97,6 +98,41 @@ def offset_sign(sign, offset):
     return shifted
 
 
+def part_audio_chain(index, duration, script):
+    """Mix optional, hand-selected room tone under a dub without altering the takes."""
+    chain = f"[{index + 1}:a:0]atrim=duration={duration:.3f},asetpts=PTS-STARTPTS,apad=whole_dur={duration:.3f}"
+    fills = script.get("room_tone", [])
+    if not isinstance(fills, list):
+        raise ValueError("room_tone must be a list")
+    if not fills:
+        return chain + f"[a{index}];"
+    # Use an undubbed stretch of this very mix. Never loop a background
+    # conversation or let an offset move the dialogue or the next part.
+    labels = [f"room{index}_{i}" for i in range(len(fills))]
+    chain += f",asplit={len(fills) + 1}[dry{index}]" + "".join(f"[{k}]" for k in labels) + ";"
+    speech = script.get("lines", []) + script.get("captions", [])
+    for label, fill in zip(labels, fills):
+        if not isinstance(fill, dict):
+            raise ValueError("each room_tone entry must be an object")
+        values = [fill.get(k) for k in ("source_start", "start", "end", "gain_db")]
+        if not all(type(v) in (int, float) and math.isfinite(v) for v in values):
+            raise ValueError("room_tone needs finite source_start, start, end and gain_db")
+        src, a, b, db = values
+        length = b - a
+        if not (0 <= a < b <= duration and length >= 0.1 and 0 <= src <= duration - length and db <= 0):
+            raise ValueError("room_tone needs in-part windows of at least 0.1 s and nonpositive gain_db")
+        if any(min(src + length, l["end"]) > max(src, l["start"]) for l in speech):
+            raise ValueError("room_tone source overlaps dialogue or a caption")
+        fade = min(0.16, length / 3)
+        chain += (
+            f"[{label}]atrim=start={src:.6f}:duration={length:.6f},asetpts=PTS-STARTPTS,"
+            f"afade=t=in:d={fade:.6f},afade=t=out:st={length - fade:.6f}:d={fade:.6f},"
+            f"volume={db:.3f}dB,adelay={round(1000 * a)}:all=1[{label}wet];"
+        )
+    chain += f"[dry{index}]" + "".join(f"[{k}wet]" for k in labels)
+    return chain + f"amix=inputs={len(fills) + 1}:duration=first:normalize=0[a{index}];"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("stem")
@@ -142,6 +178,7 @@ def main():
     src, tgt = language_pair(parts)
 
     dubs, dubbed, original, signs, subtitle_layout = [], [], [], [], []
+    audio_chains = []
     for p in parts:
         # A part left as it is needs no prep: its own file stands in for the job's.
         doc = load_json(part_dir(p["name"]) / "segments.json") or {"video": p.get("file", source)}
@@ -157,7 +194,9 @@ def main():
                 mp4 = pathlib.Path(p["file"])
             if not mp4.exists():
                 raise SystemExit(f"{p['name']}: no dub yet ({mp4})")
-            dubs.append((mp4, p["end"] - p["start"]))
+            duration = p["end"] - p["start"]
+            audio_chains.append(part_audio_chain(len(dubs), duration, script or {}))
+            dubs.append((mp4, duration))
         off = p["start"] - t0
         # "captions": speech left in the original (another language already,
         # names, whispers) that still belongs in the subtitles.
@@ -232,10 +271,7 @@ def main():
         cmd += ["-i", str(mp4)]
     for path, _, _, shift in subs:
         cmd += (["-itsoffset", f"{shift:.3f}"] if shift else []) + ["-i", str(path)]
-    chain = "".join(
-        f"[{i + 1}:a:0]atrim=duration={d:.3f},asetpts=PTS-STARTPTS,apad=whole_dur={d:.3f}[a{i}];"
-        for i, (_, d) in enumerate(dubs)
-    )
+    chain = "".join(audio_chains)
     chain += "".join(f"[a{i}]" for i in range(len(dubs))) + f"concat=n={len(dubs)}:v=0:a=1[dub]"
     cmd += ["-filter_complex", chain, "-map", "0:v:0", "-map", "[dub]", "-map", "0:a:0"]
     for s in src_subs:
