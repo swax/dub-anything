@@ -38,10 +38,12 @@ they never decide. You drive the loop and use your judgement at every step:
 - **Know when to stop, and say so.** Some lines stay guesses. Put them in your
   report as things to listen for rather than presenting them as certain.
 
-The user is the ears. You can't hear acting, voice likeness or the mix, so hand
-them specific things to check and A/B choices: file paths and timestamps (attach
-the files if your harness can). Their verdicts on taste and on what may be
-cloned or shared are final.
+When your session can play audio to the model, listen to uncertain exchanges
+with the picture, then compare them with the rendered mix. Say which scenes
+you actually heard. With text and frames alone, leave listening judgments open.
+Give the user specific things to check and A/B choices with file paths and
+timestamps (attach the files if your harness can). Their verdicts on taste
+and on what may be cloned or shared are final.
 
 ## Before you start
 
@@ -328,9 +330,9 @@ sound wrong: `scripts/register.py report`, `build`, `route --apply`, `check`.
   deleting the identified generated intermediates and regenerable caches in
   that scope; avoid repeated confirmation. Preserve unfinished jobs unless the
   user explicitly abandons them.
-- You can't listen, so verify with every tool you have: careful ASR, VAD,
-  speaker embeddings, frames, `fit.py`, `qa.py`, and per-line transcription of
-  the rendered clips. Then tell the user what to listen for.
+- Keep the independent checks even when you can hear the audio. Use careful
+  ASR, VAD, speaker embeddings, frames, `fit.py`, `qa.py`, and per-line
+  transcription of the rendered clips. Then tell the user what to listen for.
 - When you learn something general about dubbing, put it in the phase's page
   in `docs/directing/` (or `docs/directing.md` when every phase needs it), or in
   `docs/languages/<code>.md` when it's about one language. Show-specific notes go in the job's `NOTES.md`.

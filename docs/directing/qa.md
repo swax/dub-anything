@@ -104,8 +104,33 @@ older final jobs without these receipts stay unchanged until reopened or revised
   last words, then verify the new take's prefix with the checked character
   reference. When the American voice's conversion keeps garbling a
   line that IndexTTS said right, other words in `text_us` usually clear it.
-- Listen. Machines can't judge acting.
+- Give the listener specific moments where delivery or the mix needs a judgment.
 
 When a cached take appears in several windows, review each occurrence's timing
 and handoffs separately. Persist approvals by occurrence as well as take hash so
 one occurrence cannot overwrite another.
+
+### Listening with the picture
+
+When your tools deliver audio, hear a disputed phrase in the mix before reading
+the proposed words. Include the lead-in and the next reaction. Watch who starts
+to speak and who is listening. Note the first hearing separately from any
+revision after checking the script, stems and other recognizers. In a quiet
+exchange a breath or a laugh may do the work of a spoken reply.
+
+Use `scripts/review_clip.py` with seconds in the input and a new output path
+in the job's scratch folder. Check audio stream order with ffprobe first.
+Audio indices start at zero and count audio tracks only. For example, with
+one dub followed by the original, this plays the original first and repeats
+the picture with the dub.
+
+```sh
+python scripts/review_clip.py film.mkv 25.5 33 work/jobs/sample/scratch/check.mp4 --audio 1 --then 0
+```
+
+Omit `--then` for a single pass on a source or part export. The copy omits soft
+subtitles and uses stereo AAC without loudness normalization. Review what is
+audible in context, including entrances, pauses, speech under music and tails.
+Use the actual tracks for precise measurements and the packaged movie to check
+subtitle placement. Keep a record of the input version, track order and times.
+Only report listening observations for audio you could actually hear.
