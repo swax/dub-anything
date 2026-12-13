@@ -722,13 +722,23 @@ def match_gains(job_id, lines, ids, tgt):
         return [None] * len(lines)
     offset = float(np.median(known))
     gains = []
-    for sid, diff in zip(ids, diffs):
+    for line, sid, diff in zip(lines, ids, diffs):
         if diff is None:
             gains.append(None)
             continue
         target = offset + 0.5 * (diff - offset)
-        gains.append(round(float(np.clip(10 ** (target / 20), 0.05, 2.0)), 3))
-        print(f"  level {sid}: exact match {diff:+6.1f} dB, applied {target:+6.1f} dB (gain {gains[-1]:.2f})")
+        gain = round(float(np.clip(10 ** (target / 20), 0.05, 2.0)), 3)
+        # Preserve a deliberately distant voice even when several adjacent lines
+        # would all hit the automatic floor. This changes only the final mix.
+        attenuation = line.get("attenuate_db", 0)
+        if type(attenuation) not in (float, int) or not math.isfinite(attenuation) or attenuation < 0:
+            raise ValueError(f"{sid}: attenuate_db must be a finite nonnegative number")
+        gain *= 10 ** (-attenuation / 20)
+        if gain == 0:
+            raise ValueError(f"{sid}: attenuate_db would mute the line")
+        gains.append(gain)
+        applied = 20 * math.log10(gain)
+        print(f"  level {sid}: exact match {diff:+6.1f} dB, applied {applied:+6.1f} dB (gain {gain:.5g})")
     return gains
 
 

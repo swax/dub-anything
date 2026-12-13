@@ -21,6 +21,24 @@ import core
 import dub
 
 
+class GainTests(unittest.TestCase):
+    def test_directed_attenuation_follows_the_automatic_floor_without_altering_other_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            quiet = np.full(24000, 0.0001, dtype="float32")
+            sf.write(root / "vocals.wav", quiet, 24000)
+            wav = root / "seg.wav"
+            sf.write(wav, np.full_like(quiet, 0.2), 24000)
+            line = {"start": 0, "end": 1}
+            with patch.object(dub, "JOBS", root), patch.object(dub, "take_wav", return_value=wav):
+                lines = [line, dict(line, attenuate_db=20), dict(line, attenuate_db=0)]
+                gains = dub.match_gains(".", lines, ["a", "b", "c"], "en")
+                np.testing.assert_allclose(gains, [0.05, 0.005, 0.05])
+                for invalid in [-1, True, "3", float("nan"), float("inf"), 1e6]:
+                    with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "attenuate_db"):
+                        dub.match_gains(".", [dict(line, attenuate_db=invalid)], ["a"], "en")
+
+
 class SeededProfileTests(unittest.TestCase):
     def test_seed_profiles_preserve_reference_and_never_mutate_existing_profiles(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -65,6 +65,14 @@ clip-wide offset is matched fully and each line's deviation by half, so
 whispers stay quieter than shouts. Without it, dialogue comes out about 10 dB
 louder than the film mix.
 
+When several distant lines all hit the automatic minimum gain of 0.05,
+listen for an abrupt entrance where the original voice rose gradually.
+With `--match-level`, a line's optional `"attenuate_db": 6` reduces that
+line by a further 6 dB after matching. Start with the measured change in
+level across the scene, then listen to the mixed result with the picture.
+Use nonnegative decibels. The setting affects the mix and leaves the cached
+speech intact. The log reports the actual gain after limiting and adjustment.
+
 `--steps` defaults to 32, OmniVoice's quality preset; VoiceStudio's own default
 is 16. `--effect` picks the voice processing. The default is `broadcast`;
 compare alternatives on your source. `dub.py` records what each line was made
