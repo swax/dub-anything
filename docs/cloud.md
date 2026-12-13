@@ -359,6 +359,9 @@ over on another box from what you copied back.
 2. Copy what the job keeps to `work/cloud/jobs/<slug>/` on your machine:
    `job.json`, `report.md`, `NOTES.md`, `voices.json`, `voices/`, `parts/`,
    `scratch/` and `bulk/logs/`. The next episode casts from these.
+   To [compare the mixes](directing/qa.md#compare-levels-in-the-finished-mix)
+   after teardown, also keep the small `bulk/split/parts.json` manifest with
+   the archived job. It records the actual cut times.
 3. Check the box's label, then `vastai destroy instance <id> -y`, and confirm with
    `vastai show instances`. Without `-y` the CLI asks for confirmation and, with
    no one to answer, aborts. Everything `cleanup` would delete goes with the box.

@@ -110,6 +110,46 @@ When a cached take appears in several windows, review each occurrence's timing
 and handoffs separately. Persist approvals by occurrence as well as take hash so
 one occurrence cannot overwrite another.
 
+### Compare levels in the finished mix
+
+When the export carries both mixes, check the audio indices with ffprobe.
+Run this optional check on the complete, aligned movie before discarding
+the split manifest. For a dub followed by the original, use
+
+```sh
+python scripts/mix_review.py film.mkv work/jobs/sample --dub 0 --original 1
+```
+
+The job supplies the dialogue windows and actual split offsets. For an
+archived job, pass `--manifest path/to/parts.json` if you kept a separate
+copy. For one part with both tracks, give its `script.json` in place of the
+job directory and use a video starting at the same time as the script.
+Audio indices and line numbers start at zero. Check the printed track names.
+Use the same cut, from the same revision, with both tracks on one timeline.
+
+The tool uses ffmpeg and NumPy, without a backend. It compares mono levels
+in 64 ms frames every 16 ms. The 90th percentile describes louder moments
+and the 10th describes quieter ones. It lists windows with a change of at
+least 8 dB at the loud end, or a drop of at least 20 dB at the quiet end
+to −65 dBFS or below when the original was above −75 dBFS. These are
+exploratory thresholds. Speech, music and effects all contribute.
+
+- For louder lines, check camera distance and the surrounding voices. A row
+  of identical minimum gains in the generation log can flatten a fade into
+  the distance. Look for deliberate attenuation before proposing a change.
+- For softer lines, check delivery and reference choice before gain. A calm
+  reading of a shout still sounds calm when amplified.
+- For quieter gaps, compare the timing of breaths, background voices and
+  other room sounds. A new pause can also be a good performance choice.
+
+Without playback, report the measured difference, location and uncertainty.
+Check the picture, source activity, gain log and transcription. Save short
+pairs for the listener. With playback, include some unflagged exchanges,
+especially the turns before and after a change between a line reference and
+a fallback in `rendered.json`. Pitch alone can follow music. Neither this
+list nor a passing transcript establishes voice continuity. Keep these checks
+advisory and never apply the measured difference as an automatic gain.
+
 ### Listening with the picture
 
 When your tools deliver audio, hear a disputed phrase in the mix before reading
