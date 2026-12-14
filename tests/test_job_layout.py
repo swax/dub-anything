@@ -393,7 +393,10 @@ class JobLayoutTests(unittest.TestCase):
             out = pathlib.Path(job["source"]).with_name(f"{slug} ({suffix}).mkv")
             out.write_bytes(b"delivery")
             receipt = runner.publish(job, out)
-            self.assertEqual(pathlib.Path(receipt["path"]), self.root / out.name)
+            # Intake resolves the library directory, including Windows short names in TEMP.
+            published = self.root.resolve() / out.name
+            self.assertEqual(pathlib.Path(receipt["path"]), published)
+            self.assertEqual(published.read_bytes(), b"delivery")
             self.assertEqual(pathlib.Path(job["original"]).read_bytes(), b"")
 
     def test_a_sidecar_conflict_is_found_before_publishing_the_video(self):
