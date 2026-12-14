@@ -73,6 +73,14 @@ level across the scene, then listen to the mixed result with the picture.
 Use nonnegative decibels. The setting affects the mix and leaves the cached
 speech intact. The log reports the actual gain after limiting and adjustment.
 
+When testing a different gain rule, keep the take and background fixed and
+listen in context at the same playback volume. Compare the active speech
+levels as well as RMS over the whole source window and take. A long pause in
+one language can make the two measurements suggest opposite changes. Check
+peaks after adding the background and listen across both neighboring lines
+before changing a gain. A quiet gap can also be a missing breath or room
+sound. Raising the whole line will leave that gap in place.
+
 `--steps` defaults to 32, OmniVoice's quality preset; VoiceStudio's own default
 is 16. `--effect` picks the voice processing. The default is `broadcast`;
 compare alternatives on your source. `dub.py` records what each line was made
@@ -348,6 +356,24 @@ regenerates those takes and recomputes their pace. `fit.py --predict` likewise
 estimates from the new reference instead of measuring an incompatible old take.
 This fallback routing applies to the actor voice; the American voice keeps its
 existing IndexTTS reference path.
+
+After rendering, run `scripts/register.py check episode-01 episode-02 --review 8`
+to find changes of delivery that can pass a word check. Use a batch with a
+range of performances. The tool compares each speaker's pitch, spectral
+balance and level relative to that speaker's usual delivery. It needs at least
+eight measured pairs per character. The largest differences in either
+direction come first, with part times and the references recorded at render.
+Finish rendering the latest script before interpreting the list. Background
+noise, breaths and intentional changes of emphasis can all affect the scores.
+
+When an outburst sounds calm, check which reference the take actually used.
+For a rejected source line, try a complete, clean phrase by the same speaker
+in a nearby moment with similar delivery. Audition it as a separate fallback
+on the affected lines. Check for repeated intakes of breath, lost words and
+changes in pace, then listen through the next speaker's entrance. Without
+audio, compare the script, source activity, frames and take timings and leave
+the choice on the listen list. A smaller measured shift alone cannot establish
+which take sounds better.
 
 Check pace independently of the acoustic ranking. A dense transcript in a short
 reference can make the engine assign too little time to faithful translated

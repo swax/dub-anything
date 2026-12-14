@@ -192,6 +192,12 @@ others. Decide each line's speaker from:
    not independent evidence for that assignment. Split a candidate at actual
    turn changes before scoring it; two adjacent clauses can belong to different
    people even when speech detection treats them as one span.
+   Comparing the embeddings of a draft's two halves can flag a hidden reply.
+   Check for speech in both halves first. Pauses, laughter, music and a change
+   of register can all drive similarity down. Even a strong match can hide a
+   brief reply at one end. Use clause boundaries, neighboring dialogue and
+   mouth movement within a shot to decide where to cut. Test any threshold on
+   later scenes with independently directed lines before relying on it.
 2. **Video frames** at the line's time: who is in close-up with their mouth open.
    On-screen names and role captions can help identify a speaker. Burned-in
    closed captions (`subs.py`) often give each main character a colour of

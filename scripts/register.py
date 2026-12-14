@@ -19,9 +19,8 @@ Usage: scripts/register.py report [clip ...]            each reference against t
        scripts/register.py build <voice> calm|raised    a reference in that register from the
                                                         character's own clean lines (-> voices.json)
        scripts/register.py route <clip ...> [--apply]   give each line the nearest-register reference
-       scripts/register.py check [clip ...]             how well the takes' register follows the
-                                                        original's, and whether each extra reference
-                                                        delivers its register
+       scripts/register.py check [clip ...] [--review N] compare the takes' register with the original's
+                                                        and optionally list the largest changes
        scripts/register.py drop <voice>                 retire an extra reference that doesn't
 report and check default to every directed part of the job (core.script_files).
 """
@@ -330,26 +329,56 @@ def cmd_route(args):
             print(f"{clip}: {changed} lines {'moved' if args.apply else 'to move (run with --apply)'}")
 
 
+def show_review(candidates, limit):
+    """Show large shifts in either direction, with the reference recorded for the take."""
+    rendered = {}
+    print("Largest register shifts for review (relative to this speaker, part times)")
+    for clip, i, line, sid, a, b in sorted(candidates, key=lambda r: -abs(r[4] - r[5]))[:limit]:
+        if clip not in rendered:
+            rendered[clip] = load_json(part_dir(clip) / "rendered.json", {})
+        settings = rendered[clip].get(sid)
+        if settings is None:
+            ref = "unknown"
+        elif settings.get("line_ref"):
+            ref = "own line"
+        elif settings.get("fallback_voice"):
+            ref = f"fallback {settings['fallback_voice']}"
+        else:
+            ref = f"voice {line['voice']}"
+        print(
+            f"{clip} L{i:02} {line['start']:.2f} {line['voice']} "
+            f"source {a:+.2f} -> take {b:+.2f} ({b - a:+.2f}) [{ref}] {line['text']}"
+        )
+
+
 def cmd_check(args):
     show = Show()
     wanted = set(clips_of(args.clips))
     rows = []
+    review = []
     for base, ls in show.lines.items():
         if base not in show.norm:
             continue
         pairs = []
+        locations = []
         for clip, i, line, f in ls:
             if clip not in wanted:
                 continue
-            wav = take_wav(load_json(part_dir(clip) / "segments.json")["job_id"], line_id(line), langs(clip)[1])
+            sid = line_id(line)
+            wav = take_wav(load_json(part_dir(clip) / "segments.json")["job_id"], sid, langs(clip)[1])
             t = features(decode_audio(str(wav), sampling_rate=SR)) if wav.exists() else None
             if t:
                 pairs.append((arousal(f, show.norm[base]), t, line["voice"]))
+                locations.append((clip, i, line, sid))
         if len(pairs) < 8:
             continue
         tn = norms([t for _, t, _ in pairs])
         orig = np.array([a for a, _, _ in pairs])
         take = np.array([arousal(t, tn) for _, t, _ in pairs])
+        if args.review:
+            for location, a, b in zip(locations, orig, take, strict=True):
+                if np.isfinite(a) and np.isfinite(b):
+                    review.append((*location, a, b))
         rho = np.corrcoef(np.argsort(np.argsort(orig)), np.argsort(np.argsort(take)))[0, 1]
         rows.append((base, len(pairs), rho))
         print(f"{base:10s} {len(pairs):3d} takes  register follows the original: rank correlation {rho:+.2f}")
@@ -371,6 +400,8 @@ def cmd_check(args):
             )
     if rows:
         print(f"all: {sum(n * r for _, n, r in rows) / sum(n for _, n, _ in rows):+.2f} (weighted by lines)")
+    if review:
+        show_review(review, args.review)
 
 
 def cmd_drop(args):
@@ -411,11 +442,16 @@ def main():
     p.set_defaults(fn=cmd_route)
     p = sub.add_parser("check")
     p.add_argument("clips", nargs="*")
+    p.add_argument(
+        "--review", type=int, default=0, metavar="N", help="show up to N lines with the largest register changes"
+    )
     p.set_defaults(fn=cmd_check)
     p = sub.add_parser("drop")
     p.add_argument("voice")
     p.set_defaults(fn=cmd_drop)
     args = ap.parse_args()
+    if args.cmd == "check" and args.review < 0:
+        ap.error("--review must be nonnegative")
     args.fn(args)
 
 
