@@ -49,6 +49,7 @@ the cast, merge or split lines, then write script.json.
 
 import argparse
 import glob
+import hashlib
 import json
 import os
 import re
@@ -273,6 +274,28 @@ def embedder():
     return embed
 
 
+def cached_embedder(embed, limit=1024):
+    """Reuse identical mono 16 kHz samples across a batch with one model.
+
+    Rebuild the cast for each part as usual. Directors can edit references and
+    scripts mid-batch, so neither a voice key nor a time span is a cache key.
+    Retain only small digests and vectors, never slices of a part's waveform.
+    """
+    cache = {}
+
+    def cached(audio):
+        samples = np.ascontiguousarray(audio, dtype=np.float32)
+        key = hashlib.sha256(samples).digest()
+        if key not in cache:
+            vector = embed(samples)
+            if len(cache) >= limit:
+                del cache[next(iter(cache))]
+            cache[key] = vector
+        return cache[key]
+
+    return cached
+
+
 def cast_centroids(embed, keys, exclude=None, per_voice=30):
     """Mean embedding per cast voice, from its reference clips plus every line
     already cast to it in other clips' script.json. The directed parts of a show
@@ -375,7 +398,8 @@ def main():
 
     def embed_once():
         if not loaded:
-            loaded.append(embedder())
+            embed = embedder()
+            loaded.append(cached_embedder(embed) if embed is not None and len(args.names) > 1 else embed)
         return loaded[0]
 
     for name in args.names:

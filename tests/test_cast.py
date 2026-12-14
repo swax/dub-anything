@@ -8,10 +8,35 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import numpy as np
+
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 import cast
 import core
 import voicecast
+
+
+class BatchEmbeddingTests(unittest.TestCase):
+    def test_reuses_only_identical_samples_in_the_same_model(self):
+        calls = []
+
+        def embed(samples):
+            calls.append(samples.size)
+            return np.array([samples.sum()])
+
+        cached = cast.draft.cached_embedder(embed, limit=2)
+        audio = np.arange(6, dtype=np.float32)
+        self.assertEqual(cached(audio[::2])[0], 6)
+        self.assertEqual(cached(audio[::2].copy())[0], 6)
+        self.assertEqual(calls, [3])
+        audio[0] = 9
+        self.assertEqual(cached(audio[::2])[0], 15)
+        self.assertEqual(cached(audio[:2])[0], 10)
+        audio[0] = 0
+        self.assertEqual(cached(audio[::2])[0], 6)  # oldest entry evicted
+        self.assertEqual(calls, [3, 3, 2, 3])
+        self.assertEqual(cast.draft.cached_embedder(embed)(audio[::2])[0], 6)
+        self.assertEqual(len(calls), 5)
 
 
 class CastJobSelectionTests(unittest.TestCase):

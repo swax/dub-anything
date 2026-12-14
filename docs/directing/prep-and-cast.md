@@ -177,6 +177,11 @@ others. Decide each line's speaker from:
    separate cluster, so check the nearest-cast hint. Name the clusters once,
    build their voices, then run `scripts/draft.py --recast` on those parts: it
    keeps their transcripts and only suggests the speakers again.
+   Pass several part names to one draft or recast command. It loads the
+   models once and reuses embeddings of identical audio within that batch.
+   Each part still gets its own cast comparison, excluding its own lines.
+   Editing a reference or changing a clip boundary gives the model the new
+   samples. The cache ends with the command.
   In a workspace with many other shows, `scripts/cast.py ... --cast key,key,...`
   limits the nearest-cast comparisons to the selected voices, saving the cost of
   embedding unrelated references. Every supplied part's lines still take part
