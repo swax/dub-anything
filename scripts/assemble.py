@@ -201,7 +201,7 @@ def main():
         # "captions": speech left in the original (another language already,
         # names, whispers) that still belongs in the subtitles.
         for line in sorted(script["lines"] + script.get("captions", []), key=lambda l: l["start"]):
-            dubbed.append((line["start"] + off, line["end"] + off, LANGUAGES[tgt].subtitle(line["text"])))
+            dubbed.append((line["start"] + off, line["end"] + off, subtitles.cue_text(line, tgt)))
             if said(line, src):
                 original.append((line["start"] + off, line["end"] + off, LANGUAGES[src].subtitle(said(line, src))))
         signs += [offset_sign(s, off) for s in script.get("signs", [])]

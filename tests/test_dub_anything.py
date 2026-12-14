@@ -329,6 +329,27 @@ class ReadyPreflightTests(unittest.TestCase):
     def line(self, **changes):
         return {"start": 0, "end": 1.2, "voice": "speaker_a", "text": "Good morning.", **changes}
 
+    def test_subtitle_spelling_only_changes_delivery(self):
+        original = {"lines": [self.line(text="Hi, Kay.")]}
+        shown = {"lines": [self.line(text="Hi, Kay.", subtitle="Hi, K.")]}
+        self.assertEqual(runner.script_sha(original), runner.script_sha(shown))
+        with patch.object(runner, "load_script", side_effect=[original, shown]):
+            parts = [{"name": "sample-01"}]
+            job = {"voices": []}
+            self.assertNotEqual(runner.delivery_sha(job, parts), runner.delivery_sha(job, parts))
+        self.assertEqual(runner.derived_script(shown, "american")["lines"], shown["lines"])
+        shown["lines"][0]["text_us"] = "Hello there."
+        alternate = runner.derived_script(shown, "american")["lines"][0]
+        self.assertNotIn("subtitle", alternate)
+        self.assertEqual(alternate["text"], "Hello there.")
+        self.assertEqual(shown["lines"][0]["subtitle"], "Hi, K.")
+
+    def test_subtitle_override_must_be_nonblank_text(self):
+        for value in (None, 4, [], "   "):
+            with self.subTest(value=value):
+                errors = runner.ready_problems({"lines": [self.line(subtitle=value)]})
+                self.assertIn("lines[0].subtitle must be nonblank text", errors)
+
     def test_checked_actor_endpoint_is_validated_before_queueing(self):
         for value in (-1, 0, 1.3, float("nan"), float("inf"), "1", True):
             with self.subTest(value=value):

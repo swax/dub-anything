@@ -141,6 +141,13 @@ Part of [directing a dub](../directing.md): read its file formats and workflow o
 - **Voice-over can be freer.** A narrator isn't on screen, so merge clipped
   narration fragments into full sentences. Short sentence fragments can be
   harder to synthesize clearly.
+- **Check how the clone says names.** If it reads a name as a different word,
+  audition a phonetic spelling on that voice. Keep the successful spoken line
+  in `text` and put the entire line with its conventional spelling in `subtitle`.
+  For example, `{"text": "Hi, Kay.", "subtitle": "Hi, K."}`. Timing and
+  per-take QA use the spoken text. Previews and delivered subtitles use the
+  display spelling. A separate `text_us` replaces both for the American voice.
+  A subtitle-only edit changes delivery without regenerating speech.
 - **Translate the text in the picture the viewer needs** (`"signs"`, with
   `scripts/dub_anything.py new --signs` or by hand): title cards and disclaimers, the
   labels of a diagram the narration explains, a letter or a screen a character

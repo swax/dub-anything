@@ -34,6 +34,11 @@ CHAIN = 0.6
 FAST_RATIO = 1.2  # reading speed above the comfortable rate that gets flagged
 
 
+def cue_text(line, lang):
+    """Keep pronunciation spellings out of the subtitles, including previews."""
+    return LANGUAGES[lang].subtitle(line.get("subtitle", line["text"]))
+
+
 def letters(text):
     """What a reader reads: every character but the line breaks."""
     return len(text.replace("\n", " ").strip())
@@ -66,8 +71,7 @@ def rows(lines, lang):
     """Each line's reading as delivered: {i, start, end, shown, cps, flag, text},
     in the script's order."""
     order = sorted(range(len(lines)), key=lambda i: (lines[i]["start"], lines[i]["end"]))
-    sub = LANGUAGES[lang].subtitle
-    shown = timed([(lines[i]["start"], lines[i]["end"], sub(lines[i]["text"])) for i in order], lang)
+    shown = timed([(lines[i]["start"], lines[i]["end"], cue_text(lines[i], lang)) for i in order], lang)
     out = []
     for i, (a, end, text) in zip(order, shown):
         line = lines[i]

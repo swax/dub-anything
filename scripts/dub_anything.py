@@ -504,10 +504,14 @@ def derived_script(script, voice):
     if voice == "actor":
         return script
     s = {k: v for k, v in script.items() if k not in ("ready", "render")}
-    s["lines"] = [
-        {**{k: v for k, v in line.items() if k != "text_us"}, "text": line.get("text_us", line["text"])}
-        for line in script["lines"]
-    ]
+    s["lines"] = []
+    for line in script["lines"]:
+        spoken = dict(line)
+        if "text_us" in spoken:
+            # The American voice may say something entirely different.
+            spoken["text"] = spoken.pop("text_us")
+            spoken.pop("subtitle", None)
+        s["lines"].append(spoken)
     s["render"] = AMERICAN_RENDER
     return s
 
@@ -561,10 +565,12 @@ def variant(job, p, voice):
 
 def render_view(script):
     """What a part's render is made from: its lines and render settings, without
-    the director's remarks (core.REMARKS) and without "text_us", which only the
-    American voice's own script reads, as its text (derived_script). Every other
-    field of a line counts, known or not."""
-    lines = [{k: v for k, v in line.items() if k != "text_us"} for line in without_remarks(script["lines"])]
+    the director's remarks (core.REMARKS), display spelling and "text_us",
+    which only the American voice's own script reads, as its text (derived_script).
+    Every other field of a line counts, known or not."""
+    lines = [
+        {k: v for k, v in line.items() if k not in ("text_us", "subtitle")} for line in without_remarks(script["lines"])
+    ]
     return {"lines": lines, "render": script.get("render")}
 
 
@@ -1345,6 +1351,8 @@ def ready_problems(script, voices=None, american=False, actor=True):
                 problems.append(f"{label}.text must be text")
             elif field == "lines" and not line["text"].strip():
                 problems.append(f"{label}.text must be nonblank text")
+            if "subtitle" in line and (not isinstance(line["subtitle"], str) or not line["subtitle"].strip()):
+                problems.append(f"{label}.subtitle must be nonblank text")
             if field == "lines" and voices is not None:
                 voice = line.get("voice")
                 if not isinstance(voice, str) or voice not in voices:

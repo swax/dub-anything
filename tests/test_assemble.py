@@ -159,6 +159,7 @@ class AssemblyLayoutTests(unittest.TestCase):
                 folder.mkdir(parents=True)
                 script = {"lines": [{"start": 1, "end": 2, "text": "Hello."}]}
                 if p == parts[1]:
+                    script["lines"][0].update(text="Heh-lo.", subtitle="Hello.")
                     # Starts in the reading linger, after the speech window.
                     script["subtitle_layout"] = [{"start": 2.1, "end": 4, "top": 0.19}]
                 (folder / "script.json").write_text(json.dumps(script), encoding="utf-8")
@@ -183,7 +184,9 @@ class AssemblyLayoutTests(unittest.TestCase):
                 text = styled.read_text(encoding="utf-8-sig")
                 self.assertIn("0:00:11.00,0:00:12.50,Dialogue,,0,0,0,,{\\an8\\pos(640,137)}Hello.", text)
                 self.assertIn("0:00:01.00,0:00:02.50,Dialogue,,0,0,0,,Hello.", text)
-                self.assertNotIn("\\pos", out.with_suffix(".en.srt").read_text(encoding="utf-8"))
+                plain = out.with_suffix(".en.srt").read_text(encoding="utf-8")
+                self.assertNotIn("\\pos", plain)
+                self.assertEqual(plain.count("Hello."), 2)
                 self.assertFalse(forced.exists())
                 path = root / "work/sample-02/script.json"
                 script = json.loads(path.read_text(encoding="utf-8"))

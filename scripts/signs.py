@@ -53,6 +53,7 @@ import numpy as np
 import ass
 from core import bulk_of, part_dir, part_name, save_json, update_json
 import subs
+import subtitles
 from languages import LANGUAGES, pair_of
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -315,7 +316,7 @@ def preview(work, video, w, h, which=None, target=None):
     pick = [(k, s) for k, s in enumerate(signs, 1) if not which or k in which]
     tgt = target or pair(work)[1]
     dialogue = [
-        (l["start"], l["end"], LANGUAGES[tgt].subtitle(l["text"])) for l in script["lines"] + script.get("captions", [])
+        (l["start"], l["end"], subtitles.cue_text(l, tgt)) for l in script["lines"] + script.get("captions", [])
     ]
     out = bulk_of(work) / "signs"
     out.mkdir(parents=True, exist_ok=True)
