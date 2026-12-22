@@ -121,7 +121,12 @@ older final jobs without these receipts stay unchanged until reopened or revised
   `"line_ref": false`. A leaked ending can also look like an English syllable
   in the recogniser's output. Compare repeated extras with the reference's
   last words, then verify the new take's prefix with the checked character
-  reference. When the American voice's conversion keeps garbling a
+  reference. In English and Spanish, `trailing extra` means the recognizer
+  heard the full normalized line plus more words. Listen through the end
+  of the take, especially after a question. Compare the reaction with the
+  source before deciding whether the extra sound belongs there. An ASR
+  guess in a breath or a pause can also trigger this warning.
+  When the American voice's conversion keeps garbling a
   line that IndexTTS said right, other words in `text_us` usually clear it.
 - Give the listener specific moments where delivery or the mix needs a judgment.
 

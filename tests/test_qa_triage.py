@@ -102,6 +102,7 @@ class DefectEvidenceTests(unittest.TestCase):
             ("The box is ready.", "", "silent or unintelligible"),
             ("The small green box is ready.", "The box is ready.", "match"),
             ("The box is ready.", "Good morning. The box is ready.", "leading extra"),
+            ("The box is ready.", "The box is ready. Oh.", "trailing extra"),
             ("We need twenty boxes.", "We need thirty boxes.", "number differs"),
             ("I can open it.", "I can't open it.", "negation differs"),
         ]
@@ -112,8 +113,27 @@ class DefectEvidenceTests(unittest.TestCase):
                 item = {"comparison": comp, "physical": {"notes": []}, "semantic_risks": triage.semantic_risks(comp)}
                 advice = triage.recommendation(item, [{"crop_kind": "isolated", "comparison": {"notes": []}}])
                 self.assertEqual(advice["production_action"], "none; audit only")
-                if "number" in reason or "negation" in reason or "leading" in reason:
+                if "number" in reason or "negation" in reason or "extra" in reason:
                     self.assertIn("requires review", advice["category"])
+
+    def test_extra_after_complete_line_even_with_high_similarity(self):
+        for lang, want, heard, extra in [
+            ("en", "Is it here?", "Is it here? Uh.", "uh"),
+            ("en", "It's ready.", "It is ready. Ready.", "ready"),
+            ("es", "¿Está todo listo?", "Está todo listo. Ay.", "ay"),
+        ]:
+            with self.subTest(lang=lang, heard=heard):
+                comp = triage.comparison(want, heard, lang)
+                self.assertGreater(comp["ratio"], 0.85)
+                self.assertIn(f"trailing extra: '{extra}'", comp["notes"])
+
+    def test_no_extra_for_repetitions_inside_line_or_alternate_readings(self):
+        for want, heard in [
+            ("Ready? I am ready.", "Ready, I'm ready!"),
+            ("I was here in 1984.", "I was here in nineteen eighty four."),
+            ("A raincoat.", "A rain coat."),
+        ]:
+            self.assertEqual(triage.comparison(want, heard, "en")["notes"], [])
 
     def test_high_overall_match_cannot_hide_omitted_clause_relationship_or_unit(self):
         expected = "Tomorrow morning I will bring all the small green boxes to your father at the station."

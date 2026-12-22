@@ -3,8 +3,8 @@
 Usage: scripts/lineqa.py <name> [<name> ...] [--all] [--reroll]   (after `dub.py generate`)
 
 Full-mix QA (qa.py) hides problems that show up clearly per line:
-  - extra words before the first expected one: voice-reference leakage
-    (a voice clip in voices.json that cuts a word off or holds someone else)
+  - extra words before the first expected one, or after a complete English
+    or Spanish line. Listen for leakage from the voice reference.
   - dropped or changed words (fast lists), and flipped meanings ("can" heard
     as "can't": any change in negation is flagged, and so is a number heard as
     another, which a long line otherwise hides)

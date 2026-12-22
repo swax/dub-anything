@@ -55,7 +55,7 @@ def compare_words(want, got, split, readings, negations, is_number):
     """lineqa.py's check of a take, word by word: (notes, similarity). split(text,
     reading) gives a text's normalized words with its numbers spelled out in that
     reading, and each side is read in whichever of `readings` matches best ("1979"
-    is "nineteen seventy nine", "03" "zero three"). Notes: leading junk, the better
+    is "nineteen seventy nine", "03" "zero three"). Notes: extra words at either end, the better
     of word- or letter-level match, a changed count of `negations`, and a number
     (a word is_number says one) heard as another."""
     want_w, got_w = max(
@@ -65,6 +65,11 @@ def compare_words(want, got, split, readings, negations, is_number):
     notes = []
     if want_w and want_w[0] in got_w[:4] and got_w.index(want_w[0]) > 0:
         notes.append(f"leading extra: '{' '.join(got_w[: got_w.index(want_w[0])])}'")
+    # A stray syllable after an otherwise exact line can still score above MATCH.
+    # Require the complete normalized prefix, so a repeated final word inside
+    # the sentence or a spelling change alone cannot look like a trailing word.
+    if want_w and len(got_w) > len(want_w) and got_w[: len(want_w)] == want_w:
+        notes.append(f"trailing extra: '{' '.join(got_w[len(want_w) :])}'")
     ratio = max(
         difflib.SequenceMatcher(None, want_w, got_w).ratio(),
         difflib.SequenceMatcher(None, "".join(want_w), "".join(got_w)).ratio(),

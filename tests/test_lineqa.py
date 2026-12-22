@@ -68,6 +68,14 @@ class KeptTakeTests(unittest.TestCase):
         self.assertEqual(result, b"current")
         self.assertEqual(self.last_summary["restored"], 0)
 
+    def test_old_passing_score_does_not_restore_an_extra_word_after_the_line(self):
+        want = "Have you seen the package?"
+        result = self.check_kept(want, want, want + " Uh.", [], 1.0, lang="en", reroll=True)
+        self.assertEqual(result, b"current")
+        result = self.check_kept(want, want + " Uh.", want, ["match 0.50"], 0.5, lang="en", reroll=True)
+        self.assertEqual(result, b"earlier")
+        self.assertFalse(self.last_reroll)
+
     def test_restoration_message_and_reroll_describe_the_restored_take(self):
         earlier = "Please deliver four small boxes to this door."
         current = "Take two big crates somewhere else."

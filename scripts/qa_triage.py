@@ -213,7 +213,11 @@ def semantic_risks(comp, lang="en"):
     These are review prompts, never automatic diagnoses. A second recognizer
     agreeing with the intended text cannot dismiss a primary semantic risk.
     """
-    risks = [n for n in comp["notes"] if "number" in n or "negation" in n or "leading extra" in n]
+    risks = [
+        n
+        for n in comp["notes"]
+        if "number" in n or "negation" in n or n.startswith(("leading extra:", "trailing extra:"))
+    ]
     if comp.get("name_like_changes"):
         risks.append("possible name disagreement")
     for change in comp["changes"]:
