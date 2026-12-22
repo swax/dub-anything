@@ -5,6 +5,7 @@
 #
 #   bash cloud_setup.sh              # actor's voice only
 #   bash cloud_setup.sh --american   # also IndexTTS 2.5 + Chatterbox (~15 GB more)
+#   bash cloud_setup.sh --eager-tts  # skip torch.compile on frequent cold starts
 #   bash cloud_setup.sh --accept-terms k2-fsa/OmniVoice=v2:<fingerprint>
 #     records the user's acceptance of a model's terms, only if the box shows
 #     those exact terms (that fingerprint); pass it only when the user has said
@@ -33,10 +34,12 @@ REPO=$ROOT/dub-anything
 DATA=$ROOT/VoiceStudioData
 API=http://127.0.0.1:3900
 AMERICAN=0
+EAGER_TTS=0
 TERMS=()
 while (($#)); do
   case $1 in
     --american) AMERICAN=1 ;;
+    --eager-tts) EAGER_TTS=1 ;;
     --accept-terms)
       TERMS+=("${2:?--accept-terms needs <repo>=<fingerprint>}")
       shift
@@ -94,6 +97,17 @@ PY=$REPO/vendor/VoiceStudio/.venv/bin/python
 say "Backend"
 "$PY" scripts/backend.py start
 curl -fsS "$API/health"; echo
+
+if (( EAGER_TTS )); then
+  # The backend persists this preference across automatic restarts. It takes
+  # effect on the next model load and does not interrupt a running render.
+  curl -fsS -X PUT "$API/api/settings/perf/torch-compile-disabled" \
+    -H 'Content-Type: application/json' -d '{"enabled":true}' | "$PY" -c '
+import json, sys
+if json.load(sys.stdin).get("enabled") is not True:
+    sys.exit("VoiceStudio did not confirm eager execution")
+print("Eager execution selected for the next model load")'
+fi
 
 post() { curl -fsS -X POST "$API$1" -H 'Content-Type: application/json' ${2:+-d "$2"}; echo; }
 wait_models() {

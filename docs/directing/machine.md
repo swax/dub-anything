@@ -44,6 +44,19 @@ Apple GPUs. Directing's own are in [gotchas.md](gotchas.md).
   checks. Run broad test suites with GPU access disabled while a dub is active.
   In PowerShell, use `$env:CUDA_VISIBLE_DEVICES='-1'`; assigning an empty string
   can remove the variable and leave the GPU available.
+- **Time cold starts separately from warm synthesis.** On Linux, if the first
+  couple of lines take far longer than subsequent lines after each prep,
+  check the backend log for `torch.compile` and `bench[generate]`. Compare
+  the same seeded audition phrases and references with and without compilation,
+  including a fresh model load for each. Record the time spent on synthesis,
+  the queue wait and the QA time separately. Listen to both results. A fixed
+  seed does not guarantee identical audio across execution modes.
+  For repeated cold starts on a rental, try `cloud_setup.sh --eager-tts` at
+  setup time. On a running rental the equivalent command is
+  `curl -fsS -X PUT http://127.0.0.1:3900/api/settings/perf/torch-compile-disabled -H 'Content-Type: application/json' -d '{"enabled":true}'`.
+  This is a backend-wide preference. Send `{"enabled":false}` to restore
+  compilation eligibility. Both changes apply on the next model load.
+  Keep a warm backend for consecutive renders when possible.
 - **After an NVIDIA driver update, restart the backend.** A backend that was
   running during the update keeps "CUDA out of memory" errors on an empty GPU
   and silently runs Whisper on the CPU.

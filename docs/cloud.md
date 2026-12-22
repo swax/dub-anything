@@ -188,6 +188,13 @@ setup about fifteen in all. Run it detached (`setsid -f nohup bash
 /workspace/cloud_setup.sh ... > /workspace/setup.log 2>&1 < /dev/null`) and
 follow the log, so a dropped connection doesn't stop it halfway.
 
+When an actor job alternates between preparation and short auditions, add
+`--eager-tts` to setup to skip compilation on repeated model loads. This
+changes the VoiceStudio performance preference on that rental. It applies
+from the next model load and survives restarts. Without the flag setup
+leaves the existing preference alone. For long uninterrupted renders,
+compare warm throughput first. See [cold starts](directing/machine.md).
+
 The script clones the repo from GitHub. To run commits your machine has and
 GitHub doesn't (a fix made for this job), give the box the repo first, then
 start the script, which only pulls fast-forward and so keeps them:
