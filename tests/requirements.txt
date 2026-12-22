@@ -5,6 +5,7 @@
 # No test runs a model, so torch comes from PyTorch's CPU index. Four tests mux
 # real files and skip without ffmpeg on PATH.
 faster-whisper
+num2words
 numpy
 requests
 scipy
