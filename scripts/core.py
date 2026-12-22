@@ -110,7 +110,8 @@ def part_names(slug=None):
     slug = slug or active_job()
     if slug:
         folders = (job_dir(slug) / "parts").glob("*")
-        return sorted(f"{slug}-{d.name}" for d in folders if d.is_dir())
+        # A short-lived audition fork has a real transcript but is never part of the film.
+        return sorted(f"{slug}-{d.name}" for d in folders if d.is_dir() and not d.suffix.startswith(".audition"))
     return sorted(d.name for d in WORK.glob("*") if (d / "segments.json").exists() or (d / "script.json").exists())
 
 

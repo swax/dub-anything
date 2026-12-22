@@ -4,6 +4,7 @@ Usage:
   scripts/dub_anything.py new <video> [--source ja --target en] [--voices actor|american|both|none] [--director-model MODEL] [--slug NAME] [--voices-from SLUG ...] [--minutes 3] [--whole A-B ...] [--captions|--subtitles|--auto-text] [--signs]
   scripts/dub_anything.py run <slug> [--watch]       do every step that can run now (see below)
   scripts/dub_anything.py status <slug>              where each part stands, and what blocks it
+  scripts/dub_anything.py verify <slug>              audit QA, timing and exported audio before assembly
   scripts/dub_anything.py ready <slug> <NN> [...]    mark parts' scripts as directed (same as "ready": true)
   scripts/dub_anything.py report <slug>              write and print the report (work/jobs/<slug>/report.md)
   scripts/dub_anything.py hold <slug> [--reason TEXT | --release]
@@ -108,6 +109,7 @@ import sys
 import time
 
 import ass
+import ambience
 import backend
 import core
 import gpu
@@ -512,7 +514,9 @@ def derived_script(script, voice):
             spoken["text"] = spoken.pop("text_us")
             spoken.pop("subtitle", None)
         s["lines"].append(spoken)
-    s["render"] = AMERICAN_RENDER
+    s["render"] = dict(AMERICAN_RENDER)
+    if "ambience" in script.get("render", {}):
+        s["render"]["ambience"] = script["render"]["ambience"]
     return s
 
 
@@ -688,7 +692,7 @@ def advance(job, name):
             log(f"{name}: {'script' if rewritten else 'a voice'} changed, rendering again")
         for f in ("reroll.json", "reroll-left.json"):
             (work / f).unlink(missing_ok=True)
-        st = {"script": sha, "cast": cast_sha(script), "round": 0, "stage": "render"}
+        st = {"script": sha, "cast": cast_sha(script), "round": 0, "stage": "render", "verify_export": True}
     st["script"] = sha
     if st.get("problem"):
         return "blocked"
@@ -805,7 +809,11 @@ def advance(job, name):
             # Takes lineqa put back are only mixed in by the next generate. Without its
             # count, re-mix anyway: the mix must hold the takes that were checked.
             checked = (result.get("parts") or {}).get(name)
-            st["stage"] = "remix" if checked is None or checked.get("restored") else "final"
+            result_doc = load_json(work / "generate-result.json", {})
+            client = result_doc.get("client") if isinstance(result_doc, dict) else None
+            export = client.get("export") if isinstance(client, dict) else None
+            changed = isinstance(export, dict) and export.get("takes") != st["qa_take_hashes"]
+            st["stage"] = "remix" if checked is None or checked.get("restored") or changed else "final"
         save()
         return "busy"
     raise SystemExit(f"{name}: unknown stage {stage!r}")
@@ -996,6 +1004,73 @@ def _publish(job, delivered, earlier):
         original.unlink()
     log(f"published {files[0]['path']} (SHA-256 checked)")
     return {"path": files[0]["path"], "files": files, "at": time.strftime("%Y-%m-%d %H:%M")}
+
+
+def verify_part(name, script, st):
+    """Reconcile the director's script with the last QA and the actual MP4 to be assembled."""
+    if st.get("stage") != "final" or st.get("problem") or not rendered_from(st, script) or cast_changed(st, script):
+        raise ValueError("not final for the current script and cast")
+    current = current_take_hashes(name, script)
+    if len(current) != len(script["lines"]) or st.get("qa_take_hashes") != current:
+        raise ValueError("missing, duplicated or changed takes since QA")
+    doc = core.segments_of(name)
+    receipt = load_json(part_dir(name) / "generate-result.json", {})
+    if not isinstance(receipt, dict) or not isinstance(receipt.get("client"), dict):
+        raise ValueError("missing or malformed generation receipt")
+    client = receipt.get("client", {})
+    if client.get("job_id") != doc["job_id"] or receipt.get("language_code") != langs(name)[1]:
+        raise ValueError("missing or stale generation receipt")
+    fits = receipt.get("fit_status")
+    if not isinstance(fits, list) or len(fits) != len(current) or receipt.get("segments_processed") != len(current):
+        raise ValueError("incomplete timing results")
+    bad = [i for i, row in enumerate(fits) if not isinstance(row, dict) or row.get("status") != "fits"]
+    if bad:
+        raise ValueError(f"check timing of lines {bad}")
+    export = client.get("export")
+    if st.get("verify_export") or export is not None:
+        if not isinstance(export, dict) or export.get("takes") != current or export.get("order") != list(current):
+            raise ValueError("export does not match the checked takes in order")
+        mp4 = core.out_dir(doc) / f"{name}.{langs(name)[1]}.mp4"
+        if not mp4.stat().st_size or file_sha256(mp4) != export.get("video_sha256"):
+            raise ValueError(f"changed or empty exported mix {mp4}")
+    return len(current)
+
+
+def verify_job(job, ps, *, automatic=False):
+    """Existing finals without receipts stay usable. Manual audits report missing evidence."""
+    if not ps:
+        raise ValueError("no split manifest")
+    counts = {"takes": 0, "exports": 0, "legacy": 0}
+    for p in ps:
+        script = load_script(p["name"])
+        if script is None or (script["lines"] and not script.get("ready")):
+            raise ValueError(f"{p['name']}: not ready")
+        if not script["lines"]:
+            continue
+        for voice in job["voices"]:
+            name = voice_part(p["name"], voice)
+            st = load_json(part_dir(name) / "state.json", {})
+            if not st.get("verify_export"):
+                counts["legacy"] += 1
+                if automatic and "qa_take_hashes" not in st and st.get("stage") == "final":
+                    continue
+            try:
+                counts["takes"] += verify_part(name, derived_script(script, voice), st)
+            except (OSError, ValueError, KeyError) as exc:
+                raise ValueError(f"{name}: {exc}") from exc
+            counts["exports"] += int(bool(st.get("verify_export")))
+    log(f"Verified {counts['takes']} takes and timings, {counts['exports']} exports, {counts['legacy']} legacy parts")
+    return counts
+
+
+def cmd_verify(args):
+    job = load_job(args.slug)
+    if subtitles_only(job):
+        raise SystemExit("no rendered takes in a subtitles-only job")
+    try:
+        verify_job(job, parts(job))
+    except (OSError, ValueError, ScriptError) as exc:
+        raise SystemExit(f"Verification failed: {exc}") from exc
 
 
 def deliver_job(job, ps):
@@ -1301,6 +1376,13 @@ def ready_problems(script, voices=None, american=False, actor=True):
         if not isinstance(script["render"]["ref_prefix"], bool):
             problems.append("render.ref_prefix must be true or false")
     mode = script.get("render", {})
+    if isinstance(mode, dict) and "ambience" in mode:
+        try:
+            ambience.validate(mode["ambience"])
+            if mode["ambience"] and (voices is None or not script.get("lines")):
+                problems.append("render.ambience needs spoken dub lines")
+        except ValueError as error:
+            problems.append(str(error))
     if isinstance(mode, dict) and "fallback_voices" in mode:
         mapping = mode["fallback_voices"]
         if not isinstance(mapping, dict):
@@ -1628,6 +1710,12 @@ def run_job(args, job):
                 SECOND_RUN[job["slug"]][0].wait()
                 collect_second(job)
             try:
+                if not subtitles_only(job):
+                    try:
+                        verify_job(job, ps, automatic=True)
+                    except (OSError, ValueError) as exc:
+                        problem(job, f"pre-delivery verification failed: {exc}")
+                        return 2
                 if not deliver_job(job, ps):
                     return 2
             except ScriptError as error:  # saved again just as everything was final
@@ -1839,7 +1927,13 @@ def main():
         help="text in the picture worth translating (signs, diagrams, title cards): run signs.py",
     )
     a.set_defaults(fn=cmd_new)
-    for name, fn in (("run", cmd_run), ("status", cmd_status), ("report", cmd_report), ("cleanup", cmd_cleanup)):
+    for name, fn in (
+        ("run", cmd_run),
+        ("status", cmd_status),
+        ("report", cmd_report),
+        ("verify", cmd_verify),
+        ("cleanup", cmd_cleanup),
+    ):
         b = sub.add_parser(name)
         b.add_argument("slug")
         b.set_defaults(fn=fn)

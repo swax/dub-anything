@@ -4,6 +4,25 @@ Part of [directing a dub](../directing.md): read its file formats and workflow o
 
 ## 5. QA
 
+### Verify the rendered parts
+
+Run `python scripts/dub_anything.py verify sample` while delivery is held.
+The runner also checks before assembly. For each spoken part and voice it
+checks the script, cast, current WAVs against QA, and one successful timing
+result per line. New exports include the ordered take IDs, take hashes and
+the hash of the downloaded MP4. A changed take can require a new mix even
+when line QA clears it. A mismatch stops delivery. Investigate it before
+rendering again with `dub.py generate <part> --match-level` and resuming
+the runner. Use the normal export path without a tag.
+
+Older parts without export records are counted separately. The automatic
+check leaves legacy parts with no take receipts alone. A manual audit
+reports missing QA evidence. Run this on the machine that rendered the
+film before cleaning up its working files. Verification cannot establish
+whether the speaker, translation or performance is right.
+
+### Review speech
+
 For the optional observation-only triage workflow, see the
 [QA pilot](../plans/qa-triage-pilot.md). Keep raw hearings, machine flags and
 director decisions separate. A second recognizer agreeing with the first is
@@ -174,3 +193,27 @@ audible in context, including entrances, pauses, speech under music and tails.
 Use the actual tracks for precise measurements and the packaged movie to check
 subtitle placement. Keep a record of the input version, track order and times.
 Only report listening observations for audio you could actually hear.
+
+### Review on another device
+
+Build a short review in a new scratch directory. Check the zero-based audio
+track order first. The two MP4s per scene are subtitle-free and keep their
+relative levels. Open `index.html` locally to switch tracks or jump to a scene.
+
+```sh
+python scripts/preview.py make film.mkv work/jobs/sample/scratch/review --dub 0 --original 1 --scene 12 32 "At the station" --scene 74 90 "On the bus"
+python scripts/preview.py serve work/jobs/sample/scratch/review --minutes 60
+```
+
+Before assembly, give the rendered MP4 as the input and use
+`--original-video <split.mp4>` with part-local times. The first audio
+track of each file is used by default. Build the clips on the rental and
+download the review folder to the directing machine before serving.
+
+By default the server listens only on loopback. For a requested remote
+review add `--ngrok` to `serve` on a machine with ngrok configured.
+This sends the review through a third party. Share the HTTPS URL and
+eight-digit code privately. Access expires in 60 minutes by default.
+The server limits failed attempts and serves only the player and the
+numbered clips. Keep the machine awake and the process running. Ctrl+C
+ends the session early. Keep the code out of logs and job notes.

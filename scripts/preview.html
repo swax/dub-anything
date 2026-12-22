@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$title · Dub preview</title>
+<style>
+*{box-sizing:border-box}
+body{background:#101916;color:#f3f2e9;margin:0;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1080px,94%);margin:3vh auto;padding-bottom:24px}
+header,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:20px}
+h1{font:normal clamp(2rem,5vw,3.6rem)/1.05 Georgia,serif;margin:.15em 0;letter-spacing:-.035em}
+small{font-size:12px;letter-spacing:.15em;color:#c8d1bb;text-transform:uppercase}
+video{width:100%;background:#000;display:block;border-radius:6px;aspect-ratio:16/9}
+button{color:inherit;padding:10px 14px;background:transparent;border:1px solid #52655d;cursor:pointer;font:inherit;border-radius:5px}
+button:hover{border-color:#d1dfbf}
+button[aria-pressed=true]{background:#e1e8be;color:#142820;border-color:#e1e8be}
+button:focus-visible{outline:3px solid #fba}
+nav{margin-top:16px}
+nav button{text-align:left;flex:1;min-width:140px}
+nav span{display:block;font-size:13px;opacity:.85;font-variant-numeric:tabular-nums}
+p{color:#c2cfca;font-size:14px}
+</style>
+<main>
+<header><div><small>Private screening &nbsp; / &nbsp; AI voice comparison</small><h1>$title</h1></div>
+<div class="bar"><button id="dub" aria-pressed="true">Dub</button><button id="original" aria-pressed="false">Original</button></div></header>
+<video controls playsinline preload="metadata" src="0-dub.mp4"></video>
+<nav class="bar" aria-label="Scenes">$scenes</nav>
+<p id="status" role="status">Switch tracks to compare voices, timing and background sound at the same moment.</p>
+</main>
+<script>
+const player=document.querySelector("video"), scenes=[...document.querySelectorAll("nav button")];
+const tracks=[document.getElementById("dub"),document.getElementById("original")];
+let scene=0,track=0;
+function load(position,play){
+  const rate=player.playbackRate;
+  player.pause();
+  for(const [i,b] of tracks.entries()) b.setAttribute("aria-pressed",String(i===track));
+  for(const [i,b] of scenes.entries()) b.setAttribute("aria-pressed",String(i===scene));
+  player.onloadedmetadata=()=>{
+    player.currentTime=Math.min(position,player.duration);
+    player.playbackRate=rate;
+    player.onloadedmetadata=null;
+  };
+  player.src=scene+"-"+tracks[track].id+".mp4";
+  if(play) player.play().catch(()=>{});
+}
+tracks.forEach((b,i)=>b.onclick=()=>{
+  if(i!==track&&player.readyState>=1){track=i;load(player.currentTime,!player.paused)}
+});
+scenes.forEach((b,i)=>b.onclick=()=>{scene=i;load(0,true)});
+player.onended=()=>{if(scene+1<scenes.length){scene++;load(0,true)}};
+player.onerror=()=>{document.getElementById("status").textContent="Could not load the clip. Reload this page to check access."};
+</script>
+</html>

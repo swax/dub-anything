@@ -68,6 +68,7 @@ from core import (
     take_wav,
     update_json,
 )
+import ambience
 import backend
 import gpu
 from gpulock import hold_gpu
@@ -549,11 +550,11 @@ def separate(name, job_id):
     print("  stems attached")
 
 
-def fork(name):
+def fork(name, *, source=None):
     """Another voice of a prepped part (<part>.us): a VoiceStudio job over the part's
     media, hard-linked by the backend, so nothing is uploaded, extracted or separated
     again. It takes the part's transcript and pair (the renders send their own lines)."""
-    base = base_part(name)
+    base = source or base_part(name)
     doc = load_json(part_dir(base) / "segments.json")
     if not doc:
         raise SystemExit(f"{name}: prep {base} first")
@@ -563,7 +564,8 @@ def fork(name):
     taken = set()
     while True:
         job_id = new_vs_job_id(name, taken)
-        r = requests.post(f"{API}/dub/fork/{doc['job_id']}", json={"job_id": job_id}, timeout=300)
+        with ambience.stable_bed(JOBS / doc["job_id"]):
+            r = requests.post(f"{API}/dub/fork/{doc['job_id']}", json={"job_id": job_id}, timeout=300)
         if r.status_code != 409 or len(taken) == 20:
             break
         taken.add(job_id)
@@ -990,10 +992,12 @@ def cmd_generate(args):
 
 def _cmd_generate(args):
     render = PartRender(args)
-    done = render.render()
-    render.save_receipt(done)
-    if not getattr(args, "no_export", False):
-        render.export()
+    with ambience.render_bed(JOBS / render.job_id, render.mode, render.lines):
+        done = render.render()
+        publication = None
+        if not getattr(args, "no_export", False):
+            publication = render.export()
+        render.save_receipt(done, publication)
 
 
 class PartRender:
@@ -1014,8 +1018,11 @@ class PartRender:
         self.lines = script["lines"] if script else []
         self.only = selected_indices(getattr(args, "only", None), len(self.lines))
         self.explicit_seed = getattr(args, "seed", None)
-        if self.explicit_seed is not None and (self.only is None or not 0 <= self.explicit_seed < 2**31):
-            raise ValueError("--seed requires --only and a seed from 0 through 2**31-1")
+        audition = getattr(args, "no_export", False) and re.fullmatch(r"\.audition[a-z]{10}", work.suffix)
+        if self.explicit_seed is not None and (
+            (self.only is None and not audition) or not 0 <= self.explicit_seed < 2**31
+        ):
+            raise ValueError("--seed requires --only or an isolated audition and a seed from 0 through 2**31-1")
         if self.only is not None:
             self._require_baseline()
         # The takes a selected-only render leaves alone: run() puts back any the backend changes.
@@ -1185,7 +1192,7 @@ class PartRender:
             if args.engine == "omnivoice":
                 seed = (
                     self.explicit_seed
-                    if only is not None and line_index in only
+                    if (only is not None and line_index in only) or (only is None and self.explicit_seed is not None)
                     else self.rendered.get(ids[-1], {}).get("seed")
                 )
                 if self.explicit_seed is None and first and ids[-1] in self.reroll and seed is not None:
@@ -1657,7 +1664,7 @@ class PartRender:
 
     # ---- after the render ----
 
-    def save_receipt(self, done):
+    def save_receipt(self, done, publication=None):
         """Record how the part was rendered (generate-result.json); the re-rolls
         lineqa.py queued have had their fresh takes."""
         args = self.args
@@ -1677,6 +1684,8 @@ class PartRender:
                 },
             },
         }
+        if publication:
+            receipt["client"]["export"] = publication
         save_json(self.work / "generate-result.json", receipt, indent=2)
         if self.script and self.queued and self.only is None:
             (self.work / "reroll.json").unlink(missing_ok=True)
@@ -1684,6 +1693,10 @@ class PartRender:
     def export(self):
         """Download the mixed part (MP4) and its subtitles (SRT) into the dubbed folder."""
         args, job_id, tgt = self.args, self.job_id, self.tgt
+        takes = {}
+        for line in self.lines:
+            lid = line_id(line)
+            takes[lid] = hashlib.sha256(take_wav(job_id, lid, tgt).read_bytes()).hexdigest()
         out = out_dir(self.doc)
         out.mkdir(parents=True, exist_ok=True)
         suffix = f".{args.tag}" if args.tag else ""
@@ -1697,11 +1710,13 @@ class PartRender:
         if r.status_code >= 400:
             raise RuntimeError(f"download {r.status_code}: {r.text[:500]}")
         mp4 = out / f"{args.name}.{tgt}{suffix}.mp4"
+        video_sha = hashlib.sha256(r.content).hexdigest()
         mp4.write_bytes(r.content)
         r = requests.get(f"{API}/dub/srt/{job_id}", params={"lang": tgt}, timeout=120)
         r.raise_for_status()
         (out / f"{args.name}.{tgt}{suffix}.srt").write_text(r.text, encoding="utf-8")
         print(f"  wrote {mp4} ({time.time() - t0:.0f} s)")
+        return {"video_sha256": video_sha, "takes": takes, "order": list(takes)}
 
 
 def main():

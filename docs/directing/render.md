@@ -4,6 +4,10 @@ Part of [directing a dub](../directing.md): read its file formats and workflow o
 
 ## 4. Render
 
+For a new recurring speaker, [audition the fallback](#audition-the-fallback)
+before the first production render. For missing nonverbal sounds, see
+[restore background sound](#restore-background-sound).
+
 ```powershell
 & $py scripts\dub.py generate episode-01 --match-level
 ```
@@ -299,6 +303,33 @@ neighboring dialogue. Keep the ordinary conversational sample as the baseline;
 choose a different register when the scene supports it. Reserve uncertain
 choices for a small post-dub listening page rather than blocking the whole dub.
 
+### Audition the fallback
+
+With the backend running, use a prepped part and zero-based line numbers.
+The tool follows the line's fallback override and the render's voice mapping.
+It deliberately disables per-line references and fill to let you hear the
+chosen reference on its own.
+
+```sh
+python scripts/audition.py sample-01 --lines 0 4 7 --seed 23
+python scripts/audition.py sample-01 --phrases work/jobs/sample/scratch/trial.json --seed 23
+```
+
+For the second form, give exact voice keys and short target-language phrases.
+For example, try the same question on two candidates.
+
+```json
+{"speaker_1":["Is this the right stop?"],"speaker_1_fb":["Is this the right stop?"]}
+```
+
+The optional seed requires recorded reference clips and uses private clone
+profiles. Each trial has its own dub job, even on a film with two dubs.
+Allow seven seconds of part length per phrase. The tool runs line QA and
+writes `audition.mp3`, an index of playback offsets, phrases, reference
+fingerprints and seeds, and the trial records to a new folder under `scratch/`.
+Compare takes by ear at similar levels and record your choice in the job notes.
+Recheck the result at the actual speed in the scene.
+
 Use a separate VoiceStudio dub job for comparison takes, or copy existing
 production takes into the job's `scratch/` for review. The standalone
 `/generate` endpoint adds every audition to the user's generation history.
@@ -530,3 +561,32 @@ Both commands also accept `--only` for zero-based indices. Generation requires
 every current line ID to have a complete natural-rate baseline; after changing
 wording, use ordinary incremental generation to create its new ID. Selected-only
 QA leaves the other lines' repair counters alone.
+
+### Restore background sound
+
+When the separator takes a nonverbal sound away with the speech, compare
+the source, vocals and background before deciding to restore it. Choose
+clean audio from that sound in the same scene. Check both ends for words,
+other speakers, music already in the background and abrupt cuts. Add
+`ambience` to the existing `render` object of the directed part.
+
+```json
+{"ambience":[{"start":10.3,"end":11.1,"source":14.2,"gain":0.7,"attack":0.05,"release":0.08}]}
+```
+
+Here the tool copies 0.8 seconds of the part's separated vocals, beginning
+at 14.2 seconds, into the background at 10.3. Omit `source` to use the same
+moment. Times are part seconds, gain is linear and defaults to 1. The
+example shows the default fades. The repair fades at spoken window edges
+and leaves pauses between lines alone. No automatic speech filtering is
+applied to the donor.
+
+Run `python scripts/ambience.py sample-01` after moving dialogue edges and
+before marking the part ready. Listen to the before/after pairs in the
+scratch WAV. Invalid ranges, missed windows and clipping need a revised
+edit. Both voice variants apply the approved edits during generation and
+export, using a temporary background. The original stem is restored when
+the command exits, including ordinary failures. Listen again in the mix.
+If the process was killed during export, inspect the working stem and
+`no_vocals.before-repair.wav` with the backend idle. Restore the original
+by renaming the backup over the working stem before retrying.

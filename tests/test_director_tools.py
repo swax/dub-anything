@@ -1,0 +1,291 @@
+"""Director-facing auditions, background repairs and delivery checks."""
+
+import contextlib
+import io
+import os
+from pathlib import Path
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+import soundfile as sf
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import ambience
+import audition
+import core
+import dub
+import dub_anything as runner
+import voicecast
+
+
+class Job(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.jobs = self.root / "jobs"
+        self.slug = "parcel"
+        self.name = "parcel-02"
+        self.addCleanup(core.use_job, core._job["slug"])
+        for p in (
+            patch.object(core, "WORK", self.root / "work"),
+            patch.object(core, "JOBS", self.jobs),
+            patch.object(dub, "JOBS", self.jobs),
+            patch.dict(core._langs, {}),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            p.__enter__()
+            self.addCleanup(p.__exit__, None, None, None)
+        core.use_job(self.slug)
+        self.job = {"slug": self.slug, "voices": ["actor"]}
+        core.save_json(core.job_dir(self.slug) / "job.json", self.job)
+        self.voices = {
+            "speaker": {"profile": "p"},
+            "alternate": {"register_of": "speaker", "profile": "q"},
+            "other": {"profile": "r"},
+        }
+        core.save_json(core.voices_file(), self.voices)
+        self.part = core.part_dir(self.name)
+        self.doc = {
+            "job_id": "job",
+            "video": str(self.root / "part.mp4"),
+            "source_lang": "ja",
+            "target_lang": "en",
+            "segments": [],
+        }
+        core.save_json(self.part / "segments.json", self.doc)
+        (self.part / "ja.srt").write_text("test")
+        self.folder = self.jobs / "job"
+        self.folder.mkdir(parents=True)
+        self.script = {
+            "ready": True,
+            "lines": [{"voice": "speaker", "text": "A parcel.", "start": 0.2, "end": 0.8}],
+            "render": {"fallback_voices": {"speaker": "alternate"}},
+        }
+        core.save_json(self.part / "script.json", self.script)
+
+    def write_audio(self):
+        self.bed = self.folder / "no_vocals.wav"
+        self.vocals = self.folder / "vocals.wav"
+        sf.write(self.bed, np.zeros((8000, 2)), 8000)
+        sf.write(self.vocals, np.r_[np.full(2400, 0.25), np.zeros(5600)], 8000)
+        self.edits = [dict(start=0.45, end=0.75, source=0, gain=0.5)]
+        self.script["render"]["ambience"] = self.edits
+
+
+class Auditions(Job):
+    def test_seeded_first_render_only_on_the_audition_fork(self):
+        args = SimpleNamespace(
+            name=self.name,
+            no_export=True,
+            full=False,
+            seed=23,
+            engine="omnivoice",
+            emo_alpha=0,
+            steps=32,
+            effect="broadcast",
+            voice="actor",
+            line_ref=False,
+            fill=False,
+            predict_speed=False,
+        )
+        with self.assertRaisesRegex(ValueError, "--only"):
+            dub.PartRender(args)
+        args.name += ".auditionabcdefghij"
+        work = core.part_dir(args.name)
+        core.save_json(work / "segments.json", self.doc)
+        trial = audition.trial_script([("speaker", "A parcel.")], "ja", 10)
+        core.save_json(work / "script.json", trial)
+        with patch.object(dub, "seeded_voice", return_value="fixed") as seed:
+            segments, _, _ = dub.PartRender(args)._segments(True)
+        self.assertEqual(segments[0]["profile_id"], "fixed")
+        seed.assert_called_once_with(work, "speaker", 23)
+
+    def test_uses_fallback_and_distinct_ids_for_repeats(self):
+        pairs = audition.selections(self.script, [0, 0], None, self.voices)
+        self.assertEqual(pairs, [("alternate", "A parcel.")] * 2)
+        trial = audition.trial_script(pairs, "ja", 20)
+        self.assertEqual(len({voicecast.line_id(x) for x in trial["lines"]}), 2)
+        self.assertFalse(trial["render"]["line_ref"])
+        self.assertFalse(trial["render"]["fill"])
+        with self.assertRaises(ValueError):
+            audition.trial_script(pairs, "ja", 9)
+        self.script["lines"][0]["fallback_voice"] = "other"
+        with self.assertRaisesRegex(ValueError, "family"):
+            audition.selections(self.script, [0], None, self.voices)
+
+    def test_invalid_inputs_fail_before_fork(self):
+        self.write_audio()
+        with patch.object(dub, "fork") as fork:
+            for bad in ({"speaker": "one string"}, {"speaker": ["   "]}, {"missing": ["a"]}, {}):
+                with self.assertRaises(ValueError):
+                    audition.audition(self.name, phrases=bad)
+            fork.assert_not_called()
+
+    def test_failed_trial_preserves_both_production_scripts_and_archives_the_failure(self):
+        self.write_audio()
+        sf.write(self.vocals, np.zeros(8 * 8000), 8000)
+        core.save_json(core.part_dir(self.name + ".us") / "script.json", {"lines": []})
+        before = {k: path.read_bytes() for k, path in core.script_files()}
+
+        def fork(name, source):
+            self.assertEqual(source, self.name)
+            self.assertTrue(name.startswith(self.name + ".audition"))
+            core.save_json(core.part_dir(name) / "segments.json", {**self.doc, "job_id": "trial"})
+            (core.part_dir(name) / "ja.srt").write_text("trial")
+
+        def fail(*args, **kwargs):
+            self.assertEqual([k for k, path in core.script_files()], list(before))
+            raise RuntimeError("failure")
+
+        with (
+            patch.object(dub, "fork", side_effect=fork),
+            patch.object(audition.requests, "post") as post,
+            patch.object(audition.subprocess, "run", side_effect=fail),
+            self.assertRaises(RuntimeError),
+        ):
+            audition.audition(self.name, indices=[0])
+        self.assertTrue(post.call_args.args[0].endswith("/dub/import-srt/trial"))
+        self.assertEqual({k: path.read_bytes() for k, path in core.script_files()}, before)
+        self.assertEqual(len(list((core.job_dir(self.slug) / "scratch").glob("*/records/script.json"))), 1)
+
+
+class Background(Job):
+    def setUp(self):
+        super().setUp()
+        self.write_audio()
+
+    def test_gate_fades_and_duplicate_render_are_exact(self):
+        self.edits[0].update(start=0.1, end=0.4)
+
+        def get():
+            return ambience.corrected(self.folder, self.edits, self.script["lines"])[0]
+
+        data = get()
+        np.testing.assert_array_equal(data[:1600], 0)
+        np.testing.assert_array_equal(data[3200:], 0)
+        self.assertAlmostEqual(data[2100, 0], 0.125)
+        self.assertTrue(0 < data[1605, 1] < 0.125)
+        np.testing.assert_array_equal(data, get())
+
+    def test_error_after_swap_restores_shared_original(self):
+        shared = self.folder / "fork.wav"
+        os.link(self.bed, shared)
+        before = self.bed.read_bytes()
+        with self.assertRaisesRegex(RuntimeError, "export"):
+            with ambience.render_bed(self.folder, self.script["render"], self.script["lines"]):
+                self.assertNotEqual(self.bed.read_bytes(), before)
+                self.assertEqual(shared.read_bytes(), before)
+                raise RuntimeError("export")
+        self.assertTrue(shared.samefile(self.bed))
+        self.assertEqual(self.bed.read_bytes(), before)
+
+    def test_invalid_repair_never_changes_bed(self):
+        before = self.bed.read_bytes()
+        for changes in (
+            {"source": 0.95},
+            {"start": 0.85, "end": 0.95},
+            {"gain": 8},
+            {"gain": float("nan")},
+            {"attack": 0},
+            {"release": -1},
+        ):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                with ambience.render_bed(
+                    self.folder, {"ambience": [dict(self.edits[0], **changes)]}, self.script["lines"]
+                ):
+                    self.fail()
+            self.assertEqual(before, self.bed.read_bytes())
+
+    def test_fingerprint_and_variants(self):
+        alt = runner.derived_script(self.script, "american")
+        self.assertEqual(alt["render"]["ambience"], self.edits)
+        for s in (self.script, alt):
+            with_edits = runner.script_sha(s)
+            s["render"].pop("ambience")
+            self.assertNotEqual(runner.script_sha(s), with_edits)
+        self.script["render"]["ambience"] = [{"gain": 1}]
+        self.assertTrue(any("ambience" in p for p in runner.ready_problems(self.script, self.voices)))
+
+
+class Verification(Job):
+    def setUp(self):
+        super().setUp()
+        self.wav = core.take_wav("job", voicecast.line_id(self.script["lines"][0]), "en")
+        self.wav.write_bytes(b"known")
+        self.movie = core.out_dir(self.doc) / f"{self.name}.en.mp4"
+        self.movie.parent.mkdir(parents=True)
+        self.movie.write_bytes(b"verified")
+        hashes = runner.current_take_hashes(self.name, self.script)
+        self.st = {
+            "stage": "final",
+            "round": 0,
+            "script": runner.script_sha(self.script),
+            "cast": runner.cast_sha(self.script),
+            "verify_export": True,
+            "qa_take_hashes": hashes,
+        }
+        core.save_json(self.part / "state.json", self.st)
+        self.receipt = {
+            "fit_status": [{"status": "fits"}],
+            "language_code": "en",
+            "segments_processed": 1,
+            "client": {
+                "job_id": "job",
+                "export": {"order": list(hashes), "takes": hashes, "video_sha256": runner.file_sha256(self.movie)},
+            },
+        }
+
+    def verify(self):
+        core.save_json(self.part / "generate-result.json", self.receipt)
+        return runner.verify_job(self.job, [{"name": self.name}], automatic=True)
+
+    def test_valid_and_changed_audio(self):
+        self.assertEqual(self.verify(), {"takes": 1, "exports": 1, "legacy": 0})
+        self.wav.write_bytes(b"new audio")
+        with self.assertRaisesRegex(ValueError, "changed takes"):
+            self.verify()
+
+    def test_receipt_generated_from_the_exported_mix(self):
+        render = dub.PartRender.__new__(dub.PartRender)
+        render.args = SimpleNamespace(name=self.name, tag="")
+        render.lines = self.script["lines"]
+        render.job_id = "job"
+        render.tgt = "en"
+        render.doc = self.doc
+        with patch.object(dub.requests, "get") as download:
+            download.return_value.status_code = 200
+            download.return_value.content = b"exported bytes"
+            download.return_value.text = "subtitles"
+            self.receipt["client"]["export"] = render.export()
+        self.assertEqual(self.movie.read_bytes(), b"exported bytes")
+        self.assertEqual(self.verify()["exports"], 1)
+
+    def test_stale_mix_and_wrong_timing(self):
+        self.movie.write_bytes(b"other")
+        with self.assertRaisesRegex(ValueError, "exported mix"):
+            self.verify()
+        for bad in ([], [{"status": "overflow"}], None):
+            self.receipt["fit_status"] = bad
+            with self.assertRaisesRegex(ValueError, "timing"):
+                self.verify()
+
+    def test_export_must_cover_same_takes(self):
+        self.receipt["client"]["export"]["order"] = []
+        with self.assertRaisesRegex(ValueError, "in order"):
+            self.verify()
+        self.receipt["client"].pop("export")
+        with self.assertRaisesRegex(ValueError, "export"):
+            self.verify()
+
+    def test_changed_speech_gets_remixed_even_if_qa_did_not_restore(self):
+        core.save_json(self.part / "generate-result.json", self.receipt)
+        self.wav.write_bytes(b"externally changed")
+        self.assertEqual(runner.advance(self.job, self.name), "busy")
+        with patch.object(runner, "tool", return_value=(True, "", {"parts": {self.name: {"restored": 0}}})):
+            self.assertEqual(runner.advance(self.job, self.name), "busy")
+        self.assertEqual(core.load_json(self.part / "state.json")["stage"], "remix")
