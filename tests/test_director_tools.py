@@ -126,24 +126,53 @@ class Auditions(Job):
                     audition.audition(self.name, phrases=bad)
             fork.assert_not_called()
 
+    def fork_trial(self, name, source):
+        self.assertEqual(source, self.name)
+        self.assertTrue(name.startswith(self.name + ".audition"))
+        core.save_json(core.part_dir(name) / "segments.json", {**self.doc, "job_id": "trial"})
+        (core.part_dir(name) / "ja.srt").write_text("trial")
+
+    def test_reel_available_before_queueing_qa_and_preserved_on_qa_failure(self):
+        self.write_audio()
+        sf.write(self.vocals, np.zeros(8 * 8000), 8000)
+        events = []
+
+        def run(cmd, **kwargs):
+            self.assertTrue(kwargs["check"])
+            events.append(Path(cmd[1]).name)
+            if events[-1] == "lineqa.py":
+                self.assertEqual(cmd[-1], "--all")
+                raise RuntimeError("failed QA")
+
+        def reel(trial, job, target, voices, folder, seed):
+            events.append("reel")
+            (folder / "audition.mp3").write_bytes(b"reel")
+
+        with (
+            patch.object(dub, "fork", side_effect=self.fork_trial),
+            patch.object(audition.requests, "post"),
+            patch.object(audition.subprocess, "run", side_effect=run),
+            patch.object(audition, "reel", side_effect=reel),
+            self.assertRaisesRegex(RuntimeError, "failed QA"),
+        ):
+            audition.audition(self.name, indices=[0])
+        self.assertEqual(events, ["dub.py", "reel", "lineqa.py"])
+        (dest,) = (core.job_dir(self.slug) / "scratch").iterdir()
+        self.assertTrue((dest / "records/script.json").is_file())
+        self.assertEqual((dest / "audition.mp3").read_bytes(), b"reel")
+
     def test_failed_trial_preserves_both_production_scripts_and_archives_the_failure(self):
         self.write_audio()
         sf.write(self.vocals, np.zeros(8 * 8000), 8000)
         core.save_json(core.part_dir(self.name + ".us") / "script.json", {"lines": []})
         before = {k: path.read_bytes() for k, path in core.script_files()}
 
-        def fork(name, source):
-            self.assertEqual(source, self.name)
-            self.assertTrue(name.startswith(self.name + ".audition"))
-            core.save_json(core.part_dir(name) / "segments.json", {**self.doc, "job_id": "trial"})
-            (core.part_dir(name) / "ja.srt").write_text("trial")
-
         def fail(*args, **kwargs):
             self.assertEqual([k for k, path in core.script_files()], list(before))
             raise RuntimeError("failure")
 
         with (
-            patch.object(dub, "fork", side_effect=fork),
+            patch.object(dub, "fork", side_effect=self.fork_trial),
             patch.object(audition.requests, "post") as post,
             patch.object(audition.subprocess, "run", side_effect=fail),
             self.assertRaises(RuntimeError),
@@ -158,6 +187,29 @@ class Background(Job):
     def setUp(self):
         super().setUp()
         self.write_audio()
+
+    def test_context_orders_groups_and_clamps_only_the_review_spans(self):
+        edits = [dict(start=a, end=b) for a, b in [(8, 10), (1, 2), (0, 4), (5, 6)]]
+        self.assertEqual(ambience.preview_ranges(edits, 10, 100, None), [(77, 100), (7, 23), (0, 43), (47, 63)])
+        self.assertEqual(ambience.preview_ranges(edits, 10, 100, 0.5), [(0, 65), (75, 100)])
+        self.assertEqual(ambience.preview_ranges(edits, 10, 100, 1), [(0, 100)])
+        self.assertEqual(edits[0], dict(start=8, end=10))
+        for pad in [-1, float("nan"), float("inf")]:
+            with self.assertRaises(ValueError):
+                ambience.preview_ranges(edits, 10, 100, pad)
+
+    def test_grouped_preview_has_one_pair_and_no_change_to_the_stem(self):
+        self.edits.append(dict(start=0.22, end=0.3, source=0, gain=0.5))
+        core.save_json(self.part / "script.json", self.script)
+        before = self.bed.read_bytes()
+        ambience.preview(self.name, 1.5)
+        (out,) = (core.job_dir(self.slug) / "scratch").glob("*.wav")
+        audio, sr = sf.read(out)
+        self.assertEqual(len(audio), 2 * (sr + round(sr * 0.35)))
+        np.testing.assert_array_equal(audio[:10800], 0)
+        self.assertGreater(audio[10800 + 2080, 0], 0)
+        self.assertGreater(audio[10800 + 4000, 0], 0)
+        self.assertEqual(self.bed.read_bytes(), before)
 
     def test_gate_fades_and_duplicate_render_are_exact(self):
         self.edits[0].update(start=0.1, end=0.4)

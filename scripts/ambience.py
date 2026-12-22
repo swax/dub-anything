@@ -1,6 +1,7 @@
 """Audition a directed background repair before rendering.
 
     ambience.py sample-01
+    ambience.py sample-01 --context 1.5
 
 Each render.ambience entry gives start/end in part seconds, an optional
 source start in the same vocals stem, gain, attack and release (seconds).
@@ -135,7 +136,26 @@ def render_bed(folder, mode, lines):
                     backup.replace(bed)
 
 
-def preview(part):
+def preview_ranges(edits, sr, frames, context):
+    """With explicit context, play adjacent edits as one continuous comparison."""
+    if context is not None and (not math.isfinite(context) or context < 0):
+        raise ValueError("context must be finite and non-negative")
+    pad = 0.3 if context is None else min(context, frames / sr)
+    spans = [
+        (max(0, round((edit["start"] - pad) * sr)), min(frames, round((edit["end"] + pad) * sr))) for edit in edits
+    ]
+    if context is None:
+        return spans
+    merged = []
+    for a, b in sorted(spans):
+        if merged and a <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
+        else:
+            merged.append((a, b))
+    return merged
+
+
+def preview(part, context=None):
     import numpy as np
     import soundfile as sf
 
@@ -148,22 +168,25 @@ def preview(part):
         data, sr, _ = corrected(folder, edits, script["lines"])
         chunks = []
         with sf.SoundFile(bed) as original:
-            for edit in edits:
-                a = max(0, round((edit["start"] - 0.3) * sr))
-                b = min(len(data), round((edit["end"] + 0.3) * sr))
+            for a, b in preview_ranges(edits, sr, len(data), context):
+                print(f"{a / sr:.3f}–{b / sr:.3f}s before and after")
                 original.seek(a)
                 gap = np.zeros((round(sr * 0.35), data.shape[1]))
                 chunks.extend([original.read(b - a, always_2d=True), gap, data[a:b], gap])
     out = core.job_dir(core.job_of(part)) / "scratch" / f"{part}-ambience-{time.time_ns()}.wav"
     out.parent.mkdir(exist_ok=True)
     sf.write(out, np.concatenate(chunks), sr)
-    print(f"Before then after each edit, without dialogue: {out}")
+    print(f"Before then after each interval, without dialogue: {out}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("part")
+    parser.add_argument(
+        "--context", type=float, help="pad both sides by this many seconds and group overlapping previews"
+    )
+    args = parser.parse_args()
     try:
-        preview(parser.parse_args().part)
+        preview(args.part, args.context)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))

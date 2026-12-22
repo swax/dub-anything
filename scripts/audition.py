@@ -137,9 +137,14 @@ def audition(part, indices=None, phrases=None, seed=None):
         generate = ["dub.py", "generate", name, "--voice", "actor", "--no-export"]
         if seed is not None:
             generate.extend(["--seed", str(seed)])
-        for cmd in (generate, ["lineqa.py", name, "--all"]):
+
+        def run(cmd):
             subprocess.run([sys.executable, str(core.HERE / cmd[0]), *cmd[1:]], cwd=core.ROOT, env=env, check=True)
+
+        run(generate)
         reel(trial, job, tgt, voices, dest, seed)
+        print("Ready to listen. Line QA pending.", flush=True)
+        run(["lineqa.py", name, "--all"])
     finally:
         work.rename(dest / "records")
 

@@ -324,9 +324,11 @@ For example, try the same question on two candidates.
 
 The optional seed requires recorded reference clips and uses private clone
 profiles. Each trial has its own dub job, even on a film with two dubs.
-Allow seven seconds of part length per phrase. The tool runs line QA and
-writes `audition.mp3`, an index of playback offsets, phrases, reference
-fingerprints and seeds, and the trial records to a new folder under `scratch/`.
+Allow seven seconds of part length per phrase. As soon as generation finishes,
+the tool writes `audition.mp3` and an index of playback offsets, phrases,
+reference fingerprints and seeds to a new folder under `scratch/`. Start
+listening while line QA runs. Check its results before choosing voices.
+The trial records move into that folder even if the check fails.
 Compare takes by ear at similar levels and record your choice in the job notes.
 Recheck the result at the actual speed in the scene.
 
@@ -583,7 +585,10 @@ applied to the donor.
 
 Run `python scripts/ambience.py sample-01` after moving dialogue edges and
 before marking the part ready. Listen to the before/after pairs in the
-scratch WAV. Invalid ranges, missed windows and clipping need a revised
+scratch WAV. For a sequence of sounds, add `--context 1.5` to include
+1.5 seconds on either side of each repair. Overlapping previews play as
+one continuous pair so you can judge the rhythm across edits. This option
+only affects the preview. Invalid ranges, missed windows and clipping need a revised
 edit. Both voice variants apply the approved edits during generation and
 export, using a temporary background. The original stem is restored when
 the command exits, including ordinary failures. Listen again in the mix.
