@@ -352,6 +352,17 @@ else, Vast can still copy data off a stopped instance
 ([data movement](https://vast.ai/docs/gpu-instances/data-movement)); or start
 over on another box from what you copied back.
 
+When recovering a job on a different machine, verify the source and each
+prepared clip against the saved split before using the existing timings.
+Check the backend's source transcript too. Registering the media and stems
+alone can leave the backend without any source segments. A translated
+request can then be mistaken for the source and fail with
+`409 dub_untranslated`. For a freshly restored part without a valid
+transcript or dubbed tracks, import its saved source-language SRT through
+VoiceStudio's `/dub/import-srt/{job_id}` endpoint before rendering. Keep
+existing working tracks intact. Test a short part through export and QA
+before releasing the remaining parts.
+
 ## Deliver and tear down
 
 1. Download the video at `delivered.published.path` in the box's `job.json`

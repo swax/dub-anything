@@ -5,7 +5,7 @@
     ambience.py sample-01 --context 1.5 --scene
 
 Each render.ambience entry gives start/end in part seconds, an optional
-source start in the same vocals stem, gain, attack and release (seconds).
+source start, stem (vocals or bed), gain, attack and release (seconds).
 Only a director can decide whether the source is free of unwanted speech.
 """
 
@@ -30,10 +30,16 @@ def validate(edits):
         if (
             not isinstance(edit, dict)
             or not {"start", "end"} <= edit.keys()
-            or edit.keys() - {"start", "end", "source", "gain", "attack", "release"}
+            or edit.keys() - {"start", "end", "source", "stem", "gain", "attack", "release"}
         ):
             raise ValueError(f"{label} needs start, end and only supported fields")
         for key, value in edit.items():
+            if key == "stem":
+                if value not in ("vocals", "bed"):
+                    raise ValueError(f"{label}.stem must be vocals or bed")
+                if value == "bed" and "source" not in edit:
+                    raise ValueError(f"{label} needs an explicit bed source")
+                continue
             if type(value) not in (int, float) or not 0 <= value < math.inf:
                 raise ValueError(f"{label}.{key} must be a finite non-negative number")
         if edit["end"] <= edit["start"] or min(edit.get(k, 1) for k in ("gain", "attack", "release")) <= 0:
@@ -47,13 +53,15 @@ def corrected(folder, edits, lines):
 
     validate(edits)
     bed = folder / "no_vocals.wav"
-    with sf.SoundFile(bed) as f:
+    needs_vocals = any(edit.get("stem", "vocals") == "vocals" for edit in edits)
+    with sf.SoundFile(bed) as f, sf.SoundFile(folder / "vocals.wav") if needs_vocals else nullcontext() as vocals:
         sr, subtype = f.samplerate, f.subtype
         out = f.read(dtype="float64", always_2d=True)
-    with sf.SoundFile(folder / "vocals.wav") as donor:
-        if donor.samplerate != sr or donor.channels not in (1, out.shape[1]):
+        if vocals is not None and (vocals.samplerate != sr or vocals.channels not in (1, out.shape[1])):
             raise ValueError("incompatible separated stems")
         for edit in edits:
+            # Read from the untouched file even if a previous edit covered the donor.
+            donor = f if edit.get("stem") == "bed" else vocals
             start, end = edit["start"], edit["end"]
             source = edit.get("source", start)
             if end > len(out) / sr or source > len(donor) / sr:

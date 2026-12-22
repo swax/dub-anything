@@ -583,6 +583,14 @@ example shows the default fades. The repair fades at spoken window edges
 and leaves pauses between lines alone. No automatic speech filtering is
 applied to the donor.
 
+For a sudden change in room tone, first listen to both separated stems.
+When the vocals contain words throughout, look for clean background in a
+nearby stretch of the same shot. Add `"stem":"bed"` and an explicit
+`source` to borrow from the untouched background. The default is
+`"stem":"vocals"`. Earlier repairs never feed later edits. Check for
+repeated clinks or laughter and listen through the transition back to
+the original between lines.
+
 Run `python scripts/ambience.py sample-01` after moving dialogue edges and
 before marking the part ready. Listen to the before/after pairs in the
 scratch WAV. For a sequence of sounds, add `--context 1.5` to include

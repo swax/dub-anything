@@ -258,6 +258,27 @@ class Background(Job):
         self.assertTrue(0 < data[1605, 1] < 0.125)
         np.testing.assert_array_equal(data, get())
 
+    def test_bed_donor_is_stereo_and_does_not_include_earlier_repairs(self):
+        source = np.zeros((8000, 2))
+        source[2000:3600] = (0.125, -0.25)
+        sf.write(self.bed, source, 8000)
+        edits = [
+            dict(start=0.25, end=0.45, source=0, stem="vocals"),
+            dict(start=0.5, end=0.7, source=0.25, stem="bed", gain=0.5),
+        ]
+        data, _, _ = ambience.corrected(self.folder, edits, self.script["lines"])
+        np.testing.assert_array_equal(data[2800], [0.375, 0])
+        np.testing.assert_array_equal(data[4800], [0.0625, -0.125])
+        np.testing.assert_array_equal(sf.read(self.bed)[0], source)
+
+    def test_bed_only_needs_no_vocal_file_and_requires_a_source(self):
+        self.vocals.unlink()
+        with self.assertRaisesRegex(ValueError, "explicit bed source"):
+            ambience.validate([dict(start=0.4, end=0.6, stem="bed")])
+        self.edits[0]["stem"] = "bed"
+        data, _, _ = ambience.corrected(self.folder, self.edits, self.script["lines"])
+        np.testing.assert_array_equal(data, 0)
+
     def test_error_after_swap_restores_shared_original(self):
         shared = self.folder / "fork.wav"
         os.link(self.bed, shared)
@@ -274,6 +295,8 @@ class Background(Job):
         before = self.bed.read_bytes()
         for changes in (
             {"source": 0.95},
+            {"stem": "../file.wav"},
+            {"stem": []},
             {"start": 0.85, "end": 0.95},
             {"gain": 8},
             {"gain": float("nan")},
