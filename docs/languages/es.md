@@ -2,7 +2,7 @@
 
 What differs when Spanish is the source or the target. Everything in
 [directing.md](../directing.md) applies; read this beside it, and the other
-language's notes ([en.md](en.md)). The code is `scripts/languages/es.py`.
+language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/es.py`.
 
 ## As the source: Spanish → English
 

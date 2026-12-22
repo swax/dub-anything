@@ -2,7 +2,7 @@
 
 What differs when Chinese is the source. Read beside
 [directing.md](../directing.md) and [en.md](en.md). The code is
-`scripts/languages/zh.py`.
+`scripts/dubbing/languages/zh.py`.
 
 ## As the source: Chinese → English
 

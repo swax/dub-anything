@@ -31,11 +31,11 @@ check.py runs this with the part's other pre-render checks, printing only the fl
 import argparse
 import statistics
 
-import subtitles
-from core import langs, load_json, part_dir, said, script_files
-from lengths import _omnivoice, fit_rows
-from references import fallback_voice
-from voicecast import load_voices, voice_clips
+from dubbing.subtitles import reading as subtitles
+from dubbing.core import langs, load_json, part_dir, said, script_files
+from dubbing.rendering.lengths import _omnivoice, fit_rows
+from dubbing.casting.references import fallback_voice
+from dubbing.casting.voicecast import load_voices, voice_clips
 
 
 def reading_rows(name):

@@ -9,15 +9,15 @@ like leaked reference speech. This tool never queues a retake or alters QA.
 import argparse
 import hashlib
 import io
-from pathlib import Path
 import tempfile
+from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 
-import core
-import dub_anything as runner
-from voicecast import line_id, load_voices
+from dubbing import core
+from dubbing.casting.voicecast import line_id, load_voices
+from dubbing.jobs import fingerprints, job_state
 
 
 def opening(audio, rate):
@@ -52,13 +52,13 @@ def make(names):
     count = pos = 0
     rate = None
     for name in names:
-        script = runner.load_script(name)
+        script = job_state.load_script(name)
         if script is None:
             raise ValueError(f"{name}: missing script")
         if not script["lines"]:
             continue
         state = core.load_json(core.part_dir(name) / "state.json", {})
-        if not runner.is_final(state, script):
+        if not fingerprints.is_final(state, script):
             raise ValueError(f"{name}: wait for a final render of the current script and cast")
         job = core.segments_of(name)["job_id"]
         for i, line in enumerate(script["lines"]):
@@ -116,7 +116,7 @@ def main():
     ap.add_argument("names", nargs="+", metavar="part")
     try:
         make(ap.parse_args().names)
-    except (ValueError, OSError, KeyError, TypeError, sf.LibsndfileError, runner.ScriptError) as exc:
+    except (ValueError, OSError, KeyError, TypeError, sf.LibsndfileError, job_state.ScriptError) as exc:
         ap.error(str(exc))
 
 

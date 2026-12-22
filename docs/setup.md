@@ -423,7 +423,7 @@ VoiceStudio's:
   Korean source; uses standard onnxruntime on macOS, onnxruntime-gpu on Windows and Linux).
 - `vc.py`: Chatterbox, which `scripts/dub.py generate` starts itself for the
   `"american"` voice.
-- `languages/kana.py`: pykakasi, which `lineqa.py` starts itself to read takes in
+- `scripts/dubbing/languages/kana.py`: pykakasi, which `lineqa.py` starts itself to read takes in
   Japanese as kana (dubs into Japanese).
 
 The commands are in [AGENTS.md](../AGENTS.md). To reuse an already tested

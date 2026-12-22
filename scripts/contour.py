@@ -9,7 +9,7 @@ import argparse
 
 import numpy as np
 
-import core
+from dubbing import core
 
 
 def main():

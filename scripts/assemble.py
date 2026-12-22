@@ -38,9 +38,9 @@ import re
 import subprocess
 import sys
 
-import ass
-import subtitles
-from core import (
+from dubbing.subtitles import ass
+from dubbing.subtitles import reading as subtitles
+from dubbing.core import (
     split_dir,
     VOICE_LABEL,
     base_part,
@@ -53,8 +53,8 @@ from core import (
     srt_time,
     voice_part,
 )
-from languages import ISO3, LANGUAGES, PAIR, pair_of
-from video_encoding import video_args
+from dubbing.languages import ISO3, LANGUAGES, PAIR, pair_of
+from dubbing.media.video_encoding import video_args
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 TEXT_SUBS = {"subrip", "ass", "ssa", "mov_text", "webvtt", "text"}

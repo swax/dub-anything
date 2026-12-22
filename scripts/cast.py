@@ -17,8 +17,11 @@ import numpy as np
 from scipy.cluster.hierarchy import fcluster, linkage
 from scipy.spatial.distance import squareform
 
-import draft
-from core import JOBS, adopt_job, langs, load_json, part_dir, said
+from dubbing.casting import embeddings
+from dubbing.core import JOBS, adopt_job, langs, load_json, part_dir, said
+
+# Load the job cache settings before faster-whisper imports huggingface_hub.
+from faster_whisper.audio import decode_audio
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
@@ -45,17 +48,17 @@ def main():
     args = ap.parse_args()
 
     adopt_job(args.names)
-    embed = draft.embedder()
+    embed = embeddings.embedder()
     if embed is None:
         raise SystemExit("needs the pyannote models (docs/setup.md, step 5)")
-    cast = draft.cast_centroids(embed, set(args.cast.split(",")) if args.cast else None)
+    cast = embeddings.cast_centroids(embed, set(args.cast.split(",")) if args.cast else None)
     items = []
     for name in args.names:
         job = load_json(part_dir(name) / "segments.json")["job_id"]
-        audio = draft.decode_audio(str(JOBS / job / "vocals.wav"), sampling_rate=draft.SR)
+        audio = decode_audio(str(JOBS / job / "vocals.wav"), sampling_rate=embeddings.SR)
         for i, line in enumerate(load_json(part_dir(name) / "draft.json")["lines"]):
             if line["end"] - line["start"] >= args.min and not line.get("suspect") and not line.get("song"):
-                v = embed(audio[int(line["start"] * draft.SR) : int(line["end"] * draft.SR)])
+                v = embed(audio[int(line["start"] * embeddings.SR) : int(line["end"] * embeddings.SR)])
                 items.append((name, i, line, v))
     if not items:
         raise SystemExit("no lines to cluster (run draft.py first)")

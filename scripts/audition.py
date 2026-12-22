@@ -9,19 +9,19 @@ short translations. No production takes, queue, American fork or script edits.
 
 import argparse
 import os
-from pathlib import Path
 import secrets
 import string
 import subprocess
 import sys
+from pathlib import Path
 
 import requests
 import soundfile as sf
 
-import core
-import dub
-from references import fallback_voice
-from voicecast import line_id, load_voices, voice_sig
+from dubbing import core
+from dubbing.casting.references import fallback_voice
+from dubbing.casting.voicecast import line_id, load_voices, voice_sig
+from dubbing.rendering import client, part_setup
 
 
 def selections(script, indices, phrases, voices):
@@ -126,11 +126,13 @@ def audition(part, indices=None, phrases=None, seed=None):
     work.mkdir()
     print(f"Audition in {dest}", flush=True)
     try:
-        dub.fork(name, source=part)
+        part_setup.fork(name, source=part)
         job = core.segments_of(name)["job_id"]
         with (work / f"{src}.srt").open("rb") as f:
             requests.post(
-                f"{dub.API}/dub/import-srt/{job}", files={"file": ("source.srt", f, "application/x-subrip")}, timeout=30
+                f"{client.API}/dub/import-srt/{job}",
+                files={"file": ("source.srt", f, "application/x-subrip")},
+                timeout=30,
             ).raise_for_status()
         core.save_json(work / "script.json", trial)
         env = dict(os.environ, DUB_JOB=slug)

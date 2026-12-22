@@ -77,10 +77,10 @@ def main():
     ap.add_argument("--model", default="Systran/faster-whisper-large-v3")
     args = ap.parse_args()
 
-    from core import whisper_setup
+    from dubbing.core import whisper_setup
 
     whisper_setup()  # VoiceStudio's downloaded Whisper + cuDNN 8
-    from whisper_safe import WhisperModel, hold_gpu_for_whisper
+    from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper
 
     hold_gpu_for_whisper()
     model = WhisperModel(args.model, device="auto", compute_type="default")

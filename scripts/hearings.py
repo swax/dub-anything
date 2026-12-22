@@ -16,12 +16,12 @@ Loads no model and changes nothing.
 import argparse
 import subprocess
 
-import core
-from fileops import take_fingerprint
-from languages import LANGUAGES
+from dubbing import core
+from dubbing.fileops import take_fingerprint
+from dubbing.languages import LANGUAGES
 import mix_review
-import qa
-from voicecast import line_id, load_voices
+from dubbing.qa import mix as qa
+from dubbing.casting.voicecast import line_id, load_voices
 
 
 def take_hearings(name, tgt):

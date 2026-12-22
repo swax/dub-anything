@@ -18,13 +18,13 @@ import argparse
 import pathlib
 import sys
 
-from core import JOBS, langs, load_json, part_dir, use_job, whisper_setup
-from voicecast import load_voices
+from dubbing.core import JOBS, langs, load_json, part_dir, use_job, whisper_setup
+from dubbing.casting.voicecast import load_voices
 
 whisper_setup()  # VoiceStudio's downloaded Whisper + cuDNN 8
 from faster_whisper.audio import decode_audio  # noqa: E402
 from faster_whisper.vad import VadOptions, get_speech_timestamps  # noqa: E402
-from whisper_safe import WhisperModel, hold_gpu_for_whisper  # noqa: E402
+from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper  # noqa: E402
 
 USAGE = "usage: scripts/asr_words.py <clip> <t0> <t1> [<t0> <t1> ...] [<clip> <t0> <t1> ...]"
 

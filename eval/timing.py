@@ -21,9 +21,9 @@ import sys
 import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
-from core import langs, load_json, part_dir, take_wav
-from lengths import FILL_SPEED, FILL_TOL, actor_ends, speech_length
-from voicecast import line_id, load_voices
+from dubbing.core import langs, load_json, part_dir, take_wav
+from dubbing.rendering.lengths import FILL_SPEED, FILL_TOL, actor_ends, speech_length
+from dubbing.casting.voicecast import line_id, load_voices
 
 
 def main():

@@ -3,7 +3,7 @@
 What differs when English is the source or the target. Everything in
 [directing.md](../directing.md) applies; read this beside it, and the other
 language's notes ([ja.md](ja.md), [es.md](es.md), [yue.md](yue.md)). The code is
-`scripts/languages/en.py`.
+`scripts/dubbing/languages/en.py`.
 
 ## As the source: English → Japanese, English → Spanish, English → Cantonese
 

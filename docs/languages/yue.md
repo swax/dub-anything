@@ -2,7 +2,7 @@
 
 What differs when Cantonese is the target. Read beside
 [directing.md](../directing.md) and [zh.md](zh.md). The code is
-`scripts/languages/yue.py`.
+`scripts/dubbing/languages/yue.py`.
 
 ## As the target: English → Cantonese
 

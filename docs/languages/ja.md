@@ -2,7 +2,7 @@
 
 What differs when Japanese is the source or the target. Everything in
 [directing.md](../directing.md) applies; read this beside it, and the other
-language's notes ([en.md](en.md)). The code is `scripts/languages/ja.py`.
+language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/ja.py`.
 
 ## As the source
 
@@ -121,7 +121,7 @@ unclear acknowledgment rather than guessing its polarity.
   (幽霊 heard as ゆで, 真っ暗 as マアン) and passed reworded with plainer words
   (おばけ, 暗い).
 - **QA** hears takes in Japanese and compares readings in hiragana
-  (`languages/kana.py`, pykakasi in its own uv environment), so kanji or kana,
+  (`scripts/dubbing/languages/kana.py`, pykakasi in its own uv environment), so kanji or kana,
   katakana or hiragana and digits or kanji numerals don't count as
   differences. A take passes at 80% kana-level agreement (English: 85% of
   words). "negation differs" counts ない, なかっ and ません. "English in the

@@ -34,15 +34,15 @@ import warnings
 # The models' libraries warn about deprecations and precision on every load: noise in a short report.
 warnings.filterwarnings("ignore")
 
-import directed_script  # noqa: E402
-import edges  # noqa: E402
+from dubbing.jobs import directed_script  # noqa: E402
+from dubbing.audio import edges  # noqa: E402
 import fit  # noqa: E402
 import tails  # noqa: E402
-import core  # noqa: E402
-from core import base_part, load_json, part_dir  # noqa: E402
-from languages import LANGUAGES, pair_of  # noqa: E402
-from lengths import fit_rows  # noqa: E402
-from voicecast import load_voices  # noqa: E402
+from dubbing import core  # noqa: E402
+from dubbing.core import base_part, load_json, part_dir  # noqa: E402
+from dubbing.languages import LANGUAGES, pair_of  # noqa: E402
+from dubbing.rendering.lengths import fit_rows  # noqa: E402
+from dubbing.casting.voicecast import load_voices  # noqa: E402
 
 MUST_FIT = {"OVER", "OVER?"}
 SHORT_WINDOW = 1.0  # s; "risk" on a window shorter than this is as good as OVER?

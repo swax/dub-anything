@@ -267,7 +267,7 @@ the job. The voices aren't the limit: VoiceStudio clones voices in hundreds of
 languages. What's new for each language is what the scripts know about it: the
 phrases Whisper hallucinates in it, the recognisers that give second opinions,
 and how QA compares a take with its line. That lives in one module,
-`scripts/languages/<code>.py`. The agent writes it, then checks the pair on a
+`scripts/dubbing/languages/<code>.py`. The agent writes it, then checks the pair on a
 short test dub before adding it, as
 [docs/languages/](docs/languages/README.md#adding-a-language) describes.
 

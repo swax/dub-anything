@@ -2,7 +2,7 @@
 
 What differs when Korean is the source. Everything in
 [directing.md](../directing.md) applies; read this beside it, and the other
-language's notes ([en.md](en.md)). The code is `scripts/languages/ko.py`.
+language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/ko.py`.
 
 ## As the source: Korean → English
 

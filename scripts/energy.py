@@ -13,7 +13,7 @@ import argparse
 import numpy as np
 import soundfile as sf
 
-from core import vs_job
+from dubbing.core import vs_job
 
 
 def levels(mono, sr, t0, t1, step):

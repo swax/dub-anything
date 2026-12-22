@@ -128,7 +128,7 @@ work; you direct.
    ko`), Chinese → English (`--source zh`, checked on Mandarin), English → Japanese
    (`--source en --target ja`), English → Spanish (`--source en --target es`)
    or English → Cantonese (`--source en --target yue`), the pairs the scripts know (`PAIRS` in
-   `scripts/languages/`). Add a pair that isn't there first, as
+   `scripts/dubbing/languages/`). Add a pair that isn't there first, as
    [docs/languages/README.md](docs/languages/README.md) says under "Adding a
    language": the module, a short test dub measured with and without per-line
    references, the pair's entry. Tell the user it's new and what you checked,
@@ -247,7 +247,7 @@ work; you direct.
 
 **Subtitles only.** When the user wants a video subtitled rather than dubbed,
 make the job with `--voices none` (any two languages with a module in
-`scripts/languages/`; the VoiceStudio backend isn't used). The machine splits,
+`scripts/dubbing/languages/`; the VoiceStudio backend isn't used). The machine splits,
 takes out each part's audio, separates, drafts and reads the signs as for a dub;
 you write each part's `script.json` for reading instead of for the lips (no
 `voice`, everything heard gets a line), check it with `fit.py` (reading speed:

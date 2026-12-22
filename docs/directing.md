@@ -14,7 +14,7 @@ Run everything from the repo folder with VoiceStudio's Python
 `vendor/VoiceStudio/.venv/bin/python` on macOS/Linux),
 with the backend up (see [setup.md](setup.md)).
 
-Whisper tools import `WhisperModel` from `scripts/whisper_safe.py`. Keep that
+Whisper tools import `WhisperModel` from `scripts/dubbing/audio/whisper_safe.py`. Keep that
 wrapper when adding a transcription tool: a trailing window with fewer than two
 mel frames can crash older CTranslate2 builds during word alignment. The wrapper
 omits timings for that unusable window and leaves ordinary word timings alone,
@@ -382,4 +382,4 @@ Used now and then:
 | `onsets.py`, `energy.py`, `pitch.py`, `contour.py` | Onset, loudness and pitch checks (the last two need librosa). `energy.py <part> <t0> <t1>` charts a stretch of the vocals in 50 ms steps: where a shout the VAD missed starts and ends |
 | `eval/timing.py`, `eval/score.py` | Compare renders of the same part (A/B variants): timing against the actor; delivery, likeness, quality and accent. See [research.md](research.md) |
 | `scripts/backend.py status\|start\|stop\|restart\|unload [--now]` | Keep the VoiceStudio backend running, detached from the agent's shell. Every job shares it: `stop`, `restart` and `unload` wait for the GPU lock unless `--now` |
-| `core.py`, `voicecast.py`, `references.py`, `lengths.py`, `gpulock.py`, `gpu.py`, `ass.py`, `subtitles.py`, `languages/` | Not tools: what the scripts share. Paths and the JSON files they read and write; the cast, voice fingerprints and line ids; per-line references and the window check; takes' lengths, their prediction and fit; the lock that keeps GPU jobs from overlapping; which PyTorch build VoiceStudio has and what a ROCm one needs; the styled subtitles that place the signs; subtitle timing for reading and the reading-speed check; what the scripts know of each language (one module per language: Whisper's hallucinations, the second opinions, how QA compares a take, subtitles and track names; `kana.py` reads Japanese as kana, with pykakasi in its own environment) and the pairs they know |
+| [Shared modules](../scripts/README.md#where-to-make-changes) | The implementation lives in `scripts/dubbing/`. The module guide covers job files, casting, rendering, timing, QA, GPU locking, packaging and language support. |

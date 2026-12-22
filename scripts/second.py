@@ -33,8 +33,8 @@ import soundfile as sf
 from huggingface_hub import snapshot_download
 from scipy.signal import resample_poly
 
-from core import HF_CACHE, load_json, part_dir, segments_of, vocals_wav
-from languages import LANGUAGES, pair_of
+from dubbing.core import HF_CACHE, load_json, part_dir, segments_of, vocals_wav
+from dubbing.languages import LANGUAGES, pair_of
 
 SR = 16000
 PAD = 0.15  # s around each line

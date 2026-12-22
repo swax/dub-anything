@@ -28,7 +28,7 @@ the tools produce evidence and render each part.
 | Read speech and on-screen text | `asr_words.py`, `subs.py`, `signs.py`, `second.py` |
 | Check a directed part before it renders, in one pass | `check.py` (`edges.py`, `tails.py` and `fit.py`, with only the flags printed; `--ready` marks it ready) |
 | Fit dialogue windows and check takes | `edges.py`, `tails.py`, `fit.py`, `qa.py`, `lineqa.py` |
-| Time subtitles for reading and check their speed | `subtitles.py` (shared), `fit.py` |
+| Time subtitles for reading and check their speed | [reading.py](dubbing/subtitles/reading.py), `fit.py` |
 | Assemble tracks and package the verified movie | [`assemble.py` and `deliver.py`](../docs/directing/package.md) |
 
 `dub_anything.py new ... --auto-text` reads both caption styles and looks for
@@ -37,23 +37,31 @@ signs. For a supervised pause and resume, see the directing guide's
 
 ## Where to make changes
 
-The runner in [dub_anything.py](dub_anything.py) schedules work, tracks each
-part through QA and records the outcome in `job.json`. [dub.py](dub.py)
-prepares and renders a single part through VoiceStudio. Keep reusable logic
-in the modules below so individual tools can use it without starting the runner.
+Keep public commands at the top of `scripts/`. Run them from the repository
+root as before. Shared logic lives in the [dubbing package](dubbing/).
+For example, `scripts/dub.py generate` calls [renderer.py](dubbing/rendering/renderer.py).
+The renderer uses [planning.py](dubbing/rendering/planning.py) to decide what
+to synthesize or reuse. [client.py](dubbing/rendering/client.py) handles
+VoiceStudio task events and completion.
 
-| Responsibility | Modules |
+| Area | Where to start |
 |---|---|
-| Job layout, working files, language pair and shared JSON | [core.py](core.py) |
-| Atomic writes, locks, file hashes and take cache keys | [fileops.py](fileops.py), standard library only |
-| Delivery to the library and cleanup after verification | [job_storage.py](job_storage.py) |
-| Cut planning and FFmpeg encoder selection | [split_points.py](split_points.py), [video_encoding.py](video_encoding.py) |
-| Script validation, voice variants and ready marks | [directed_script.py](directed_script.py) |
-| Cast, take IDs and per-line reference selection | [voicecast.py](voicecast.py), [references.py](references.py) |
-| Speech length, fit prediction and physical checks for QA | [lengths.py](lengths.py), [take_timing.py](take_timing.py) |
-| Child render receipts and recovery for selected takes | [generation.py](generation.py) |
-| GPU queue, hardware settings and Whisper compatibility | [gpulock.py](gpulock.py), [gpu.py](gpu.py), [whisper_safe.py](whisper_safe.py) |
-| Language pairs, normalization, comparison and text layout | [languages/](languages/), [subtitles.py](subtitles.py), [ass.py](ass.py) |
+| Shared paths and files | [core.py](dubbing/core.py) locates jobs and takes. [fileops.py](dubbing/fileops.py) handles atomic writes, locks and hashes. |
+| [Jobs](dubbing/jobs/) | [Commands](dubbing/jobs/commands.py), [script validation](dubbing/jobs/directed_script.py), [scheduler](dubbing/jobs/scheduler.py), [part progress](dubbing/jobs/progress.py), [fingerprints](dubbing/jobs/fingerprints.py) and [delivery](dubbing/jobs/delivery.py) |
+| [Audio](dubbing/audio/) | [Drafts](dubbing/audio/draft.py), [window edges](dubbing/audio/edges.py), [ambience](dubbing/audio/ambience.py) and [Whisper compatibility](dubbing/audio/whisper_safe.py) |
+| [Casting](dubbing/casting/) | [Speaker embeddings](dubbing/casting/embeddings.py), [voice identities and take IDs](dubbing/casting/voicecast.py), [references](dubbing/casting/references.py) and [registers](dubbing/casting/register.py) |
+| [Rendering](dubbing/rendering/) | [Part preparation](dubbing/rendering/part_setup.py), [voice profiles](dubbing/rendering/voice_profiles.py), [pace](dubbing/rendering/pacing.py) and [generation receipts](dubbing/rendering/generation.py) |
+| [QA](dubbing/qa/) | [Line checks](dubbing/qa/lineqa.py), [mix review](dubbing/qa/mix.py), [timing](dubbing/qa/take_timing.py), [observations](dubbing/qa/observations.py), [decisions](dubbing/qa/decisions.py) and [short-take trials](dubbing/qa/trials.py) |
+| [Media](dubbing/media/) | [Cut planning](dubbing/media/split_points.py), [encoder selection](dubbing/media/video_encoding.py) and [packaging](dubbing/media/deliver.py) |
+| [Languages](dubbing/languages/) and [subtitles](dubbing/subtitles/) | [Language pairs](dubbing/languages/__init__.py), [reading speed](dubbing/subtitles/reading.py), [styled text](dubbing/subtitles/ass.py), [captions](dubbing/subtitles/captions.py) and [sign tracking](dubbing/subtitles/sign_tracking.py) |
+| [Runtime](dubbing/runtime/) | [Backend](dubbing/runtime/backend.py), [hardware selection](dubbing/runtime/gpu.py) and [GPU queue](dubbing/runtime/gpulock.py) |
+| [Cloud](dubbing/cloud/) | [Offers](dubbing/cloud/cloud_offers.py), [resumable transfers](dubbing/cloud/transfer.py) and [job archives](dubbing/cloud/job_archive.py) |
+
+Import the implementation directly, for example `from dubbing import core`
+or `from dubbing.jobs import scheduler`. Keep the top-level package free of
+third-party imports so cloud and setup tools can use standard Python.
+When deploying code manually, include the full `scripts/dubbing/` tree
+alongside the commands.
 
 Keep take IDs and file fingerprints stable across tools. A changed ID can
 invalidate an existing render. Resolve a voice profile once per render pass
@@ -70,6 +78,10 @@ From the repository root, run `uvx ruff format --check`, `uvx ruff check`
 and `python -m unittest discover -s tests` with VoiceStudio's Python.
 [tests/requirements.txt](../tests/requirements.txt) also shows how to run
 the suite without VoiceStudio. No GPU, backend or downloaded models are required.
+
+Tests follow the package layout under [tests/](../tests/). For one area, use
+`python -m unittest discover -s tests/rendering`, substituting the relevant
+directory. Cross-module workflow tests are in [integration/](../tests/integration/).
 
 Install FFmpeg for the media tests. The cloud watchdog tests use Bash and the
 transfer tests run a local shell with coreutils. On Windows, adding Git's

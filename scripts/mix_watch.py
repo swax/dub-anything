@@ -14,9 +14,9 @@ import argparse
 import subprocess
 import time
 
-import core
-import dub_anything as runner
-import qa
+from dubbing import core
+from dubbing.jobs import directed_script, fingerprints, job_state, job_tools
+from dubbing.qa import mix as qa
 
 POLL = 25  # s between looks at the job's state
 
@@ -24,17 +24,21 @@ POLL = 25  # s between looks at the job's state
 def final_mixes(job):
     """The parts and voices whose mix is final, as (name, mp4), and the names of the rest."""
     final, rest = [], []
-    for part in runner.parts(job):
+    for part in job_state.parts(job):
         try:
-            script = runner.load_script(part["name"])
-        except runner.ScriptError:
+            script = job_state.load_script(part["name"])
+        except job_state.ScriptError:
             script = None  # being saved, or broken: the runner reports it
         if script is not None and not script["lines"]:
             continue
         for voice in job["voices"]:
             name = core.voice_part(part["name"], voice)
             state = core.load_json(core.part_dir(name) / "state.json", {})
-            if script and script.get("ready") and runner.is_final(state, runner.derived_script(script, voice)):
+            if (
+                script
+                and script.get("ready")
+                and fingerprints.is_final(state, directed_script.derived_script(script, voice))
+            ):
                 mp4 = qa.mix_file(name)
                 if mp4.is_file():
                     final.append((name, mp4))
@@ -47,22 +51,24 @@ def hear(slug, name):
     """One part's mix through qa.py, in its own process so the GPU is free between parts."""
     log = core.logs_dir(slug) / f"mix-{name}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
-    runner.log(f"mix {name} ...")
+    job_tools.log(f"mix {name} ...")
     with log.open("w", encoding="utf-8") as out:
         status = subprocess.run(
-            [runner.PY, "scripts/qa.py", name, "--retry-missing", "--save"],
+            [job_tools.PY, "scripts/qa.py", name, "--retry-missing", "--save"],
             cwd=core.ROOT,
-            env=runner.ENV,
+            env=job_tools.ENV,
             stdout=out,
             stderr=subprocess.STDOUT,
         ).returncode
     if status:
-        runner.log(f"mix {name} FAILED (exit {status}): see {log}")
+        job_tools.log(f"mix {name} FAILED (exit {status}): see {log}")
         return False
     rows = core.load_json(core.part_dir(name) / "mix.json")["lines"]
     empty = [r for r in rows if not r["got"]]
     lost = sum(not r.get("crop") for r in empty)
-    runner.log(f"mix {name} ok: {len(rows)} lines, {len(empty)} empty windows, {lost} still empty on a second hearing")
+    job_tools.log(
+        f"mix {name} ok: {len(rows)} lines, {len(empty)} empty windows, {lost} still empty on a second hearing"
+    )
     return True
 
 
@@ -99,10 +105,10 @@ def main():
     ap.add_argument("slug")
     ap.add_argument("--wait", nargs="?", type=float, const=8.0, default=0.0, metavar="HOURS")
     args = ap.parse_args()
-    job = runner.load_job(args.slug)
-    if runner.subtitles_only(job):
+    job = job_state.load_job(args.slug)
+    if directed_script.subtitles_only(job):
         ap.error("a subtitles-only job has no mixes")
-    if not runner.parts(job):
+    if not job_state.parts(job):
         ap.error(f"{args.slug} isn't split yet")
     rest, failed = watch(job, args.wait * 3600)
     if rest:

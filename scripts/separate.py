@@ -29,8 +29,8 @@ import shutil
 import sys
 import tempfile
 
-import core
-from gpulock import hold_gpu
+from dubbing import core
+from dubbing.runtime.gpulock import hold_gpu
 
 MODELS = core.cache_root() / "audio-separator"
 STEMS = ("vocals.wav", "no_vocals.wav")
@@ -84,7 +84,7 @@ def main():
     import torch
     from audio_separator.separator import Separator
 
-    from gpu import rocm_settings
+    from dubbing.runtime.gpu import rocm_settings
 
     hold_gpu()
     rocm_settings(torch)

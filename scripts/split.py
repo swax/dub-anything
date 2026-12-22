@@ -19,9 +19,9 @@ import itertools
 import pathlib
 import subprocess
 
-import core
-from split_points import plan_cuts
-from video_encoding import video_args
+from dubbing import core
+from dubbing.media.split_points import plan_cuts
+from dubbing.media.video_encoding import video_args
 
 SR = 16000
 

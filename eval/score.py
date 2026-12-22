@@ -33,12 +33,13 @@ import numpy as np
 import torch
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
-import draft
-import register as R
-from core import langs, load_json, part_dir, take_wav
-from lengths import speech_length
-from voicecast import line_id, load_voices
-from gpulock import hold_gpu
+from dubbing.casting import embeddings
+from dubbing.audio import draft, whisper_safe
+from dubbing.casting import register as R
+from dubbing.core import langs, load_json, part_dir, take_wav
+from dubbing.rendering.lengths import speech_length
+from dubbing.casting.voicecast import line_id, load_voices
+from dubbing.runtime.gpulock import hold_gpu
 from faster_whisper.audio import decode_audio
 
 SR = 16000
@@ -87,7 +88,7 @@ def main():
         x = vocals[p][int(line["start"] * SR) : int(line["end"] * SR)]
         inside = [min(b, line["end"]) for a, b in spans[p] if b > line["start"] and a < line["end"]]
         orig.append((base(line["voice"]), R.features(x), (max(inside) - line["start"]) if inside else None))
-    embed = draft.embedder()
+    embed = embeddings.embedder()
     cent = {}
     for b in {c for c, *_ in orig}:
         vecs = [
@@ -105,7 +106,7 @@ def main():
     hold_gpu()
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     squim = SQUIM_OBJECTIVE.get_model().to(dev).eval()
-    whisper = draft.WhisperModel("Systran/faster-whisper-large-v3", device="auto", compute_type="default")
+    whisper = whisper_safe.WhisperModel("Systran/faster-whisper-large-v3", device="auto", compute_type="default")
 
     print(
         f"{','.join(origs)}: {len(keep)} lines; "

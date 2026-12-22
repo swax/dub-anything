@@ -11,10 +11,10 @@ use render.fallback_voices to keep own-line conditioning and casting unchanged.
 import argparse
 import json
 import math
-from pathlib import Path
 import statistics
+from pathlib import Path
 
-from fileops import file_sha256, save_checkpoint
+from dubbing.fileops import file_sha256, save_checkpoint
 
 FLOORS = {"pitch": 1.0, "effort": 1.0, "level": 1.5, "pitch_range": 1.0, "level_range": 1.5, "rate": 0.5}
 WEIGHTS = {"pitch": 1.0, "effort": 1.0, "level": 0.25, "pitch_range": 0.5, "level_range": 0.25, "rate": 0.5}
@@ -56,7 +56,7 @@ def measure(audio, text, language):
     """Existing register features plus robust variation and a rough text rate."""
     import numpy as np
 
-    import register
+    from dubbing.casting import register
 
     result = register.features(audio)
     if result is None:
@@ -74,10 +74,10 @@ def measure(audio, text, language):
     result["level_range"] = float(np.percentile(db[active], 90) - np.percentile(db[active], 10))
     # Compare source-language characters, with Japanese readings normalized by
     # the existing kana worker. This remains a relative pace proxy, not ASR.
-    from languages import LANGUAGES
+    from dubbing.languages import LANGUAGES
 
     if language == "ja":
-        from languages.kana import readings
+        from dubbing.languages.kana import readings
 
         text = readings([text])[0]
     units = (
@@ -91,11 +91,10 @@ def measure(audio, text, language):
 
 def collect(voice, parts):
     """Get complete single-speaker windows already accepted by source checks."""
-    import core
-    import references
-    import voicecast
-    import draft
-    from languages import LANGUAGES
+    from dubbing import core
+    from dubbing.audio import draft
+    from dubbing.casting import references, voicecast
+    from dubbing.languages import LANGUAGES
 
     core.adopt_job(list(parts) + [voice])  # the parts' job's cast, not the shared one
     voices = voicecast.load_voices()
@@ -184,10 +183,9 @@ def main():
     )
     ap.add_argument("--key", help="create this separate voice key from the selected candidate")
     args = ap.parse_args()
-    import core
-    import references
-    import voicecast
-    import draft
+    from dubbing import core
+    from dubbing.audio import draft, whisper_safe
+    from dubbing.casting import embeddings, references, voicecast
 
     pool, candidates = collect(args.voice, args.parts)
     if len(pool) < 8 or not candidates:
@@ -228,24 +226,24 @@ def main():
         method="Speaker-relative acoustic shortlist; no neutrality probability. Director/listener review remains required.",
     )
     if args.key:
-        from voices import add
+        from dubbing.casting.voices import add
 
         voices = voicecast.load_voices()
         family = voices[args.voice].get("register_of", args.voice)
-        from register import cer
+        from dubbing.casting.register import cer
 
         job = core.load_json(core.part_dir(picked["part"]) / "segments.json")["job_id"]
         source = draft.decode_audio(str(core.JOBS / job / "vocals.wav"), sampling_rate=draft.SR)
         sample = source[int(picked["start"] * draft.SR) : int(picked["end"] * draft.SR)]
-        draft.hold_gpu_for_whisper()
-        ear = draft.WhisperModel(
+        whisper_safe.hold_gpu_for_whisper()
+        ear = whisper_safe.WhisperModel(
             "Systran/faster-whisper-large-v3",
             device="auto",
-            compute_type="default" if draft.whisper_on_gpu() else "int8",
+            compute_type="default" if whisper_safe.whisper_on_gpu() else "int8",
         )
         heard = "".join(p["said"] for p in draft.transcribe(ear, sample, language=core.langs(picked["part"])[0]))
         error = cer(references.bare(picked["text"]), references.bare(heard))
-        embed = draft.embedder()
+        embed = embeddings.embedder()
         vector = embed(sample)
         identity = {}
         for key, voice in voices.items():

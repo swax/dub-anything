@@ -10,7 +10,7 @@ import argparse
 import numpy as np
 import soundfile as sf
 
-import core
+from dubbing import core
 
 
 def active_frames(mono, sr):

@@ -126,7 +126,7 @@ Keep the first comparison, exact filter command and input hashes as evidence;
 the same correlation, level, residual and lag limits still apply.
 
 Every subtitle track, a dub's included, is timed for reading as it's assembled
-(`subtitles.py`, in the [tools](../directing.md#tools)), and a line longer than about 42 letters is broken in
+(`reading.py`, in the [tools](../directing.md#tools)), and a line longer than about 42 letters is broken in
 two near its middle.
 
 ## 7. Storage cleanup

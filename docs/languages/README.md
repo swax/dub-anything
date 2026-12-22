@@ -5,10 +5,10 @@ and as the target, are beside this file: [ja.md](ja.md), [en.md](en.md),
 [es.md](es.md), [ko.md](ko.md), [zh.md](zh.md), [yue.md](yue.md). Read the job's two beside
 [directing.md](../directing.md).
 
-The scripts dub the pairs listed in `PAIRS` (`scripts/languages/__init__.py`):
+The scripts dub the pairs listed in `PAIRS` (`scripts/dubbing/languages/__init__.py`):
 Japanese → English, Spanish → English, Korean → English, Chinese (Mandarin) →
 English, English → Japanese, English → Spanish, and English → Cantonese.
-What they know about a language is in one module, `scripts/languages/<code>.py`,
+What they know about a language is in one module, `scripts/dubbing/languages/<code>.py`,
 named for its ISO 639-1 code, or its ISO 639-3 code when it has no two-letter
 one (`yue`). A file with a longer name there is a helper, not a language. What
 was measured for a pair is its entry in
@@ -38,8 +38,8 @@ pykakasi through `kana.py`).
 | `compare(want, got)` | QA's check of a take's transcript against its line: `(notes, similarity)`, one note per problem (`match 0.71`, `negation differs`, `number differs: ...`), none when it passes | `lineqa.py` |
 | `TITLES` | Track names in the language: `dub` and `subs` per voice, `signs`, `subtitles` (a subtitle job's translation), `transcript` and `original` | `assemble.py`, `deliver.py` |
 | `FONT` | A subtitle font that has the language's letters | `ass.py` |
-| `subtitle(text)` | A subtitle cue's text, broken in two when it runs past a line: at the space nearest the middle, or by hand where there are no spaces | `assemble.py`, `signs.py`, `subtitles.py` |
-| `READING_CPS` | Characters a second a subtitle in the language can be read at in comfort (17 for English, 7 for Japanese). Optional (17); `subtitles.py` times cues and flags fast ones by it | `subtitles.py` |
+| `subtitle(text)` | A subtitle cue's text, broken in two when it runs past a line: at the space nearest the middle, or by hand where there are no spaces | `assemble.py`, `signs.py`, `reading.py` |
+| `READING_CPS` | Characters a second a subtitle in the language can be read at in comfort (17 for English, 7 for Japanese). Optional (17); `reading.py` times cues and flags fast ones by it | `reading.py` |
 
 Beside them, `latin.py` holds what the languages written in Latin letters with
 spaces share: `second.py`'s word units, subtitles broken in two at a space, and
