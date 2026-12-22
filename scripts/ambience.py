@@ -2,6 +2,7 @@
 
     ambience.py sample-01
     ambience.py sample-01 --context 1.5
+    ambience.py sample-01 --context 1.5 --scene
 
 Each render.ambience entry gives start/end in part seconds, an optional
 source start in the same vocals stem, gain, attack and release (seconds).
@@ -9,7 +10,7 @@ Only a director can decide whether the source is free of unwanted speech.
 """
 
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import math
 import os
 from pathlib import Path
@@ -155,7 +156,29 @@ def preview_ranges(edits, sr, frames, context):
     return merged
 
 
-def preview(part, context=None):
+def dialogue_mask(lines, start, stop, sr):
+    """Approximate VoiceStudio's dialogue-only mix at the stem rate, before retiming."""
+    import numpy as np
+
+    intervals = []
+    for a, b in sorted((line["start"], line["end"]) for line in lines):
+        if b <= a:
+            continue
+        if intervals and a <= intervals[-1][1]:
+            intervals[-1][1] = max(intervals[-1][1], b)
+        else:
+            intervals.append([a, b])
+    mask = np.zeros(stop - start)
+    for a, b in intervals:
+        first, last = max(start, math.ceil(a * sr)), min(stop, math.ceil(b * sr))
+        if first < last:
+            times = np.arange(first, last) / sr
+            fade = min(0.01, (b - a) / 2)
+            mask[first - start : last - start] = np.clip(np.minimum(times - a, b - times) / fade, 0, 1)
+    return mask[:, None]
+
+
+def preview(part, context=None, *, scene=False):
     import numpy as np
     import soundfile as sf
 
@@ -167,16 +190,32 @@ def preview(part, context=None):
     with stable_bed(folder) as (bed, _):
         data, sr, _ = corrected(folder, edits, script["lines"])
         chunks = []
-        with sf.SoundFile(bed) as original:
+        with sf.SoundFile(bed) as original, sf.SoundFile(folder / "audio_hq.wav") if scene else nullcontext() as source:
+            if scene and (
+                source.samplerate != sr
+                or source.channels != original.channels
+                or abs(len(source) - len(data)) > sr * 0.1
+            ):
+                raise ValueError("scene preview requires aligned source and background audio")
             for a, b in preview_ranges(edits, sr, len(data), context):
+                if scene:
+                    b = min(b, len(source))
+                    if b <= a:
+                        raise ValueError("scene preview outside original audio")
                 print(f"{a / sr:.3f}–{b / sr:.3f}s before and after")
                 original.seek(a)
+                before, after = original.read(b - a, always_2d=True), data[a:b]
+                if scene:
+                    source.seek(a)
+                    mask = dialogue_mask(script["lines"], a, b, sr)
+                    outside = source.read(b - a, always_2d=True) * (1 - mask)
+                    before, after = outside + before * mask, outside + after * mask
                 gap = np.zeros((round(sr * 0.35), data.shape[1]))
-                chunks.extend([original.read(b - a, always_2d=True), gap, data[a:b], gap])
+                chunks.extend([before, gap, after, gap])
     out = core.job_dir(core.job_of(part)) / "scratch" / f"{part}-ambience-{time.time_ns()}.wav"
     out.parent.mkdir(exist_ok=True)
     sf.write(out, np.concatenate(chunks), sr)
-    print(f"Before then after each interval, without dialogue: {out}")
+    print(f"Before then after each interval, without dubbed speech: {out}")
 
 
 if __name__ == "__main__":
@@ -185,8 +224,11 @@ if __name__ == "__main__":
     parser.add_argument(
         "--context", type=float, help="pad both sides by this many seconds and group overlapping previews"
     )
+    parser.add_argument(
+        "--scene", action="store_true", help="play the original mix outside spoken windows in both previews"
+    )
     args = parser.parse_args()
     try:
-        preview(args.part, args.context)
-    except (ValueError, OSError) as exc:
+        preview(args.part, args.context, scene=args.scene)
+    except (ValueError, OSError, RuntimeError) as exc:
         parser.error(str(exc))

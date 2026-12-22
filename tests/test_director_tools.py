@@ -211,6 +211,40 @@ class Background(Job):
         self.assertGreater(audio[10800 + 4000, 0], 0)
         self.assertEqual(self.bed.read_bytes(), before)
 
+    def test_scene_plays_original_between_lines_on_both_sides_of_comparison(self):
+        self.script["lines"] = [{"start": 0.2, "end": 0.3}, {"start": 0.4, "end": 0.8}]
+        core.save_json(self.part / "script.json", self.script)
+        sf.write(self.folder / "audio_hq.wav", np.full((8000, 2), 0.5), 8000)
+        ambience.preview(self.name, 0.35, scene=True)
+        (out,) = (core.job_dir(self.slug) / "scratch").glob("*.wav")
+        audio, sr = sf.read(out)
+        before, after = np.split(audio, 2)
+        # Preview starts at 0.1 s. A quiet gap must retain the original even
+        # when it falls between two dialogue windows in the same preview.
+        for ab in (before, after):
+            np.testing.assert_array_equal(ab[0], 0.5)
+            np.testing.assert_array_equal(ab[840], 0.25)
+            np.testing.assert_array_equal(ab[1200], 0)
+            np.testing.assert_array_equal(ab[2000], 0.5)
+            np.testing.assert_array_equal(ab[6000], 0.5)
+            np.testing.assert_array_equal(ab[-round(0.35 * sr) :], 0)
+        np.testing.assert_array_equal(before[3200], 0)
+        np.testing.assert_array_equal(after[3200], 0.125)
+
+    def test_scene_merges_touching_windows_and_keeps_short_fades_inside_them(self):
+        lines = [dict(start=a, end=b) for a, b in [(0.05, 0.07), (0.01, 0.05), (0.09, 0.094)]]
+        mask = ambience.dialogue_mask(lines, 40, 96, 1000)[:, 0]
+        np.testing.assert_allclose(mask[:21], 1)
+        np.testing.assert_allclose(mask[31:51], 0)
+        np.testing.assert_allclose(mask[50:], [0, 0.5, 1, 0.5, 0, 0])
+
+    def test_scene_declines_misaligned_audio(self):
+        core.save_json(self.part / "script.json", self.script)
+        for length, channels, rate in [(4000, 2, 8000), (8000, 1, 8000), (8000, 2, 16000)]:
+            sf.write(self.folder / "audio_hq.wav", np.zeros((length, channels)), rate)
+            with self.assertRaisesRegex(ValueError, "aligned"):
+                ambience.preview(self.name, scene=True)
+
     def test_gate_fades_and_duplicate_render_are_exact(self):
         self.edits[0].update(start=0.1, end=0.4)
 

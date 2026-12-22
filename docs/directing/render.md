@@ -587,8 +587,13 @@ Run `python scripts/ambience.py sample-01` after moving dialogue edges and
 before marking the part ready. Listen to the before/after pairs in the
 scratch WAV. For a sequence of sounds, add `--context 1.5` to include
 1.5 seconds on either side of each repair. Overlapping previews play as
-one continuous pair so you can judge the rhythm across edits. This option
-only affects the preview. Invalid ranges, missed windows and clipping need a revised
+one continuous pair so you can judge the rhythm across edits. Add
+`--scene` to hear the original mix between spoken lines in both halves
+of the comparison. This helps catch a sound that stops abruptly when
+dialogue begins or repeats when it ends. The preview approximates the
+export fades using `audio_hq.wav` at the stem rate, before any retiming
+or dubbed speech. Both options affect only the preview.
+Invalid ranges, missed windows and clipping need a revised
 edit. Both voice variants apply the approved edits during generation and
 export, using a temporary background. The original stem is restored when
 the command exits, including ordinary failures. Listen again in the mix.
