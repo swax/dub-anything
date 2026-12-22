@@ -20,6 +20,7 @@ import core
 import dub
 import dub_anything as runner
 import qa
+import take_starts
 import voicecast
 
 
@@ -118,6 +119,53 @@ class Job(unittest.TestCase):
         sf.write(self.vocals, np.r_[np.full(2400, 0.25), np.zeros(5600)], 8000)
         self.edits = [dict(start=0.45, end=0.75, source=0, gain=0.5)]
         self.script["render"]["ambience"] = self.edits
+
+
+class TakeStarts(Job):
+    def setUp(self):
+        super().setUp()
+        self.audio = np.r_[np.zeros(800), np.full(1600, 0.11), np.zeros(2400), np.full(4000, 0.45)]
+        self.take = core.take_wav("job", voicecast.line_id(self.script["lines"][0]), "en")
+        sf.write(self.take, np.column_stack([self.audio, self.audio]), 8000)
+        self.state = {
+            "stage": "final",
+            "script": runner.script_sha(self.script),
+            "cast": runner.cast_sha(self.script),
+            "qa_take_hashes": runner.current_take_hashes(self.name, self.script),
+        }
+        core.save_json(self.part / "state.json", self.state)
+
+    def test_quiet_opening_and_pause(self):
+        self.assertEqual(take_starts.opening(self.audio, 8000), (60, 30))
+        for audio in (self.audio[:1600], np.zeros(8800), np.ones(8800), self.audio[::-1]):
+            self.assertIsNone(take_starts.opening(audio, 8000))
+        same_level = self.audio.copy()
+        same_level[800:2400] = 0.45
+        self.assertIsNone(take_starts.opening(same_level, 8000))
+
+    def test_reel_keeps_context_and_never_edits_a_take(self):
+        before = self.take.read_bytes()
+        out = take_starts.make([self.name])
+        self.assertEqual(out.parent, core.job_dir(self.slug) / "scratch")
+        cues = core.load_json(out / "cues.json")
+        self.assertEqual([row["pause_ms"] for row in cues], [300])
+        self.assertEqual(cues[0]["reel"], 0)
+        self.assertEqual(cues[0]["sha256"], next(iter(self.state["qa_take_hashes"].values())))
+        audio, sr = sf.read(out / "starts.wav")
+        self.assertEqual(sr, 8000)
+        self.assertGreater(audio[1000], 0.1)
+        self.assertGreater(audio[5000], audio[1000])
+        self.assertEqual(self.take.read_bytes(), before)
+        self.assertFalse((self.part / "reroll.json").exists())
+
+    def test_changed_take_and_changed_script_are_rejected(self):
+        sf.write(self.take, np.zeros(8000), 8000)
+        with self.assertRaisesRegex(ValueError, "changed take"):
+            take_starts.make([self.name])
+        self.script["lines"][0]["text"] = "Two parcels."
+        core.save_json(self.part / "script.json", self.script)
+        with self.assertRaisesRegex(ValueError, "final render"):
+            take_starts.make([self.name])
 
 
 class Auditions(Job):

@@ -133,6 +133,19 @@ older final jobs without these receipts stay unchanged until reopened or revised
   of the take, especially after a question. Compare the reaction with the
   source before deciding whether the extra sound belongs there. An ASR
   guess in a breath or a pause can also trigger this warning.
+
+  A recognizer can omit stray syllables even with voice detection off.
+  For a quick listening pass after rendering, run
+  `scripts/take_starts.py episode-01 episode-02` on final parts of one job.
+  It checks the takes against their QA hashes, then collects short, quiet
+  sounds separated from the main speech by a pause. Listen to `starts.wav`
+  in the printed scratch folder. `cues.json` maps reel seconds to the part,
+  line and part-relative start. The excerpts are peak normalized for
+  listening. Check the full mix before acting. Most are intentional breaths,
+  hesitations or short words. A fragment matching the end of the reference
+  merits a new take with a clean fallback. The scan leaves QA unchanged
+  and can miss speech joined to the first word.
+
   When the American voice's conversion keeps garbling a
   line that IndexTTS said right, other words in `text_us` usually clear it.
 - Give the listener specific moments where delivery or the mix needs a judgment.
