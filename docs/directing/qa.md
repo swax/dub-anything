@@ -60,6 +60,10 @@ older final jobs without these receipts stay unchanged until reopened or revised
   (or the target language), without VAD. Narrowing the context helps distinguish
   a transcription miss from masked speech; check this before raising the gain
   or replacing a good take.
+  With `--retry-missing`, each empty window gets another hearing of the
+  mixed audio without voice detection, with 0.2 seconds before and 0.3
+  after the window where available. The `crop` row is independent of
+  `got`. A nearby voice may be included. Listen before drawing conclusions.
 - **Check each rendered line on its own too:** `scripts/lineqa.py episode-01`. The
   full-mix QA hid these problems:
   - junk at the start of lines (reference leakage, in [gotchas](gotchas.md))

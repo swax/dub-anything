@@ -8,7 +8,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 import soundfile as sf
@@ -19,7 +19,50 @@ import audition
 import core
 import dub
 import dub_anything as runner
+import qa
 import voicecast
+
+
+class MixReview(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.wav = Path(tmp.name) / "mix.wav"
+        sf.write(self.wav, np.linspace(-0.5, 0.5, 16000), 16000)
+        self.lines = [
+            dict(start=0, end=0.2, voice="speaker", text="One."),
+            dict(start=0.6, end=0.85, voice="other", text="Two."),
+        ]
+        self.model = Mock()
+        info = SimpleNamespace(language="en", language_probability=0.9)
+        first = SimpleNamespace(words=[SimpleNamespace(word=" One", start=0.1)])
+        self.model.transcribe.side_effect = [([first], info), ([], info), ([SimpleNamespace(text=" Three.")], info)]
+
+    def test_no_retry_by_default(self):
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            qa.review(self.model, self.wav, self.lines, "en")
+        self.assertEqual(self.model.transcribe.call_count, 2)
+        self.assertNotIn("crop:", log.getvalue())
+
+    def test_only_empty_windows_get_a_separate_unprompted_hearing(self):
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            qa.review(self.model, self.wav, self.lines, "en", retry_missing=True)
+        self.assertIn("got:  One", log.getvalue())
+        self.assertIn("got:  \n", log.getvalue())
+        self.assertIn("crop: Three.", log.getvalue())
+        call = self.model.transcribe.call_args
+        self.assertEqual(
+            call.kwargs, dict(language="en", beam_size=5, vad_filter=False, condition_on_previous_text=False)
+        )
+        np.testing.assert_array_equal(call.args[0], sf.read(self.wav, dtype="float32")[0][6400:])
+
+    def test_clip_start_and_empty_mix(self):
+        with sf.SoundFile(self.wav) as stream:
+            self.model.transcribe.side_effect = [([], None)]
+            self.assertEqual(qa.hear_crop(self.model, stream, self.lines[0], "en"), "")
+            self.assertEqual(len(self.model.transcribe.call_args.args[0]), 8000)
+            self.assertEqual(qa.hear_crop(self.model, stream, dict(start=2, end=3), "en"), "")
+            self.model.transcribe.assert_called_once()
 
 
 class Job(unittest.TestCase):
