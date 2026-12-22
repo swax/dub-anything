@@ -44,5 +44,28 @@ class BeveragePronunciationTests(unittest.TestCase):
         self.assertTrue(en.compare("Do not drink saké.", "Do drink sake.")[0])
 
 
+class EnglishHearings(unittest.TestCase):
+    def test_currency_symbol_uses_the_requested_unit(self):
+        for want, got in [
+            ("Thirty yen.", "¥30."),
+            ("Nine hundred yuan, please.", "￥ 900, please."),
+            ("One thousand yen.", "¥1,000"),
+            ("Nine yen.", "¥9 yen."),
+            ("I paid six yen and seven yen.", "I paid ¥6 and ¥7."),
+        ]:
+            with self.subTest(got=got):
+                self.assertEqual(en.compare(want, got), ([], 1.0))
+
+    def test_keep_wrong_prices_units_and_extra_words_visible(self):
+        for got in ["¥40", "¥30 yuan", "¥30.50", "¥30 now"]:
+            with self.subTest(got=got):
+                self.assertTrue(en.compare("Thirty yen.", got)[0])
+        self.assertTrue(en.compare("Three yen and five yuan", "¥3 and ¥5")[0])
+
+    def test_spelling_of_an_exclamation(self):
+        self.assertEqual(en.compare("Damn it, come on!", "Dammit, come on!"), ([], 1.0))
+        self.assertTrue(en.compare("Damn it!", "Dammit, no!")[0])
+
+
 if __name__ == "__main__":
     unittest.main()

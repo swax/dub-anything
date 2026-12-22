@@ -74,7 +74,10 @@ older final jobs without these receipts stay unchanged until reopened or revised
   - lines that came out silent
 
   Numbers, units, contractions and "Dr." are normalized, so formatting doesn't
-  count as a failure. Skim the cached per-line hearings even when no lines are
+  count as a failure. In an English hearing, a price like `¥50` is read as
+  yen or yuan if only one of the two occurs in the line's script. The symbol
+  alone cannot tell you which currency the actor actually said. Listen for
+  the unit where it matters. Skim the cached per-line hearings even when no lines are
   flagged: a high overall match can hide an omitted short name or clause, or
   a pronoun substitution that changes whom the actor means.
   Check disputed words in the actual mixed movie too: an isolated take can

@@ -140,6 +140,7 @@ def words(text, reading="plain"):
     t = re.sub(r"\bhalf (?:a )?percent\b", "0.5 percent", t)  # Whisper writes "half a percent" as "0.5%"
     t = re.sub(r"\bno\.\s*(?=\d)", "number ", t)  # "No.1" is "number one", not a negation
     t = re.sub(r"(?<=\d),(?=\d{3})", "", t)
+    t = re.sub(r"\bdammit\b", "damn it", t)
     t = re.sub(r"(\d)\.(\d)", r"\1 point \2", t)
     # Decades: "the 70s" and "the 1970s" are "the seventies" and "the nineteen seventies".
     t = re.sub(
@@ -179,6 +180,13 @@ def words(text, reading="plain"):
 
 def compare(want, got):
     """lineqa.py's check of a take: word by word (latin.compare_words)."""
+    # Whisper can use the same symbol for yen and yuan. Only expand it
+    # when the script gives a single currency. Keep raw hearings intact.
+    if "¥" in got or "￥" in got:
+        currencies = set(re.findall(r"\b(?:yen|yuan)\b", want.lower()))
+        if len(currencies) == 1:
+            amount = r"[¥￥]\s*(\d+(?:,\d{3})*(?:\.\d+)?)(?!\w|[.,]\d|\s+(?:yen|yuan)\b)"
+            got = re.sub(amount, rf"\1 {currencies.pop()}", got, flags=re.I)
     return compare_words(want, got, words, ("plain", "pairs", "digits"), NEGATIONS, NUMBER_WORDS.__contains__)
 
 
