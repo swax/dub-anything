@@ -19,16 +19,24 @@ FILL_TOL = 0.25  # s; a take ending this close to the actor's last sound is left
 FILL_SPEED = (0.8, 1.25)  # OmniVoice speeds allowed when re-timing a take (judge by ear)
 
 
+SOURCE_VAD = {"threshold": 0.5, "min_silence_duration_ms": 120, "speech_pad_ms": 30}
+TAKE_VAD = {**SOURCE_VAD, "speech_pad_ms": 0}
+
+
+def speech_spans(wav, options):
+    """CPU Silero speech spans in seconds. QA binds cached detections to these options."""
+    from faster_whisper.audio import decode_audio
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+
+    audio = decode_audio(str(wav), sampling_rate=16000)
+    return [[s["start"] / 16000, s["end"] / 16000] for s in get_speech_timestamps(audio, VadOptions(**options))]
+
+
 def actor_spans(job_id, lines):
     """Seconds from each window's start to the actor's first and last sound in it
     (Silero VAD on the separated vocals, as draft.py uses), or None where it hears
     nothing. A director's checked actor_end overrides the detected endpoint."""
-    from faster_whisper.audio import decode_audio
-    from faster_whisper.vad import VadOptions, get_speech_timestamps
-
-    audio = decode_audio(str(core.JOBS / job_id / "vocals.wav"), sampling_rate=16000)
-    opts = VadOptions(threshold=0.5, min_silence_duration_ms=120, speech_pad_ms=30)
-    spans = [(s["start"] / 16000, s["end"] / 16000) for s in get_speech_timestamps(audio, opts)]
+    spans = speech_spans(core.JOBS / job_id / "vocals.wav", SOURCE_VAD)
     out = []
     for line in lines:
         inside = [
@@ -52,20 +60,30 @@ def actor_ends(job_id, lines):
     return [span and span[1] for span in actor_spans(job_id, lines)]
 
 
+def trim_bounds(envelope, sr):
+    """VoiceStudio trim start, exclusive end and last audible boundary, in samples.
+
+    Keep 50 ms on either side of activity above -50 dBFS, as in
+    services/audio_dsp.trim_speech_padding. Silence retains the full duration.
+    """
+    import numpy as np
+
+    voiced = np.flatnonzero(envelope > 10 ** (-50 / 20))
+    if not len(voiced):
+        return 0, len(envelope), None
+    margin = int(sr * 0.05)
+    end = int(voiced[-1]) + 1
+    return max(0, int(voiced[0]) - margin), min(len(envelope), end + margin), end
+
+
 def speech_length(wav):
-    """A take's length as VoiceStudio times it: generated edge silence trimmed
-    to the first/last sample above -50 dBFS, plus 50 ms either side
-    (services/audio_dsp.trim_speech_padding)."""
+    """A take's length in seconds after VoiceStudio's edge trim."""
     import numpy as np
     import soundfile as sf
 
-    audio, sr = sf.read(wav, dtype="float32")
-    env = np.abs(audio).max(axis=1) if audio.ndim > 1 else np.abs(audio)
-    voiced = np.nonzero(env > 10 ** (-50 / 20))[0]
-    if not len(voiced):
-        return len(env) / sr
-    margin = int(sr * 0.05)
-    return (min(len(env), voiced[-1] + 1 + margin) - max(0, voiced[0] - margin)) / sr
+    audio, sr = sf.read(wav, dtype="float32", always_2d=True)
+    first, last, _ = trim_bounds(np.abs(audio).max(axis=1), sr)
+    return (last - first) / sr
 
 
 OMNIVOICE_SR, OMNIVOICE_FPS = 24000, 25  # OmniVoice's audio tokenizer: 24 kHz, 960-sample frames
@@ -279,7 +297,8 @@ def fit_rows(name, overflow=0.3, predict=False, short=False, voice=None, notes=N
     american = mode.get("voice") == "american"
     exponent = 1.0 if american else SPEED_EXPONENT
     slowest = FILL_SPEED[0] if fill and american else 1.0
-    ids = [voicecast.line_id(line) for line in lines]
+    voices = voicecast.load_voices()
+    ids = [voicecast.line_id(line, voices) for line in lines]
     own, base = {}, {}  # per-line references by line id, voices' references by key
     check_references = (
         bool(mode.get("fallback_voices"))
@@ -287,7 +306,6 @@ def fit_rows(name, overflow=0.3, predict=False, short=False, voice=None, notes=N
         or any("fallback_voice" in settings for settings in rendered.values())
     )
     if predict and not american:
-        voices = voicecast.load_voices()
         todo = [
             k
             for k, i in enumerate(ids)

@@ -47,7 +47,7 @@ class PartialCheckTests(unittest.TestCase):
             with (
                 patch.object(core, "WORK", root),
                 patch.object(lineqa, "langs", return_value=("ja", "en")),
-                patch.object(lineqa, "line_id", side_effect=lambda line: "L" + str(line["start"])),
+                patch.object(lineqa, "line_id", side_effect=lambda line, voices: "L" + str(line["start"])),
                 patch.object(
                     lineqa, "take_wav", side_effect=lambda job, lid, target, kind="seg": root / (lid + ".wav")
                 ),

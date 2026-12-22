@@ -32,6 +32,8 @@ generate <name>               reads <part>/script.json (hand-directed lines:
 """
 
 import argparse
+from collections import Counter
+from functools import cache
 import hashlib
 import json
 import math
@@ -42,7 +44,6 @@ import secrets
 import shutil
 import subprocess
 import time
-import uuid
 
 import numpy as np
 import requests
@@ -64,12 +65,15 @@ from core import (
     profiles_file,
     report_result,
     save_json,
+    selected_indices,
     srt_time,
     take_wav,
     update_json,
 )
 import ambience
 import backend
+from fileops import file_sha256, take_fingerprint
+from generation import GenerationOutcome, UnknownTaskOutcome, require_settled_generation
 import gpu
 from gpulock import hold_gpu
 from languages import LANGUAGES, NAMES, PAIR, PAIRS
@@ -99,166 +103,6 @@ class BackendTaskError(RuntimeError):
     def __init__(self, task_id, event):
         self.task_id, self.event = task_id, event
         super().__init__(f"task {task_id} {event['type']}: {json.dumps(event, ensure_ascii=False)}")
-
-
-class UnknownTaskOutcome(RuntimeError):
-    pass
-
-
-def outcome_save(path, value):
-    path = pathlib.Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
-    with temporary.open("w", encoding="utf-8") as stream:
-        json.dump(value, stream, ensure_ascii=False, indent=2)
-        stream.write("\n")
-        stream.flush()
-        os.fsync(stream.fileno())
-    # Windows scanners can briefly deny renaming an otherwise closed file.
-    # Retry only the same durable checkpoint, never a backend request.
-    for pause in (0.02, 0.05, 0.1, None):
-        try:
-            temporary.replace(path)
-            return
-        except PermissionError:
-            if pause is None:
-                raise
-            time.sleep(pause)
-
-
-def outcome_read(work, path, attempt=None):
-    """Only a complete child command can authorize a parent's cache mutation."""
-    try:
-        doc = load_json(pathlib.Path(path))
-        valid = (
-            doc["version"] == 1
-            and doc["work"] == str(pathlib.Path(work).resolve())
-            and (attempt is None or doc["attempt"] == attempt)
-            and isinstance(doc["attempt"], str)
-            and bool(doc["attempt"])
-            and doc["phase"] in {"launching", "running", "unknown", "finished"}
-            and isinstance(doc["requests"], list)
-            and all(isinstance(r, dict) for r in doc["requests"])
-        )
-        if not valid:
-            raise ValueError("outcome identity mismatch")
-        return doc
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        raise UnknownTaskOutcome(f"Unconfirmed generation outcome: {path}") from error
-
-
-def outcome_terminal(doc):
-    return doc.get("phase") == "finished" and all(
-        r.get("status") in {"done", "error", "cancelled"}
-        and isinstance(r.get("task_id"), str)
-        and bool(r["task_id"])
-        and isinstance(r.get("event"), dict)
-        and r["event"].get("type") == r["status"]
-        for r in doc.get("requests", [])
-    )
-
-
-def require_settled_generation(work):
-    pointer = pathlib.Path(work) / "shorttakes" / "active-generation.json"
-    if not pointer.exists():
-        return
-    try:
-        active = load_json(pointer)
-        doc = outcome_read(work, pathlib.Path(active["path"]), active["attempt"])
-        if outcome_terminal(doc):
-            return
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        raise UnknownTaskOutcome(f"Unconfirmed generation blocks this job: {pointer}") from error
-    raise UnknownTaskOutcome(f"Unconfirmed generation blocks this job: {active['path']}")
-
-
-class GenerationOutcome:
-    """One selected-only child receipt; no backend retries, polling or cancellation."""
-
-    @staticmethod
-    def prepare(work, path=None, baseline=None):
-        work = pathlib.Path(work).resolve()
-        require_settled_generation(work)
-        attempt = uuid.uuid4().hex
-        path = pathlib.Path(path or work / "shorttakes" / "generation" / attempt / "outcome.json").resolve()
-        if path.exists():
-            raise UnknownTaskOutcome(f"Keep existing generation evidence: {path}")
-        doc = dict(version=1, work=str(work), attempt=attempt, phase="launching", requests=[], baseline=baseline)
-        outcome_save(path, doc)
-        outcome_save(work / "shorttakes" / "active-generation.json", dict(path=str(path), attempt=attempt))
-        return dict(path=str(path), attempt=attempt)
-
-    def __init__(self, work, ticket):
-        self.work, self.path = pathlib.Path(work).resolve(), pathlib.Path(ticket["path"]).resolve()
-        active = load_json(self.work / "shorttakes" / "active-generation.json", {})
-        if active != dict(path=str(self.path), attempt=ticket["attempt"]):
-            raise UnknownTaskOutcome("Generation launch no longer owns the active receipt")
-        self.doc = outcome_read(self.work, self.path, ticket["attempt"])
-        if self.doc["phase"] != "launching":
-            raise UnknownTaskOutcome(f"Do not relaunch an existing child: {self.path}")
-        self.doc.update(phase="running", pid=os.getpid())
-        self.save()
-
-    def save(self):
-        outcome_save(self.path, self.doc)
-
-    def unknown(self):
-        return any(r["status"] == "unknown" for r in self.doc["requests"])
-
-    def preserve(self, paths):
-        if "before" in self.doc:
-            return
-        rows = []
-        for source in dict.fromkeys(pathlib.Path(p) for p in paths):
-            if not source.exists():
-                continue
-            data = source.read_bytes()
-            digest = hashlib.sha256(data).hexdigest()
-            target = self.path.parent / "before" / f"{len(rows):04}-{source.name}"
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open("xb") as stream:
-                stream.write(data)
-                stream.flush()
-                os.fsync(stream.fileno())
-            if hashlib.sha256(target.read_bytes()).hexdigest() != digest or source.read_bytes() != data:
-                raise RuntimeError("Before-state changed during preservation")
-            rows.append(dict(source=str(source.resolve()), path=str(target.resolve()), sha256=digest))
-        self.doc["before"] = rows
-        self.save()
-
-    def start_request(self, body):
-        if self.unknown():
-            raise UnknownTaskOutcome("Do not submit after an unconfirmed task")
-        payload = json.dumps(body, sort_keys=True, ensure_ascii=False)
-        request = dict(
-            status="unknown",
-            task_id=None,
-            body=json.loads(payload),
-            body_sha256=hashlib.sha256(payload.encode()).hexdigest(),
-        )
-        self.doc["requests"].append(request)
-        self.save()  # Must be durable before the POST, including a lost POST response.
-        return request
-
-    def task(self, request, task_id):
-        if not isinstance(task_id, str) or not task_id:
-            raise UnknownTaskOutcome("POST returned no usable task ID")
-        request["task_id"] = task_id
-        self.save()
-
-    def terminal(self, request, event):
-        if not request["task_id"] or event.get("type") not in {"done", "error", "cancelled"}:
-            raise UnknownTaskOutcome("Missing explicit terminal task evidence")
-        request.update(status=event["type"], event=event)
-        self.save()
-
-    def finish(self, error=None):
-        self.doc.update(
-            phase="unknown" if self.unknown() else "finished",
-            success=error is None,
-            error=repr(error) if error is not None else None,
-        )
-        self.save()
 
 
 def flush_gpu():
@@ -588,10 +432,11 @@ def fork(name, *, source=None):
 def ensure_voice(key):
     """Resolve a voice key from the job's voices.json to a profile id, building a
     VoiceStudio voice profile from hand-picked clean clips when needed."""
-    spec = load_voices()[key]
+    voices = load_voices()
+    spec = voices[key]
     if "profile" in spec:
         return spec["profile"]
-    sig = voice_sig(key)
+    sig = voice_sig(key, voices)
     cache_path = profiles_file()
     cache = load_json(cache_path, {})
     old = cache.get(key)
@@ -623,19 +468,6 @@ def ensure_voice(key):
     return pid
 
 
-def selected_indices(spec, count):
-    """Explicit zero-based line indices; absence keeps the normal full-part path."""
-    if spec is None:
-        return None
-    try:
-        selected = {int(value) for value in spec.split(",")}
-    except ValueError as error:
-        raise ValueError("--only needs comma-separated zero-based line indices") from error
-    if not selected or any(i < 0 or i >= count for i in selected):
-        raise ValueError("--only line index is outside this script")
-    return selected
-
-
 def seeded_voice(work, key, seed):
     """Private clone profile: the dub API honors profile seeds for OmniVoice too.
 
@@ -652,7 +484,7 @@ def seeded_voice(work, key, seed):
         raise ValueError("seeded clone needs an explicit reference transcript")
     identity = {
         "voice": voice_sig(key),
-        "audio_sha256": hashlib.sha256(ref.read_bytes()).hexdigest(),
+        "audio_sha256": file_sha256(ref),
         "text": text,
         "seed": seed,
     }
@@ -680,13 +512,26 @@ def seeded_voice(work, key, seed):
     return profile["id"]
 
 
+def pass_profiles(work):
+    """Resolve each profile once per pass. A later pass rechecks the backend and cast."""
+
+    @cache
+    def profile(key, seed):
+        return ensure_voice(key) if seed is None else seeded_voice(work, key, seed)
+
+    return profile
+
+
 def incremental_baseline(work, job_id, lines, target):
     """Fail closed before a backend can widen selected-only regen to every line."""
     receipt = load_json(work / "generate-result.json", {}).get("client", {})
     if receipt.get("job_id") != job_id or receipt.get("wav_kind") != "natural":
         raise ValueError("--only needs a completed natural-rate baseline from the current dub.py client")
+    voices = load_voices()
+    takes = []
     for line in lines:
-        wav = take_wav(job_id, line_id(line), target)
+        lid = line_id(line, voices)
+        wav = take_wav(job_id, lid, target)
         try:
             info = sf.info(wav)
             audio, _ = sf.read(wav, dtype="float32")
@@ -695,6 +540,8 @@ def incremental_baseline(work, job_id, lines, target):
             intact = False
         if not intact:
             raise ValueError(f"--only cannot repair an incomplete/corrupt baseline: {wav}")
+        takes.append((lid, wav))
+    return takes
 
 
 def speech_db(audio):
@@ -899,10 +746,6 @@ def _record_published_settings(rendered, settings, job, target, started, regen, 
             rendered[lid] = spec
 
 
-def file_sha(path):
-    return hashlib.sha1(pathlib.Path(path).read_bytes()).hexdigest()[:16]
-
-
 def render_mode(work, script, args, pair=PAIR):
     """How a part is rendered: script.json's "render" block, {"line_ref": .., "fill": ..,
     "dips": .., "cast_lines": .., "predict_speed": .., "voice": "actor" | "american"}. A
@@ -1009,11 +852,11 @@ class PartRender:
     def __init__(self, args):
         self.args = args
         self.work = work = part_dir(args.name)
-        self.doc = json.loads((work / "segments.json").read_text(encoding="utf-8"))
+        self.doc = load_json(work / "segments.json")
         if self.doc.get("subtitles_only"):
             raise SystemExit(f"{args.name} was prepped for subtitles only: prep a dub job to render voices")
         self.job_id = job_id = self.doc["job_id"]
-        self.tgt = tgt = langs(args.name)[1]
+        self.tgt = langs(args.name)[1]
         self.script = script = load_json(work / "script.json")
         self.lines = script["lines"] if script else []
         self.only = selected_indices(getattr(args, "only", None), len(self.lines))
@@ -1023,14 +866,8 @@ class PartRender:
             (self.only is None and not audition) or not 0 <= self.explicit_seed < 2**31
         ):
             raise ValueError("--seed requires --only or an isolated audition and a seed from 0 through 2**31-1")
-        if self.only is not None:
-            self._require_baseline()
-        # The takes a selected-only render leaves alone: run() puts back any the backend changes.
-        self.protected = {
-            line_id(line): (take_wav(job_id, line_id(line), tgt), take_wav(job_id, line_id(line), tgt).read_bytes())
-            for index, line in enumerate(self.lines)
-            if self.only is not None and index not in self.only
-        }
+        # A selected-only render puts back any unselected take the backend changes.
+        self.protected = self._protected_takes() if self.only is not None else {}
         self.mode = mode = (
             render_mode(work, script, args, langs(args.name))
             if script
@@ -1063,20 +900,18 @@ class PartRender:
             if re.search(r"(\.\.\.|…)\s*$", line["text"]):
                 print(f"  warning {line['start']}: ends in '…'; the last word tends to get swallowed")
 
-    def _require_baseline(self):
+    def _protected_takes(self):
         """--only re-renders chosen lines of a part that is rendered, whole and intact."""
         args, work, job_id, tgt = self.args, self.work, self.job_id, self.tgt
         if args.full:
             raise ValueError("--only cannot be combined with --full")
         if not self.script or not load_json(work / "rendered.json"):
             raise ValueError("--only requires an already rendered full-part baseline")
-        incremental_baseline(work, job_id, self.lines, tgt)
-        missing = [i for i, line in enumerate(self.lines) if not take_wav(job_id, line_id(line), tgt).exists()]
-        if missing:
-            raise ValueError(f"--only cannot synthesize an incomplete baseline; missing lines: {missing}")
-        ids = [line_id(line) for line in self.lines]
-        if any(ids.count(ids[i]) != 1 for i in self.only):
+        takes = incremental_baseline(work, job_id, self.lines, tgt)
+        counts = Counter(lid for lid, _ in takes)
+        if any(counts[takes[i][0]] != 1 for i in self.only):
             raise ValueError("--only needs unique line ids; distinguish repeated text with the line's take field")
+        return {lid: (wav, wav.read_bytes()) for i, (lid, wav) in enumerate(takes) if i not in self.only}
 
     # ---- takes on disk ----
 
@@ -1084,7 +919,7 @@ class PartRender:
         """The engine's own take. A converted copy can start or end a little
         differently, so fill judges timing by the take it was made from."""
         seg, src = take_wav(self.job_id, i, self.tgt), take_wav(self.job_id, i, self.tgt, "src")
-        if src.exists() and seg.exists() and self.converted.get(i) == file_sha(seg):
+        if src.exists() and seg.exists() and self.converted.get(i) == take_fingerprint(seg):
             return src
         return seg
 
@@ -1098,7 +933,7 @@ class PartRender:
             seg, src = take_wav(self.job_id, i, self.tgt), take_wav(self.job_id, i, self.tgt, "src")
             if not seg.exists():
                 continue
-            if self.converted.get(i) != file_sha(seg):
+            if self.converted.get(i) != take_fingerprint(seg):
                 shutil.copy2(seg, src)
             elif i not in self.reconvert or not src.exists():
                 continue
@@ -1106,7 +941,7 @@ class PartRender:
         if not todo:
             return False
         pairs = self.work / "vc-pairs.json"
-        pairs.write_text(json.dumps(todo, indent=1), encoding="utf-8")
+        save_json(pairs, todo)
         try:
             subprocess.run(
                 vc.UV_RUN + ["python", str(HERE / "vc.py"), "--pairs", str(pairs)],
@@ -1116,7 +951,7 @@ class PartRender:
         except OSError:  # not found; in WSL, whose PATH has Windows folders it can't search, permission denied
             raise SystemExit("voice conversion needs uv on PATH (see AGENTS.md)")
         for p in todo:
-            self.converted[p["id"]] = file_sha(p["out"])
+            self.converted[p["id"]] = take_fingerprint(p["out"])
         save_json(self.converted_path, self.converted)
         return True
 
@@ -1129,8 +964,9 @@ class PartRender:
             return self._undirected()
         # Hand-directed lines: own timing, speaker and text per line.
         voices = load_voices()
-        segments, ids, settings = self._segments(first)
-        refs = self._references(first, segments, ids, settings)
+        profile = pass_profiles(self.work)
+        segments, ids, settings = self._segments(first, voices, profile)
+        refs = self._references(first, segments, ids, settings, profile)
         if self.mode["fill"]:
             self._fill(segments, ids, settings, refs, voices)
         for seg, lid, line in zip(segments, ids, self.lines):
@@ -1148,7 +984,7 @@ class PartRender:
     def _undirected(self):
         """A part without a script: VoiceStudio's own segments, with <target>.json's text."""
         segments, ids = [], []
-        dubbed = json.loads((self.work / f"{self.tgt}.json").read_text(encoding="utf-8"))
+        dubbed = load_json(self.work / f"{self.tgt}.json")
         for s in self.doc["segments"]:
             text = dubbed.get(s["id"], "").strip()
             if text:
@@ -1164,7 +1000,7 @@ class PartRender:
                 ids.append(s["id"])
         return segments, ids, {}, None
 
-    def _segments(self, first):
+    def _segments(self, first, voices, profile):
         """Each line as the backend takes it, its id, and the settings its take is made with."""
         args, tgt, only = self.args, self.tgt, self.only
         segments, ids, settings = [], [], {}
@@ -1174,36 +1010,37 @@ class PartRender:
                 "start": line["start"],
                 "end": line["end"],
                 "text": LANGUAGES[tgt].speakable(line["text"]),
-                "profile_id": ensure_voice(line["voice"]),
+                "profile_id": profile(line["voice"], None),
                 "target_lang": tgt,
                 "effect_preset": line.get("effect", args.effect),
             }
-            if check_instruct(line):
-                seg["instruct"] = check_instruct(line)
+            if instruct := check_instruct(line):
+                seg["instruct"] = instruct
             segments.append(seg)
-            ids.append(line_id(line))
-            settings[ids[-1]] = {
+            lid = line_id(line, voices)
+            ids.append(lid)
+            settings[lid] = {
                 "steps": args.steps,
                 "effect": seg["effect_preset"],
                 "instruct": seg.get("instruct", ""),
             }
             if args.engine != "omnivoice":
-                settings[ids[-1]]["engine"] = args.engine
+                settings[lid]["engine"] = args.engine
             if args.engine == "omnivoice":
                 seed = (
                     self.explicit_seed
                     if (only is not None and line_index in only) or (only is None and self.explicit_seed is not None)
-                    else self.rendered.get(ids[-1], {}).get("seed")
+                    else self.rendered.get(lid, {}).get("seed")
                 )
-                if self.explicit_seed is None and first and ids[-1] in self.reroll and seed is not None:
+                if self.explicit_seed is None and first and lid in self.reroll and seed is not None:
                     seed = secrets.randbelow(2**31)
                 if seed is not None:
-                    seg["profile_id"] = seeded_voice(self.work, line["voice"], seed)
-                    settings[ids[-1]]["seed"] = seed
-                    settings[ids[-1]]["seed_profile"] = seg["profile_id"]
+                    seg["profile_id"] = profile(line["voice"], seed)
+                    settings[lid]["seed"] = seed
+                    settings[lid]["seed_profile"] = seg["profile_id"]
         return segments, ids, settings
 
-    def _references(self, first, segments, ids, settings):
+    def _references(self, first, segments, ids, settings, profile):
         """Give each line what its take follows: an emotion reference for an engine
         that takes one, its own original as the reference to clone, or the voice it
         falls back to. Returns the per-line references, {id: (path, transcript)}."""
@@ -1238,15 +1075,11 @@ class PartRender:
         if not self.american:
             for seg, i, line in zip(segments, ids, self.lines):
                 settings[i].update(reference_settings(line, mode, refs.get(i)))
-                if i not in refs:
-                    selected = fallback_voice(line, mode)
-                    if selected != line["voice"]:
-                        seed = settings[i].get("seed")
-                        seg["profile_id"] = (
-                            seeded_voice(self.work, selected, seed) if seed is not None else ensure_voice(selected)
-                        )
-                        if seed is not None:
-                            settings[i]["seed_profile"] = seg["profile_id"]
+                if selected := settings[i].get("fallback_voice"):
+                    seed = settings[i].get("seed")
+                    seg["profile_id"] = profile(selected, seed)
+                    if seed is not None:
+                        settings[i]["seed_profile"] = seg["profile_id"]
         return refs
 
     def _fill(self, segments, ids, settings, refs, voices):
@@ -1411,7 +1244,7 @@ class PartRender:
                     if wav.exists():
                         folder = work / "shorttakes" / "unexpected"
                         folder.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(wav, folder / f"{lid}-{file_sha(wav)}.wav")
+                        shutil.copy2(wav, folder / f"{lid}-{take_fingerprint(wav)}.wav")
                     temp = wav.with_name(wav.name + ".restore.tmp")
                     temp.write_bytes(baseline)
                     temp.replace(wav)
@@ -1694,9 +1527,10 @@ class PartRender:
         """Download the mixed part (MP4) and its subtitles (SRT) into the dubbed folder."""
         args, job_id, tgt = self.args, self.job_id, self.tgt
         takes = {}
+        voices = load_voices()
         for line in self.lines:
-            lid = line_id(line)
-            takes[lid] = hashlib.sha256(take_wav(job_id, lid, tgt).read_bytes()).hexdigest()
+            lid = line_id(line, voices)
+            takes[lid] = file_sha256(take_wav(job_id, lid, tgt))
         out = out_dir(self.doc)
         out.mkdir(parents=True, exist_ok=True)
         suffix = f".{args.tag}" if args.tag else ""
@@ -1849,8 +1683,7 @@ def main():
         flush_gpu()
         if args._metrics is not None:
             args._metrics["held_wall_s"] = time.perf_counter() - held
-            args.metrics.parent.mkdir(parents=True, exist_ok=True)
-            args.metrics.write_text(json.dumps(args._metrics, indent=2), encoding="utf-8")
+            save_json(args.metrics, args._metrics, indent=2)
 
 
 if __name__ == "__main__":

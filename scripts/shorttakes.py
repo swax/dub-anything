@@ -21,83 +21,28 @@ fixed seeds disable native multi-row batching; report that cost, not a speedup.
 
 import argparse
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
-import hashlib
+from dataclasses import asdict
 import json
 import math
-import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import time
 
-import numpy as np
-import soundfile as sf
-
 import core
-import dub
+import generation
+from fileops import exclusive_lock, file_sha256 as sha, json_sha256 as identity, save_checkpoint as save
 from languages import LANGUAGES
 import lengths
 import lineqa
+from take_timing import Policy, render_room, safe_end, timing
 import voicecast
-
-
-def sha(path):
-    with Path(path).open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-def identity(value):
-    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
-
-
-def save(path, value):
-    dub.outcome_save(path, value)
 
 
 def save_report(folder, action, report):
     save(folder / (action + ".json"), report)
     save(folder / "reports" / f"{time.time_ns()}-{action}.json", report)
-
-
-@contextmanager
-def locked(path):
-    """One candidate/apply process per part; the part must also remain unready."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a+b") as stream:
-        stream.seek(0, 2)
-        if not stream.tell():
-            stream.write(b"0")
-            stream.flush()
-        stream.seek(0)
-        if os.name == "nt":
-            import msvcrt
-
-            msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        try:
-            yield
-        finally:
-            stream.seek(0)
-            if os.name == "nt":
-                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                fcntl.flock(stream, fcntl.LOCK_UN)
-
-
-@dataclass(frozen=True)
-class Policy:
-    version: int = 1
-    max_actor_s: float = 1.5
-    overflow_s: float = 0.3
-    boundary_buffer_s: float = 0.05
-    short_by_s: float = 0.5
-    minimum_timing_gain_s: float = 0.1
-    clip_run_ms: float = 0.5
 
 
 def fixed_settings(settings):
@@ -115,84 +60,6 @@ def take_seed(signature, lid, ordinal, base, baseline_seed=None):
             value = (value + 1) % 2**31
         used.add(value)
     return value
-
-
-def render_room(script, index, policy):
-    """Exactly the concise room used by lengths.fit_rows, before onset protection."""
-    line = script["lines"][index]
-    next_dub = script["lines"][index + 1]["start"] if index + 1 < len(script["lines"]) else math.inf
-    gap = next_dub - line["end"]
-    borrow = min(gap - 0.05, 0.25) if 0.05 < gap < math.inf else 0
-    return line["end"] - line["start"] + borrow + policy.overflow_s
-
-
-def safe_end(script, index, policy):
-    line = script["lines"][index]
-    next_dub = script["lines"][index + 1]["start"] if index + 1 < len(script["lines"]) else math.inf
-    end = min(line["start"] + render_room(script, index, policy), next_dub - policy.boundary_buffer_s)
-    for caption in script.get("captions", []):
-        if caption["end"] > line["start"]:
-            end = min(end, max(line["start"], caption["start"] - policy.boundary_buffer_s))
-    return end
-
-
-def vad(wav):
-    """CPU Silero only; no transcription or GPU model is loaded here."""
-    from faster_whisper.audio import decode_audio
-    from faster_whisper.vad import VadOptions, get_speech_timestamps
-
-    x = decode_audio(str(wav), sampling_rate=16000)
-    spans = get_speech_timestamps(x, VadOptions(threshold=0.5, min_silence_duration_ms=120, speech_pad_ms=0))
-    return [[s["start"] / 16000, s["end"] / 16000] for s in spans]
-
-
-def timing(wav, line, actor, limit, policy, speech=None, room=None):
-    """Assembly-equivalent trim, actual VAD, clipping and protected-onset checks."""
-    x, sr = sf.read(wav, dtype="float32", always_2d=True)
-    notes = []
-    if not len(x) or not np.isfinite(x).all():
-        return {"notes": ["empty or nonfinite audio"], "endpoint_error_s": None}
-    envelope = np.abs(x).max(axis=1)
-    active = np.flatnonzero(envelope > 10 ** (-50 / 20))
-    spans = vad(wav) if speech is None else speech
-    if not len(active) or not spans:
-        return {"notes": ["no measured speech"], "endpoint_error_s": None}
-    margin = int(sr * 0.05)
-    first = max(0, int(active[0]) - margin)
-    last = min(len(x), int(active[-1]) + 1 + margin)
-    trim_start = first / sr
-    length = (last - first) / sr
-    room = line["end"] - line["start"] + policy.overflow_s if room is None else room
-    actual_end = line["start"] + max(b for _, b in spans) - trim_start
-    audible_end = max(actual_end, line["start"] + (active[-1] + 1) / sr - trim_start)
-    if audible_end > limit:
-        notes.append("speech crosses safe end or protected onset")
-    if length > room:
-        notes.append("padded take exceeds normal concise room")
-    if line["start"] + actor[1] - actual_end > policy.short_by_s:
-        notes.append("speech ends too far before actor")
-    longest = 0
-    for channel in x.T:
-        hot = np.abs(channel) >= 1 - 1 / 32768
-        edges = np.flatnonzero(np.diff(np.r_[False, hot, False].astype(np.int8)))
-        if len(edges):
-            longest = max(longest, int((edges[1::2] - edges[::2]).max()))
-    if longest / sr * 1000 >= policy.clip_run_ms:
-        notes.append("clipped full-scale run")
-    return {
-        "notes": notes,
-        "trim_start_s": float(trim_start),
-        "trimmed_length_s": float(length),
-        "actual_end": float(actual_end),
-        "audible_end": float(audible_end),
-        "endpoint_method": "VAD speech end; audible activity is gated separately",
-        "safe_end": limit,
-        "legal_room_s": room,
-        "vad": spans,
-        "peak": float(envelope.max()),
-        "clipped_run_ms": longest / sr * 1000,
-        "endpoint_error_s": abs(actual_end - line["start"] - actor[1]),
-    }
 
 
 def choose(candidates, policy):
@@ -235,15 +102,15 @@ class Store:
         return result
 
     def settled(self):
-        dub.require_settled_generation(self.rendered_path.parent)
+        generation.require_settled_generation(self.rendered_path.parent)
         pending = core.load_json(self.folder / "pending.json", {})
         if pending:
             ticket = pending.get("generation")
             if not ticket:
-                raise dub.UnknownTaskOutcome("Legacy pending child lacks terminal outcome proof")
-            outcome = dub.outcome_read(self.rendered_path.parent, Path(ticket["path"]), ticket["attempt"])
-            if not dub.outcome_terminal(outcome):
-                raise dub.UnknownTaskOutcome(f"Child outcome is unconfirmed: {ticket['path']}")
+                raise generation.UnknownTaskOutcome("Legacy pending child lacks terminal outcome proof")
+            outcome = generation.outcome_read(self.rendered_path.parent, Path(ticket["path"]), ticket["attempt"])
+            if not generation.outcome_terminal(outcome):
+                raise generation.UnknownTaskOutcome(f"Child outcome is unconfirmed: {ticket['path']}")
 
     def capture(self, ordinal, seed, cost=None, error=None):
         self.settled()
@@ -312,7 +179,7 @@ class Store:
         current = core.load_json(self.rendered_path, {}).get(self.lid, {})
         if pending.get("ordinal") == ordinal:
             ticket = pending["generation"]
-            outcome = dub.outcome_read(self.rendered_path.parent, Path(ticket["path"]), ticket["attempt"])
+            outcome = generation.outcome_read(self.rendered_path.parent, Path(ticket["path"]), ticket["attempt"])
             error = outcome.get("error")
             if not outcome.get("success") or current.get("seed") != seed:
                 error = error or "completed child lacks matching candidate settings"
@@ -321,7 +188,7 @@ class Store:
             return result
         self.restore(0)
         metrics_path.parent.mkdir(exist_ok=True)
-        ticket = dub.GenerationOutcome.prepare(
+        ticket = generation.GenerationOutcome.prepare(
             self.rendered_path.parent,
             metrics_path.with_name("task-outcome.json"),
             baseline={
@@ -339,7 +206,7 @@ class Store:
         # A client exiting does not stop its backend writer. Unknown outcomes
         # escape before either capture or the baseline-restoration finally.
         self.settled()
-        outcome = dub.outcome_read(self.rendered_path.parent, Path(ticket["path"]), ticket["attempt"])
+        outcome = generation.outcome_read(self.rendered_path.parent, Path(ticket["path"]), ticket["attempt"])
         if not outcome.get("success"):
             error = error or outcome.get("error") or "terminal child failure"
         try:
@@ -439,7 +306,7 @@ def context(name, script, rendered, policy, candidates, seed, indices=None):
     voices = voicecast.load_voices()
     source = core.langs(name)[0]
     for line in script["lines"]:
-        lid = voicecast.line_id(line)
+        lid = voicecast.line_id(line, voices)
         reference = rendered.get(lid, {}).get("line_ref")
         if not reference:
             continue
@@ -469,8 +336,11 @@ def context(name, script, rendered, policy, candidates, seed, indices=None):
                 p: sha(Path(__file__).parent / p)
                 for p in (
                     "shorttakes.py",
+                    "take_timing.py",
                     "dub.py",
                     "core.py",
+                    "fileops.py",
+                    "generation.py",
                     "lengths.py",
                     "references.py",
                     "voicecast.py",
@@ -498,8 +368,8 @@ def trial(
     if candidates not in (2, 3):
         raise ValueError("choose two or three total candidates, including the baseline")
     work = core.part_dir(name)
-    with locked(work / "shorttakes.lock"):
-        dub.require_settled_generation(work)
+    with exclusive_lock(work / "shorttakes.lock", wait=False):
+        generation.require_settled_generation(work)
         script = core.load_json(work / "script.json")
         if not script or script.get("ready"):
             raise ValueError("trial needs a directed unready part; stop its normal rendering first")
@@ -520,7 +390,8 @@ def trial(
             raise ValueError("invalid baseline overflow policy")
         policy = Policy(overflow_s=overflow)
         target = core.langs(name)[1]
-        ids = [voicecast.line_id(line) for line in script["lines"]]
+        voices = voicecast.load_voices()
+        ids = [voicecast.line_id(line, voices) for line in script["lines"]]
         if not rendered or any(
             not core.take_wav(doc["job_id"], lid, target).exists() or lid not in rendered for lid in ids
         ):
@@ -759,7 +630,7 @@ def main():
     script = core.load_json(core.part_dir(args.name) / "script.json")
     if not script:
         parser.error("missing directed script")
-    indices = dub.selected_indices(args.lines, len(script["lines"]))
+    indices = core.selected_indices(args.lines, len(script["lines"]))
     result = trial(
         args.name,
         indices,

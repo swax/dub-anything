@@ -151,7 +151,7 @@ class DefectEvidenceTests(unittest.TestCase):
         self.assertIn("possible name disagreement", triage.semantic_risks(comp))
 
     def test_silence_clipping_and_onset_crossings_are_physical_failures(self):
-        import shorttakes
+        import take_timing
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -161,7 +161,7 @@ class DefectEvidenceTests(unittest.TestCase):
                 ("clip", wave(root / "clip.wav", clip=True), [[0, 1]], "clipped full-scale run"),
                 ("onset", wave(root / "long.wav", seconds=1.6), [[0, 1.6]], "speech crosses safe end"),
             ]:
-                with self.subTest(label=label), patch.object(shorttakes, "vad", return_value=spans):
+                with self.subTest(label=label), patch.object(take_timing, "vad", return_value=spans):
                     evidence = triage.physical(path, script, 0, (0, 1))
                     self.assertTrue(any(expected in n for n in evidence["notes"]), evidence)
 
@@ -216,12 +216,12 @@ class FrozenEnrollmentTests(unittest.TestCase):
 
 class AuditCacheTests(unittest.TestCase):
     def test_take_vad_reuses_the_waveform_and_rejects_modified_receipts(self):
-        import shorttakes
+        import take_timing
 
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
             audio = wave(folder / "take.wav")
-            with patch.object(shorttakes, "vad", return_value=[[0, 1]]) as vad:
+            with patch.object(take_timing, "vad", return_value=[[0, 1]]) as vad:
                 first = triage.take_spans(folder, audio, triage.sha(audio))
                 self.assertEqual(first, triage.take_spans(folder, audio, triage.sha(audio)))
                 self.assertEqual(vad.call_count, 1)

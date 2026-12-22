@@ -17,7 +17,7 @@ import soundfile as sf
 
 import core
 import dub_anything as runner
-from voicecast import line_id
+from voicecast import line_id, load_voices
 
 
 def opening(audio, rate):
@@ -47,6 +47,7 @@ def make(names):
     if not slug or any(core.job_of(name) != slug for name in names):
         raise ValueError("give rendered parts of one job")
     core.use_job(slug)
+    voices = load_voices()
     rows, clips = [], []
     count = pos = 0
     rate = None
@@ -61,7 +62,7 @@ def make(names):
             raise ValueError(f"{name}: wait for a final render of the current script and cast")
         job = core.segments_of(name)["job_id"]
         for i, line in enumerate(script["lines"]):
-            lid = line_id(line)
+            lid = line_id(line, voices)
             raw = core.take_wav(job, lid, core.langs(name)[1]).read_bytes()
             sha = hashlib.sha256(raw).hexdigest()
             if state.get("qa_take_hashes", {}).get(lid) != sha:

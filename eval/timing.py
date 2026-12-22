@@ -23,7 +23,7 @@ import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 from core import langs, load_json, part_dir, take_wav
 from lengths import FILL_SPEED, FILL_TOL, actor_ends, speech_length
-from voicecast import line_id
+from voicecast import line_id, load_voices
 
 
 def main():
@@ -35,7 +35,8 @@ def main():
         lines = load_json(work / "script.json")["lines"]
         job = load_json(work / "segments.json")["job_id"]
         rendered = load_json(work / "rendered.json", {})
-        ids = [line_id(line) for line in lines]
+        voices = load_voices()
+        ids = [line_id(line, voices) for line in lines]
         own = sum(1 for i in ids if rendered.get(i, {}).get("line_ref"))
         speeds = [rendered.get(i, {}).get("speed", 1.0) for i in ids]
         tgt = langs(name)[1]

@@ -349,7 +349,7 @@ class Auditions(Job):
         trial = audition.trial_script([("speaker", "A parcel.")], "ja", 10)
         core.save_json(work / "script.json", trial)
         with patch.object(dub, "seeded_voice", return_value="fixed") as seed:
-            segments, _, _ = dub.PartRender(args)._segments(True)
+            segments, _, _ = dub.PartRender(args)._segments(True, self.voices, dub.pass_profiles(work))
         self.assertEqual(segments[0]["profile_id"], "fixed")
         seed.assert_called_once_with(work, "speaker", 23)
 

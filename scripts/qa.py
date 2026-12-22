@@ -7,8 +7,6 @@ are of, for hearings.py. mix_watch.py runs this on each part as it becomes final
 """
 
 import argparse
-import hashlib
-import json
 import pathlib
 import subprocess
 import sys
@@ -16,6 +14,7 @@ import tempfile
 
 import soundfile as sf
 
+from fileops import file_sha256
 from core import langs, load_json, out_dir, part_dir, save_json, segments_of, whisper_setup
 
 
@@ -35,11 +34,6 @@ def hear_crop(model, audio, line, tgt):
         condition_on_previous_text=False,
     )
     return "".join(s.text for s in segs).strip()
-
-
-def file_sha256(path):
-    with open(path, "rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def mix_file(name, tag=""):
@@ -109,7 +103,7 @@ def main():
     tag = f".{args.tag}" if args.tag else ""
     tgt = langs(name)[1]
     mp4 = mix_file(name, tag)
-    script = json.loads((part_dir(name) / "script.json").read_text(encoding="utf-8"))
+    script = load_json(part_dir(name) / "script.json")
     with tempfile.TemporaryDirectory() as tmp:
         wav = pathlib.Path(tmp) / "mix.wav"
         sha = file_sha256(mp4) if args.save else None

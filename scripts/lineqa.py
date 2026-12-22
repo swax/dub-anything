@@ -44,18 +44,25 @@ import time
 
 import soundfile as sf
 
-from core import bulk_of, langs, load_json, part_dir, report_result, save_json, take_wav, whisper_setup
+from core import (
+    bulk_of,
+    langs,
+    load_json,
+    part_dir,
+    report_result,
+    save_json,
+    selected_indices,
+    take_wav,
+    whisper_setup,
+)
+from fileops import file_sha256, take_fingerprint as file_sha
 from languages import LANGUAGES
-from voicecast import line_id
+from voicecast import line_id, load_voices
 
 whisper_setup()
 from whisper_safe import WhisperModel, hold_gpu_for_whisper, whisper_on_gpu  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-
-
-def file_sha(path):
-    return hashlib.sha1(pathlib.Path(path).read_bytes()).hexdigest()[:16]
 
 
 def better(a, b):
@@ -112,7 +119,7 @@ class Ear:
 
 def check(name, ear, show_all, reroll, only=None, observations=None):
     work = part_dir(name)
-    segments = json.loads((work / "segments.json").read_text(encoding="utf-8"))
+    segments = load_json(work / "segments.json")
     job = segments["job_id"]
     tgt = langs(name)[1]
     # What Whisper heard in each take, by the take's hash: the same audio is heard the
@@ -122,14 +129,13 @@ def check(name, ear, show_all, reroll, only=None, observations=None):
     model_tag = getattr(ear, "tag", Ear.MODEL.rsplit("-", 1)[-1])
     new = []
 
-    def listen(wav):
-        key = f"{model_tag}:{tgt}:{file_sha(wav)}"
+    def listen(wav, key):
         if key not in heard:
             heard[key] = ear(wav, tgt)
             new.append(key)
         return heard[key]
 
-    script = json.loads((work / "script.json").read_text(encoding="utf-8"))
+    script = load_json(work / "script.json")
     lines = script["lines"]
     observer = None
     if observations is not None:
@@ -150,25 +156,28 @@ def check(name, ear, show_all, reroll, only=None, observations=None):
     rolls_path = takes / "rolls.json"
     rolls = load_json(rolls_path, {})
     flagged, restored = [], []
+    voices = load_voices()
     for i, line in enumerate(lines):
         if only is not None and i not in only:
             continue
-        lid = line_id(line)
+        lid = line_id(line, voices)
         wav, src = take_wav(job, lid, tgt), take_wav(job, lid, tgt, "src")
         if not wav.exists():
             print(f"L{i:02d} {line['start']:7.2f}  (not rendered)  {line['text']}")
             continue
-        cached = observer is not None and f"{model_tag}:{tgt}:{file_sha(wav)}" in heard
+        fingerprint = file_sha(wav)
+        key = f"{model_tag}:{tgt}:{fingerprint}"
+        cached = key in heard
         hearing_started = time.perf_counter() if observer is not None else 0
         cost_fields = ("queue_wait_s", "model_load_s", "hear_s")
         cost_before = {k: getattr(ear, k, 0.0) for k in cost_fields} if observer is not None else {}
-        got = listen(wav)
+        got = listen(wav, key)
         notes, ratio = LANGUAGES[tgt].compare(line["text"], got)
         take = {
             "notes": notes,
             "ratio": round(ratio, 3),
             "got": got,
-            "sha": file_sha(wav),
+            "sha": fingerprint,
             "settings": rendered.get(lid, {}),
         }
         observation = (
@@ -214,7 +223,7 @@ def check(name, ear, show_all, reroll, only=None, observations=None):
             seed = take["settings"].get("seed")
             tries = sum(k.get("reconverted", 0) for k in kept.get(lid, []) if k["settings"].get("seed") == seed)
             if reroll and lid in converted and src.exists() and tries < RECONVERTS:
-                engine_got = listen(src)
+                engine_got = listen(src, f"{model_tag}:{tgt}:{file_sha(src)}")
                 if not LANGUAGES[tgt].compare(line["text"], engine_got)[0]:
                     flagged[-1]["reconvert"] = True
                     notes = notes + [f"IndexTTS's take is fine ({engine_got!r}): converting it again"]
@@ -247,7 +256,7 @@ def check(name, ear, show_all, reroll, only=None, observations=None):
                 observation,
                 {
                     "restored_best_prior": lid in restored,
-                    "result_audio_sha256": hashlib.sha256(wav.read_bytes()).hexdigest(),
+                    "result_audio_sha256": file_sha256(wav),
                     "result_settings": take["settings"],
                     "result_hearing": got,
                     "result_flag": status,
@@ -284,7 +293,7 @@ def check(name, ear, show_all, reroll, only=None, observations=None):
     if reroll and (flagged or only is not None):
         queued = flagged
         if only is not None:
-            selected_ids = {line_id(lines[i]) for i in only}
+            selected_ids = {line_id(lines[i], voices) for i in only}
             queued = [r for r in load_json(work / "reroll.json", []) if r["id"] not in selected_ids] + flagged
         # Settled lines are listed too (for the report) but get no fresh take.
         save_json(work / "reroll.json", queued)
@@ -344,27 +353,22 @@ def main():
     for name in args.names:
         if len(args.names) > 1:
             print(f"=== {name}")
-        from dub import selected_indices
-
         lines = load_json(part_dir(name) / "script.json")["lines"]
         summary[name] = check(
             name, ear, args.all, args.reroll, selected_indices(args.only, len(lines)), observations=args.observations
         )
     report_result(parts=summary)
     if args.metrics:
-        args.metrics.parent.mkdir(parents=True, exist_ok=True)
-        args.metrics.write_text(
-            json.dumps(
-                {
-                    "model_wait_load_s": ear.load_s,
-                    "transcription_s": ear.hear_s,
-                    "process_check_wall_s": time.perf_counter() - started,
-                    "parts": args.names,
-                    "only": args.only,
-                },
-                indent=2,
-            ),
-            encoding="utf-8",
+        save_json(
+            args.metrics,
+            {
+                "model_wait_load_s": ear.load_s,
+                "transcription_s": ear.hear_s,
+                "process_check_wall_s": time.perf_counter() - started,
+                "parts": args.names,
+                "only": args.only,
+            },
+            indent=2,
         )
 
 

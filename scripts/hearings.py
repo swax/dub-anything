@@ -14,14 +14,14 @@ Loads no model and changes nothing.
 """
 
 import argparse
-import hashlib
 import subprocess
 
 import core
+from fileops import take_fingerprint
 from languages import LANGUAGES
 import mix_review
 import qa
-from voicecast import line_id
+from voicecast import line_id, load_voices
 
 
 def take_hearings(name, tgt):
@@ -83,17 +83,18 @@ def review(name, levels=False):
     tgt = core.langs(name)[1]
     compare = LANGUAGES[tgt].compare
     job = core.segments_of(name)["job_id"]
+    voices = load_voices()
     takes = take_hearings(name, tgt)
     mixes, no_mix = mix_rows(name, lines)
     loudness = level_flags(name, lines) if levels and qa.mix_file(name).is_file() else {}
     rows = []
     for i, line in enumerate(lines):
         row = {"line": i, "start": line["start"], "text": line["text"], "level": loudness.get(i)}
-        wav = core.take_wav(job, line_id(line), tgt)
+        wav = core.take_wav(job, line_id(line, voices), tgt)
         if not wav.is_file():
             row["take_note"] = "not rendered"
         else:
-            row["take"] = takes.get(hashlib.sha1(wav.read_bytes()).hexdigest()[:16])
+            row["take"] = takes.get(take_fingerprint(wav))
             if row["take"] is None:
                 row["take_note"] = "take not heard"
             else:

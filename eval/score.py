@@ -37,7 +37,7 @@ import draft
 import register as R
 from core import langs, load_json, part_dir, take_wav
 from lengths import speech_length
-from voicecast import line_id
+from voicecast import line_id, load_voices
 from gpulock import hold_gpu
 from faster_whisper.audio import decode_audio
 
@@ -117,10 +117,11 @@ def main():
     )
     for name, clips in variants.items():
         jobs = [load_json(part_dir(c) / "segments.json")["job_id"] for c in clips]
+        voices = load_voices()
         take_lines = {k: vmaps[name][lines[k][0]][round(lines[k][1]["start"], 2)] for k in keep}
         feats, sims, ends, q = {}, [], [], []
         for k in keep:
-            wav = take_wav(jobs[lines[k][0]], line_id(take_lines[k]), tgt)
+            wav = take_wav(jobs[lines[k][0]], line_id(take_lines[k], voices), tgt)
             t = decode_audio(str(wav), sampling_rate=SR)
             feats[k] = R.features(t)
             b = orig[k][0]

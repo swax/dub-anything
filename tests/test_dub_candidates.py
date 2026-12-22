@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import core
 import dub
+import generation
 
 
 class GainTests(unittest.TestCase):
@@ -40,6 +41,18 @@ class GainTests(unittest.TestCase):
 
 
 class SeededProfileTests(unittest.TestCase):
+    def test_profiles_are_reused_within_a_pass_only_and_seeds_stay_distinct(self):
+        with (
+            patch.object(dub, "ensure_voice", side_effect=["first", "next"]) as normal,
+            patch.object(dub, "seeded_voice", side_effect=["a", "b"]) as seeded,
+        ):
+            profile = dub.pass_profiles(Path("part"))
+            self.assertEqual([profile("speaker", None) for _ in range(3)], ["first"] * 3)
+            self.assertEqual([profile("speaker", seed) for seed in (0, 0, 1)], ["a", "a", "b"])
+            self.assertEqual(dub.pass_profiles(Path("part"))("speaker", None), "next")
+            self.assertEqual(normal.call_count, 2)
+            self.assertEqual(seeded.call_count, 2)
+
     def test_seed_profiles_preserve_reference_and_never_mutate_existing_profiles(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -152,7 +165,7 @@ class IncrementalRenderTests(unittest.TestCase):
         with (
             patch.object(core, "WORK", self.root),
             patch.object(dub, "langs", return_value=("ja", "en")),
-            patch.object(dub, "line_id", side_effect=lambda line: "L" + str(line["start"])),
+            patch.object(dub, "line_id", side_effect=lambda line, voices: "L" + str(line["start"])),
             patch.object(dub, "take_wav", side_effect=lambda job, lid, target, kind="seg": self.root / (lid + ".wav")),
             patch.object(dub, "render_mode", return_value=mode),
             patch.object(dub, "actor_spans", return_value=spans or [(0, 0.9), (0, 0.5)]),
@@ -419,7 +432,7 @@ class IncrementalRenderTests(unittest.TestCase):
 
     def outcome(self):
         active = dub.load_json(self.work / "shorttakes" / "active-generation.json")
-        return dub.outcome_read(self.work, active["path"], active["attempt"])
+        return generation.outcome_read(self.work, active["path"], active["attempt"])
 
     def test_lost_stream_does_not_restore_over_live_late_writer(self):
         original = (self.root / "L2.wav").read_bytes()
@@ -442,7 +455,7 @@ class IncrementalRenderTests(unittest.TestCase):
             raise dub.requests.ConnectionError("connection lost")
 
         self.previous_engine = "previous-engine"
-        with self.assertRaises(dub.UnknownTaskOutcome):
+        with self.assertRaises(generation.UnknownTaskOutcome):
             self.run_generate(self.args("0", 42), wait=disconnect)
         self.assertEqual((self.root / "L2.wav").read_bytes(), b"partial writer")
         self.assertEqual((self.work / "rendered.json").read_bytes(), metadata)
@@ -458,7 +471,7 @@ class IncrementalRenderTests(unittest.TestCase):
         release.set()
         self.assertTrue(wrote.wait(3))
         for args in [self.args(), self.args("0", 43)]:
-            with self.assertRaises(dub.UnknownTaskOutcome):
+            with self.assertRaises(generation.UnknownTaskOutcome):
                 self.run_generate(args)
         self.assertEqual(len(self.requests), 1)
         self.assertEqual((self.root / "L2.wav").read_bytes(), b"late writer")
@@ -482,7 +495,7 @@ class IncrementalRenderTests(unittest.TestCase):
                 self.write("generate-result.json", {"client": {"job_id": "job", "wav_kind": "natural"}})
                 args = self.args("0", 42)
                 args.name = self.work.name
-                with self.assertRaises(dub.UnknownTaskOutcome):
+                with self.assertRaises(generation.UnknownTaskOutcome):
                     self.run_generate(args, submit=submit)
                 doc = self.outcome()
                 self.assertIsNone(doc["requests"][0]["task_id"])
@@ -500,7 +513,7 @@ class IncrementalRenderTests(unittest.TestCase):
             self.run_generate(self.args("0", 42), wait=failed)
         self.assertEqual((self.root / "L2.wav").read_bytes(), original)
         doc = self.outcome()
-        self.assertTrue(dub.outcome_terminal(doc))
+        self.assertTrue(generation.outcome_terminal(doc))
         self.assertFalse(doc["success"])
         self.run_generate(self.args())  # Known quiescent failure does not block normal work.
 
@@ -515,17 +528,17 @@ class IncrementalRenderTests(unittest.TestCase):
 
         args = self.args("0", 42)
         args.match_level = True
-        with self.assertRaises(dub.UnknownTaskOutcome):
+        with self.assertRaises(generation.UnknownTaskOutcome):
             self.run_generate(args, wait=wait)
         doc = self.outcome()
         self.assertEqual([r["status"] for r in doc["requests"]], ["done", "unknown"])
-        self.assertFalse(dub.outcome_terminal(doc))
+        self.assertFalse(generation.outcome_terminal(doc))
 
     def test_unconfirmed_overflow_message_cannot_trigger_next_fill(self):
         def failure(*args):
             raise RuntimeError("dub_timing_overflow connection lost")
 
-        with self.assertRaises(dub.UnknownTaskOutcome):
+        with self.assertRaises(generation.UnknownTaskOutcome):
             self.run_generate(self.args("0", 42), wait=failure)
         self.assertEqual(len(self.requests), 1)
 
@@ -533,7 +546,7 @@ class IncrementalRenderTests(unittest.TestCase):
         self.previous_engine = "previous-engine"
         paths = list(self.work.glob("*.json")) + [self.root / "L0.wav", self.root / "L2.wav"]
         before = {path: path.read_bytes() for path in paths}
-        original_save = dub.GenerationOutcome.save
+        original_save = generation.GenerationOutcome.save
         failed = []
 
         def fail_engine_checkpoint_once(outcome):
@@ -542,14 +555,14 @@ class IncrementalRenderTests(unittest.TestCase):
                 raise OSError("engine checkpoint publication failed")
             original_save(outcome)
 
-        with patch.object(dub.GenerationOutcome, "save", fail_engine_checkpoint_once):
+        with patch.object(generation.GenerationOutcome, "save", fail_engine_checkpoint_once):
             with self.assertRaisesRegex(OSError, "engine checkpoint publication failed"):
                 self.run_generate(self.args("0", 42))
         self.assertEqual(self.engine_requests, ["omnivoice", "previous-engine"])
         self.assertEqual(self.requests, [])
         self.assertEqual({path: path.read_bytes() for path in paths}, before)
         doc = self.outcome()
-        self.assertTrue(dub.outcome_terminal(doc))
+        self.assertTrue(generation.outcome_terminal(doc))
         self.assertFalse(doc["success"])
         self.assertEqual(doc["requests"], [])
 
@@ -558,8 +571,8 @@ class TaskEventTests(unittest.TestCase):
     def test_checkpoint_retries_only_file_publication_and_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
-            ticket = dub.GenerationOutcome.prepare(work)
-            outcome = dub.GenerationOutcome(work, ticket)
+            ticket = generation.GenerationOutcome.prepare(work)
+            outcome = generation.GenerationOutcome(work, ticket)
             original_replace = Path.replace
             attempts = []
 
@@ -581,8 +594,8 @@ class TaskEventTests(unittest.TestCase):
                 with self.assertRaises(PermissionError):
                     outcome.save()
             self.assertEqual(replace.call_count, 4)
-            with self.assertRaises(dub.UnknownTaskOutcome):
-                dub.require_settled_generation(work)  # Old nonterminal receipt remains authoritative.
+            with self.assertRaises(generation.UnknownTaskOutcome):
+                generation.require_settled_generation(work)  # Old nonterminal receipt remains authoritative.
 
     def test_explicit_errors_are_runtime_compatible_terminal_evidence(self):
         for kind in ["error", "cancelled"]:

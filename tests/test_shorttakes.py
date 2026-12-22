@@ -12,8 +12,10 @@ import numpy as np
 import soundfile as sf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import generation
 import references
 import shorttakes as st
+import take_timing
 
 
 def candidate(ordinal, error=0.2, notes=None, ratio=1):
@@ -65,7 +67,7 @@ class StoreTests(unittest.TestCase):
         self.store.capture(0, None)
 
     def generate(self, seed, metrics):
-        outcome = st.dub.GenerationOutcome(
+        outcome = generation.GenerationOutcome(
             self.root, st.core.load_json(self.store.folder / "pending.json")["generation"]
         )
         self.wav.write_bytes(b"candidate")
@@ -90,7 +92,7 @@ class StoreTests(unittest.TestCase):
 
     def test_completed_child_is_recovered_after_parent_interruption(self):
         metrics = self.store.folder / "1" / "generation-cost.json"
-        ticket = st.dub.GenerationOutcome.prepare(self.root, metrics.with_name("task-outcome.json"))
+        ticket = generation.GenerationOutcome.prepare(self.root, metrics.with_name("task-outcome.json"))
         st.save(self.store.folder / "pending.json", {"ordinal": 1, "seed": 123, "generation": ticket})
         self.generate(123, metrics)
         never = Mock(side_effect=AssertionError("must reuse completed child"))
@@ -101,7 +103,7 @@ class StoreTests(unittest.TestCase):
 
     def test_failed_attempt_is_bounded_and_preserves_baseline(self):
         def terminal_failure(seed, metrics):
-            outcome = st.dub.GenerationOutcome(
+            outcome = generation.GenerationOutcome(
                 self.root, st.core.load_json(self.store.folder / "pending.json")["generation"]
             )
             request = outcome.start_request({})
@@ -152,7 +154,7 @@ class StoreTests(unittest.TestCase):
 
     def pending_child(self):
         ticket = st.core.load_json(self.store.folder / "pending.json")["generation"]
-        return st.dub.GenerationOutcome(self.root, ticket)
+        return generation.GenerationOutcome(self.root, ticket)
 
     def test_unknown_child_never_captures_restores_recovers_or_advances(self):
         baseline = (self.store.folder / "0" / "candidate.json").read_bytes()
@@ -169,7 +171,7 @@ class StoreTests(unittest.TestCase):
             raise RuntimeError("SSE lost")
 
         callback = Mock(side_effect=uncertain)
-        with self.assertRaises(st.dub.UnknownTaskOutcome):
+        with self.assertRaises(generation.UnknownTaskOutcome):
             self.store.generate(1, 123, callback)
         self.assertEqual(callback.call_count, 1)
         self.assertFalse((self.store.folder / "1" / "candidate.json").exists())
@@ -185,7 +187,7 @@ class StoreTests(unittest.TestCase):
             lambda: self.store.generate(1, 123, callback),
             lambda: self.store.generate(2, 456, callback),
         ]:
-            with self.subTest(action=action), self.assertRaises(st.dub.UnknownTaskOutcome):
+            with self.subTest(action=action), self.assertRaises(generation.UnknownTaskOutcome):
                 action()
         self.assertEqual(callback.call_count, 1)
         # All command entry points guard before context, capture, QA or apply.
@@ -198,12 +200,12 @@ class StoreTests(unittest.TestCase):
                 {"restore": True},
                 {"apply_control": True},
             ]:
-                with self.subTest(flags=flags), self.assertRaises(st.dub.UnknownTaskOutcome):
+                with self.subTest(flags=flags), self.assertRaises(generation.UnknownTaskOutcome):
                     st.trial(self.root.name, {0}, **flags)
             ear.assert_not_called()
         self.assertEqual(self.wav.read_bytes(), b"partial candidate")
         pointer = st.core.load_json(self.root / "shorttakes" / "active-generation.json")
-        receipt = st.dub.outcome_read(self.root, Path(pointer["path"]))
+        receipt = generation.outcome_read(self.root, Path(pointer["path"]))
         self.assertEqual(receipt["baseline"]["sha256"], st.sha(self.store.folder / "0" / "candidate.json"))
 
     def test_completed_request_does_not_authorize_interrupted_command_recovery(self):
@@ -216,10 +218,10 @@ class StoreTests(unittest.TestCase):
             self.wav.write_bytes(b"current candidate")
             # Simulate process death after one request; no whole-command finish.
 
-        with self.assertRaises(st.dub.UnknownTaskOutcome):
+        with self.assertRaises(generation.UnknownTaskOutcome):
             self.store.generate(1, 123, interrupted)
         never = Mock()
-        with self.assertRaises(st.dub.UnknownTaskOutcome):
+        with self.assertRaises(generation.UnknownTaskOutcome):
             self.store.generate(1, 123, never)
         never.assert_not_called()
         self.assertEqual(self.wav.read_bytes(), b"current candidate")
@@ -227,29 +229,29 @@ class StoreTests(unittest.TestCase):
     def test_missing_and_legacy_outcomes_are_not_successful_metrics(self):
         st.save(self.store.folder / "pending.json", {"ordinal": 1, "seed": 123})
         st.save(self.store.folder / "1" / "generation-cost.json", {"completed": True})
-        with self.assertRaises(st.dub.UnknownTaskOutcome):
+        with self.assertRaises(generation.UnknownTaskOutcome):
             self.store.restore(0)
         missing = self.root / "missing.json"
         st.save(
             self.store.folder / "pending.json",
             {"ordinal": 1, "seed": 123, "generation": {"path": str(missing), "attempt": "missing"}},
         )
-        with self.assertRaises(st.dub.UnknownTaskOutcome):
+        with self.assertRaises(generation.UnknownTaskOutcome):
             self.store.generate(1, 123, Mock())
 
     def test_cancel_ack_and_malformed_terminal_receipt_do_not_authorize_restore(self):
-        ticket = st.dub.GenerationOutcome.prepare(self.root)
-        outcome = st.dub.GenerationOutcome(self.root, ticket)
+        ticket = generation.GenerationOutcome.prepare(self.root)
+        outcome = generation.GenerationOutcome(self.root, ticket)
         request = outcome.start_request({})
         outcome.task(request, "task")
         request.update(event={"cancel_requested": True})
         outcome.finish(RuntimeError("cancel accepted; task has not stopped"))
-        with self.assertRaises(st.dub.UnknownTaskOutcome):
+        with self.assertRaises(generation.UnknownTaskOutcome):
             self.store.restore(0)
         request.update(status="done", event={"type": "cancelled"})
         outcome.doc.update(phase="finished")
         outcome.save()
-        with self.assertRaises(st.dub.UnknownTaskOutcome):
+        with self.assertRaises(generation.UnknownTaskOutcome):
             self.store.restore(0)
         # Only explicit terminal cancellation and the finished command permit mutation.
         outcome.terminal(request, {"type": "cancelled"})
@@ -539,7 +541,7 @@ class TrialIntegrationTests(unittest.TestCase):
                 path = Path(args[args.index("--task-outcome") + 1])
                 pointer = st.core.load_json(work / "shorttakes" / "active-generation.json")
                 self.assertEqual(path.resolve(), Path(pointer["path"]))
-                outcome = st.dub.GenerationOutcome(work, pointer)
+                outcome = generation.GenerationOutcome(work, pointer)
                 seed = int(args[args.index("--seed") + 1])
                 write_audio(0.78)
                 st.save(work / "rendered.json", {"L0": {**settings, "seed": seed, "seed_profile": "private"}})
@@ -562,7 +564,7 @@ class TrialIntegrationTests(unittest.TestCase):
                 patch.object(st.voicecast, "voice_wav", return_value=ref),
                 patch.object(st.voicecast, "line_id", return_value="L0"),
                 patch.object(st.lengths, "actor_spans", return_value=[(0.05, 0.8)]),
-                patch.object(st, "vad", side_effect=fixture_speech),
+                patch.object(take_timing, "vad", side_effect=fixture_speech),
                 patch.object(st.lineqa, "Ear", return_value=ear),
                 patch.object(st.subprocess, "run", side_effect=generate),
                 contextlib.redirect_stdout(io.StringIO()),

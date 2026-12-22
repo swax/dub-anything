@@ -12,10 +12,8 @@ and media belong in ignored work/. See docs/plans/qa-triage-pilot.md.
 """
 
 import argparse
-from contextlib import contextmanager
 from datetime import datetime, timezone
 import difflib
-import hashlib
 import importlib.metadata
 import json
 import os
@@ -26,6 +24,7 @@ import subprocess
 import time
 
 import core
+from fileops import exclusive_lock, file_sha256 as sha, json_sha256 as identity, save_checkpoint as save
 import lengths
 import voicecast
 from languages import LANGUAGES
@@ -44,58 +43,9 @@ PROTOCOL = {
 DECODING = {"beam_size": 5, "vad_filter": False, "condition_on_previous_text": False, "initial_prompt": None}
 
 
-def identity(value):
-    """Stable binding for evidence, independent of dictionary insertion order."""
-    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
-
-
-def sha(path):
-    """Hash actual file contents without loading a movie into memory."""
-    with Path(path).open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-def save(path, value):
-    """Atomically replace a private evidence document."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + f".{os.getpid()}.tmp")
-    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(path)
-
-
 def load(path, default=None):
     """Read a saved evidence document, preserving an explicit missing value."""
     return core.load_json(Path(path), default)
-
-
-@contextmanager
-def locked(folder):
-    """Serialize the observation index and immutable enrollment across processes."""
-    folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
-    with (folder / "writer.lock").open("a+b") as stream:
-        stream.seek(0, 2)
-        if not stream.tell():
-            stream.write(b"0")
-            stream.flush()
-        stream.seek(0)
-        if os.name == "nt":
-            import msvcrt
-
-            msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(stream, fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            stream.seek(0)
-            if os.name == "nt":
-                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                fcntl.flock(stream, fcntl.LOCK_UN)
 
 
 def archive(folder, path, kind):
@@ -246,12 +196,28 @@ def semantic_risks(comp, lang="en"):
 
 def physical(wav, script, index, actor, speech=None):
     """Use existing CPU VAD and assembly-equivalent endpoint checks as evidence."""
-    from shorttakes import Policy, safe_end, timing
+    from take_timing import Policy, safe_end, timing
 
     if actor is None:
         return {"notes": ["source speech span unresolved"], "source_unknown": True}
     policy = Policy()
     return timing(wav, script["lines"][index], actor, safe_end(script, index, policy), policy, speech=speech)
+
+
+def cached_spans(folder, kind, binding, detect):
+    """A VAD result is reusable only with the same inputs and an intact receipt."""
+    path = Path(folder) / f"{kind}-vad" / (identity(binding) + ".json")
+    previous = load(path)
+    if previous is not None:
+        if previous["binding"] != binding or previous["receipt_sha256"] != identity(
+            {k: v for k, v in previous.items() if k != "receipt_sha256"}
+        ):
+            raise ValueError(f"{kind} VAD cache changed")
+        return previous["spans"]
+    value = {"binding": binding, "spans": detect()}
+    value["receipt_sha256"] = identity(value)
+    save(path, value)
+    return value["spans"]
 
 
 def source_spans(folder, segments, script, source_sha256):
@@ -260,44 +226,22 @@ def source_spans(folder, segments, script, source_sha256):
     binding = {
         "source_sha256": source_sha256,
         "windows": [[l["start"], l["end"]] for l in lines],
-        "vad": {"threshold": 0.5, "min_silence_duration_ms": 120, "speech_pad_ms": 30},
+        "vad": lengths.SOURCE_VAD,
         "runtime": package_version("faster-whisper"),
     }
-    path = Path(folder) / "source-vad" / (identity(binding) + ".json")
-    previous = load(path)
-    if previous is not None:
-        if previous["binding"] != binding or previous["receipt_sha256"] != identity(
-            {k: v for k, v in previous.items() if k != "receipt_sha256"}
-        ):
-            raise ValueError("source VAD cache changed")
-        return previous["spans"]
-    value = {"binding": binding, "spans": lengths.actor_spans(segments["job_id"], lines)}
-    value["receipt_sha256"] = identity(value)
-    save(path, value)
-    return value["spans"]
+    return cached_spans(folder, "source", binding, lambda: lengths.actor_spans(segments["job_id"], lines))
 
 
 def take_spans(folder, wav, audio_sha256):
     """Reuse CPU take VAD across occurrences and later changes to neighboring audio."""
-    from shorttakes import vad
+    from take_timing import vad
 
     binding = {
         "audio_sha256": audio_sha256,
-        "vad": {"threshold": 0.5, "min_silence_duration_ms": 120, "speech_pad_ms": 0},
+        "vad": lengths.TAKE_VAD,
         "runtime": package_version("faster-whisper"),
     }
-    path = Path(folder) / "take-vad" / (identity(binding) + ".json")
-    previous = load(path)
-    if previous is not None:
-        if previous["binding"] != binding or previous["receipt_sha256"] != identity(
-            {k: v for k, v in previous.items() if k != "receipt_sha256"}
-        ):
-            raise ValueError("take VAD cache changed")
-        return previous["spans"]
-    value = {"binding": binding, "spans": vad(wav)}
-    value["receipt_sha256"] = identity(value)
-    save(path, value)
-    return value["spans"]
+    return cached_spans(folder, "take", binding, lambda: vad(wav))
 
 
 class ObservationStore:
@@ -322,7 +266,7 @@ class ObservationStore:
         self.model = model_identity(ear)
         self.ear, self.resolved_model = ear, getattr(ear, "resolved_model_path", None)
         self.protocol = {**PROTOCOL, "protocol_sha256": identity(PROTOCOL)}
-        with locked(self.folder):
+        with exclusive_lock(self.folder / "writer.lock"):
             old = load(self.folder / "protocol.json")
             if old is not None and old != self.protocol:
                 raise ValueError("observation protocol changed; use a new study folder")
@@ -417,7 +361,7 @@ class ObservationStore:
             "cost_note": "hearing wall includes wait/load/transcription; overlapping layers must not be added as active GPU compute",
             "observer_setup_wall_s": self.setup_wall_s,
         }
-        with locked(self.folder):
+        with exclusive_lock(self.folder / "writer.lock"):
             previous = load(path)
             if previous is not None:
                 if previous["inputs"] != inputs or previous["raw_hearing"] != got:
@@ -480,7 +424,7 @@ def balanced_passes(items, count, relax=False):
 def enroll(folder, freeze=False, allow_incomplete=False):
     """Freeze first flags and stratified passes in source order before secondary hearing."""
     folder = Path(folder)
-    with locked(folder):
+    with exclusive_lock(folder / "writer.lock"):
         existing = load(folder / "enrollment.json")
         if existing:
             if (
