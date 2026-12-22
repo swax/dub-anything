@@ -41,7 +41,6 @@ from the VAD as usual.
 import argparse
 import collections
 import difflib
-import json
 import os
 import pathlib
 import re
@@ -51,11 +50,10 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from core import part_dir, save_json
+from core import ROOT, load_json, part_dir, save_json
 from gpulock import hold_gpu
 from languages import LANGUAGES, pair_of
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
 W, H = 960, 540  # positions are kept in these units, whatever the video's size
 OFF_MARKS = "≪≤《«<"
 # A speaker label; OCR sometimes drops its opening bracket.
@@ -435,7 +433,7 @@ def main():
     args.fps = args.fps or (2 if args.open else 4)
     sys.stdout.reconfigure(encoding="utf-8")
     work = part_dir(args.clip)
-    seg = json.loads((work / "segments.json").read_text(encoding="utf-8"))
+    seg = load_json(work / "segments.json")
     video = seg["video"]
     video = pathlib.Path(video) if pathlib.Path(video).is_absolute() else ROOT / video
     w, h = size(video)

@@ -54,6 +54,7 @@ from core import (
     voice_part,
 )
 from languages import ISO3, LANGUAGES, PAIR, pair_of
+from video_encoding import video_args
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 TEXT_SUBS = {"subrip", "ass", "ssa", "mov_text", "webvtt", "text"}
@@ -82,6 +83,17 @@ def pick(parts, spec):
         return parts
     a, _, b = spec.partition("-")
     return parts[int(a) - 1 : int(b or a)]
+
+
+def part_audio(part, doc, script, target):
+    """A part returned to original audio must ignore any mix from an earlier script."""
+    if not script["lines"] and part.get("file"):
+        print(f"  {part['name']}: no lines to dub, original audio")
+        return pathlib.Path(part["file"])
+    mix = out_dir(doc) / f"{part['name']}.{target}.mp4"
+    if not mix.exists():
+        raise SystemExit(f"{part['name']}: no dub yet ({mix})")
+    return mix
 
 
 def write_srt(path, cues):
@@ -174,6 +186,8 @@ def main():
         source = pathlib.Path(doc["video"])
         parts = [{"name": args.stem, "start": 0.0, "end": float(probe(source)["format"]["duration"])}]
     parts = [{**p, "name": voice_part(p["name"], args.voice)} for p in parts]
+    if not parts:
+        ap.error("no parts in the requested range")
     t0, t1 = parts[0]["start"], parts[-1]["end"]
     src, tgt = language_pair(parts)
 
@@ -183,19 +197,12 @@ def main():
         # A part left as it is needs no prep: its own file stands in for the job's.
         doc = load_json(part_dir(p["name"]) / "segments.json") or {"video": p.get("file", source)}
         script = load_json(part_dir(p["name"]) / "script.json")
-        if args.subtitles:
-            if script is None:
-                raise SystemExit(f"{p['name']}: no script.json yet")
-        else:
-            mp4 = out_dir(doc) / f"{p['name']}.{tgt}.mp4"
-            if not mp4.exists() and script is not None and not script["lines"] and p.get("file"):
-                # A part directed to stay as it is (commercials, credits): its original audio.
-                print(f"  {p['name']}: no lines to dub, original audio")
-                mp4 = pathlib.Path(p["file"])
-            if not mp4.exists():
-                raise SystemExit(f"{p['name']}: no dub yet ({mp4})")
+        if script is None:
+            raise SystemExit(f"{p['name']}: no script.json yet")
+        if not args.subtitles:
+            mp4 = part_audio(p, doc, script, tgt)
             duration = p["end"] - p["start"]
-            audio_chains.append(part_audio_chain(len(dubs), duration, script or {}))
+            audio_chains.append(part_audio_chain(len(dubs), duration, script))
             dubs.append((mp4, duration))
         off = p["start"] - t0
         # "captions": speech left in the original (another language already,
@@ -278,25 +285,7 @@ def main():
         cmd += ["-map", f"0:{s['index']}"]
     for k in range(len(subs)):
         cmd += ["-map", f"{1 + len(dubs) + k}:0"]
-    encoder = args.encoder
-    if encoder == "auto":
-        if sys.platform == "darwin":
-            vt = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=256x256:duration=0.1",
-                                 "-c:v", "h264_videotoolbox", "-f", "null", "-"], capture_output=True)  # fmt: skip
-            encoder = "h264_videotoolbox" if vt.returncode == 0 else "libx264"
-        else:
-            nvenc = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=256x256:duration=0.1",
-                                    "-c:v", "h264_nvenc", "-f", "null", "-"], capture_output=True)  # fmt: skip
-            encoder = "h264_nvenc" if nvenc.returncode == 0 else "libx264"
-    cmd += (
-        ["-c:v", "copy"]
-        if copy_video
-        else ["-c:v", encoder, "-cq", "19"]
-        if "nvenc" in encoder
-        else ["-c:v", encoder, "-q:v", "65"]
-        if "videotoolbox" in encoder
-        else ["-c:v", encoder, "-crf", "18"]
-    )
+    cmd += ["-c:v", "copy"] if copy_video else video_args(args.encoder)
     cmd += [
         "-c:a",
         "aac",

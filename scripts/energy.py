@@ -9,12 +9,11 @@ misses it: a shout, a wail, a drawn-out word (docs/directing/translate.md).
 """
 
 import argparse
-import json
 
 import numpy as np
 import soundfile as sf
 
-from core import JOBS, part_dir
+from core import vs_job
 
 
 def levels(mono, sr, t0, t1, step):
@@ -37,12 +36,12 @@ def main():
     args = ap.parse_args()
     if len(args.times) not in (0, 2):
         ap.error("give both t0 and t1, or neither")
-    if args.step <= 0:
+    if not np.isfinite(args.step) or args.step <= 0:
         ap.error("--step must be positive")
-    job = json.loads((part_dir(args.name) / "segments.json").read_text(encoding="utf-8"))["job_id"]
+    job = vs_job(args.name)
     rows = []
     for stem in ("vocals", "no_vocals"):
-        audio, sr = sf.read(JOBS / job / f"{stem}.wav")
+        audio, sr = sf.read(job / f"{stem}.wav")
         mono = audio.mean(axis=1) if audio.ndim > 1 else audio
         if args.times:
             rows.append(levels(mono, sr, max(args.times[0], 0.0), min(args.times[1], len(mono) / sr), args.step))

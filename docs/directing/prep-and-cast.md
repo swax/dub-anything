@@ -11,7 +11,9 @@ Part of [directing a dub](../directing.md): read its file formats and workflow o
 ```
 
 `scripts/split.py --whole A-B` cuts exactly at A and B and keeps that stretch as one
-part. Use it for a block that stays in the original (a run of songs, a
+part. Give the start and end in seconds. Each range needs at least one
+frame after rounding. Ranges can touch, but overlapping ranges would require
+contradictory cuts and are rejected. Use it for a block that stays in the original (a run of songs, a
 commercial break) and at a splice between two recordings, such as a live
 stream that went off air and came back with another programme. Otherwise the
 ~3-minute cuts can land inside the block or straddle the splice.

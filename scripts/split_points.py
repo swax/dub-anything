@@ -1,5 +1,8 @@
 """Choose an audio boundary: inside a detected pause, or when the detector finds no nearby speech gap."""
 
+import itertools
+import math
+
 import numpy as np
 
 WINDOW = 0.3  # a cut needs this much sustained quiet around it
@@ -60,18 +63,80 @@ def choose_pause(audio, rate, gaps, calm=1.5):
 def quiet_cut(audio, rate, target, radius):
     """Prefer a sustained dip within two seconds. Keep the target on a flat bed."""
     radius = min(radius, 2.0)
-    hop = max(1, round(0.05 * rate))
+    hop = max(1, round(HOP * rate))
     center = round(target * rate)
-    half = max(1, round(0.15 * rate))
+    half = max(1, round(WINDOW / 2 * rate))
     steps = int(radius * rate / hop)
     candidates = [center + d * hop for d in range(-steps, steps + 1) if half <= center + d * hop <= len(audio) - half]
     if center not in candidates:
         return target
 
     def power(index):
-        window = audio[index - half : index + half]
-        return float(np.mean(np.square(window, dtype=np.float64)))
+        return _power(audio, index - half, index + half)
 
     best = min(candidates, key=lambda index: (power(index), abs(index - center)))
     # A small fluctuation in constant ambience gives no reason to move the cut.
     return best / rate if power(best) < power(center) / 4 else target
+
+
+def plan_cuts(audio, rate, gaps, frame, step, whole=()):
+    """Return frame-aligned cut times including zero and the exact end of the audio.
+
+    Print the same review notes for a dry run and an encode. A long pause can
+    straddle a protected boundary, or its quietest point can be the last cut.
+    In either case the next cut must still advance within this interval.
+    """
+    if not math.isfinite(frame) or frame <= 0:
+        raise ValueError("invalid frame duration")
+    if not math.isfinite(step) or step < 2 * frame:
+        raise ValueError("--minutes must give a finite duration of at least two video frames")
+    duration = len(audio) / rate
+    if not duration:
+        raise ValueError("empty audio")
+
+    def snap(t):
+        return round(round(t / frame) * frame, 3)
+
+    protected = set()
+    for spec in whole:
+        try:
+            start, end = map(float, spec.split("-"))
+            if not 0 <= start < end or not math.isfinite(end):
+                raise ValueError
+        except ValueError:
+            raise ValueError(f"--whole needs a range A-B with 0 <= A < B, got {spec!r}") from None
+        # A boundary within a frame of the end leaves no sliver after it.
+        start, end = (duration if duration - t < frame else t for t in (snap(start), snap(end)))
+        if end <= start:
+            raise ValueError(f"--whole {spec} contains no video frames")
+        protected.add((start, end))
+    if any(a[1] > b[0] for a, b in itertools.pairwise(sorted(protected))):
+        raise ValueError("--whole ranges must not overlap")
+    bounds = sorted({0.0, duration, *(t for span in protected for t in span)})
+    radius = min(30.0, step / 2)
+    cuts = [0.0]
+    for lo, hi in itertools.pairwise(bounds):
+        t = lo + step
+        while (lo, hi) not in protected and t < hi - step / 2:
+            near = [g for g in gaps if abs((g[0] + g[1]) / 2 - t) <= radius and cuts[-1] < (g[0] + g[1]) / 2 < hi]
+            if near:
+                a, b, cut, loud = choose_pause(audio, rate, near)
+                reason = f"pause {b - a:4.2f}s"
+                if loud is not None and loud >= 0:
+                    reason += f", sound in it {loud:+.0f} dB against the speech around it; review this cut"
+            else:
+                cut = quiet_cut(audio, rate, t, radius)
+                reason = "no detected pause; review this cut"
+            cut = snap(cut)
+            if not cuts[-1] < cut < hi:
+                cut = snap(t)
+                reason = "pause outside the available interval; review this cut"
+            if not cuts[-1] < cut < hi:
+                raise ValueError("--minutes is too short to advance the cut at millisecond precision")
+            cuts.append(cut)
+            print(f"  cut {cut:7.2f}s  ({reason}, target {t:.0f}s)")
+            t = cut + step
+        cuts.append(hi)
+        if hi < duration:
+            print(f"  cut {hi:7.2f}s  (--whole)")
+    return cuts

@@ -51,12 +51,11 @@ import sys
 import numpy as np
 
 import ass
-from core import bulk_of, part_dir, part_name, save_json, update_json
+from core import ROOT, bulk_of, load_json, part_dir, part_name, save_json, update_json
 import subs
 import subtitles
 from languages import LANGUAGES, pair_of
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
 W, H = subs.W, subs.H
 PUNCT = re.compile(r"[\s、。,.!?！？…・「」『』（）()〈〉《》≪≫～~ー—-]")
 
@@ -83,7 +82,7 @@ def context(work):
     for name in ("segments.json", "signs.json"):
         path = work / name
         if path.exists():
-            return json.loads(path.read_text(encoding="utf-8"))
+            return load_json(path)
     return {}
 
 
@@ -309,7 +308,7 @@ def preview(work, video, w, h, which=None, target=None):
     """The script's signs drawn into their frames, as delivered: preview-N.jpg sheets."""
     import cv2
 
-    script = json.loads((work / "script.json").read_text(encoding="utf-8"))
+    script = load_json(work / "script.json")
     signs = sorted(script.get("signs", []), key=lambda s: s["start"])
     if not signs:
         raise SystemExit(f"{part_name(work)}: no signs in script.json")
@@ -389,7 +388,7 @@ def dialogue_of(work, source=None):
     for name in ("script.json", "draft.json"):
         p = work / name
         if p.exists():
-            doc = json.loads(p.read_text(encoding="utf-8"))
+            doc = load_json(p)
             lines = doc.get("lines") or []
             return [(l["start"], l["end"], bare(l.get(src) or "")) for l in lines if l.get(src)]
     return []

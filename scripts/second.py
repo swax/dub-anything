@@ -24,7 +24,6 @@ Spanish, ~320 MB for Korean) download to VoiceStudio's model cache on first use.
 """
 
 import argparse
-import json
 import os
 import sys
 
@@ -34,12 +33,9 @@ import soundfile as sf
 from huggingface_hub import snapshot_download
 from scipy.signal import resample_poly
 
-from core import default_cache_dir, default_data_dir, part_dir
+from core import HF_CACHE, load_json, part_dir, segments_of, vocals_wav
 from languages import LANGUAGES, pair_of
 
-# Same resolution as core.py.
-JOBS = default_data_dir() / "dub_jobs"
-HF_CACHE = default_cache_dir()
 SR = 16000
 PAD = 0.15  # s around each line
 FLAG = 0.3
@@ -152,7 +148,7 @@ def main():
 
 def source_lang(clip):
     """The language a part speaks, as dub.py prep recorded it (core.langs)."""
-    return pair_of(json.loads((part_dir(clip) / "segments.json").read_text(encoding="utf-8")))[0]
+    return pair_of(segments_of(clip))[0]
 
 
 def decode(rec, audio):
@@ -176,14 +172,13 @@ def decode(rec, audio):
 
 
 def check(clip, spans, recs, lang, script, show_all):
-    job = json.loads((part_dir(clip) / "segments.json").read_text(encoding="utf-8"))["job_id"]
-    x, sr = sf.read(JOBS / job / "vocals.wav", dtype="float32")
+    x, sr = sf.read(vocals_wav(clip), dtype="float32")
     x = resample_poly(x.mean(1) if x.ndim > 1 else x, SR, sr).astype(np.float32)
     if spans:
         lines = [{**dict(zip(("start", "end"), map(float, s.split(":")))), lang: ""} for s in spans]
     else:
         name = "script.json" if script else "draft.json"
-        lines = json.loads((part_dir(clip) / name).read_text(encoding="utf-8"))["lines"]
+        lines = load_json(part_dir(clip) / name)["lines"]
     flagged = 0
     for i, line in enumerate(lines):
         a, b = max(0.0, line["start"] - PAD), line["end"] + PAD

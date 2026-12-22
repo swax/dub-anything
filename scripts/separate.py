@@ -24,29 +24,22 @@ voice (`dub.py fork`) shares them by hard link.
 """
 
 import argparse
-import json
 import pathlib
 import shutil
 import sys
 import tempfile
 
-from core import cache_root, default_data_dir, part_dir, save_json
+import core
 from gpulock import hold_gpu
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-# Same resolution as core.py / VoiceStudio's backend/core/config.py.
-JOBS = default_data_dir() / "dub_jobs"
-MODELS = cache_root() / "audio-separator"
+MODELS = core.cache_root() / "audio-separator"
 STEMS = ("vocals.wav", "no_vocals.wav")
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
 def job_dir(clip, job_id=None):
-    if job_id:
-        return JOBS / job_id
-    seg = json.loads((part_dir(clip) / "segments.json").read_text(encoding="utf-8"))
-    return JOBS / seg["job_id"]
+    return core.JOBS / job_id if job_id else core.vs_job(clip)
 
 
 def swap_in(src, dst):
@@ -95,28 +88,28 @@ def main():
 
     hold_gpu()
     rocm_settings(torch)
-    tmp = pathlib.Path(tempfile.mkdtemp(prefix="separate-"))
-    sep = Separator(model_file_dir=str(MODELS), output_dir=str(tmp), output_format="WAV")
-    sep.load_model(model_filename=args.model)
-    for clip in args.clips:
-        job = job_dir(clip, args.job)
-        mark = job / "separator.json"
-        if mark.exists() and json.loads(mark.read_text(encoding="utf-8")).get("model") == args.model:
-            print(f"{clip}: already separated with {args.model}")
-            continue
-        out = [tmp / f for f in sep.separate(str(job / "audio_hq.wav"))]
-        vocals = next(f for f in out if "(vocals)" in f.name.lower())
-        bed = next(f for f in out if f is not vocals)
-        for stem in STEMS:
-            keep = job / stem.replace(".wav", ".htdemucs.wav")
-            if not keep.exists() and (job / stem).exists() and not mark.exists():
-                shutil.copy2(job / stem, keep)  # htdemucs's, from VoiceStudio's own separation
-        swap_in(vocals, job / "vocals.wav")
-        swap_in(bed, job / "no_vocals.wav")
-        save_json(mark, {"model": args.model}, indent=None)  # in one step: it says the stems are in
-        kept = (job / "vocals.htdemucs.wav").exists()
-        print(f"{clip}: stems from {args.model}" + (" (htdemucs kept as *.htdemucs.wav)" if kept else ""))
-    shutil.rmtree(tmp, ignore_errors=True)
+    with tempfile.TemporaryDirectory(prefix="separate-", ignore_cleanup_errors=True) as folder:
+        tmp = pathlib.Path(folder)
+        sep = Separator(model_file_dir=str(MODELS), output_dir=str(tmp), output_format="WAV")
+        sep.load_model(model_filename=args.model)
+        for clip in args.clips:
+            job = job_dir(clip, args.job)
+            mark = job / "separator.json"
+            if core.load_json(mark, {}).get("model") == args.model:
+                print(f"{clip}: already separated with {args.model}")
+                continue
+            out = [tmp / f for f in sep.separate(str(job / "audio_hq.wav"))]
+            vocals = next(f for f in out if "(vocals)" in f.name.lower())
+            bed = next(f for f in out if f is not vocals)
+            for stem in STEMS:
+                keep = job / stem.replace(".wav", ".htdemucs.wav")
+                if not keep.exists() and (job / stem).exists() and not mark.exists():
+                    shutil.copy2(job / stem, keep)  # htdemucs's, from VoiceStudio's own separation
+            swap_in(vocals, job / "vocals.wav")
+            swap_in(bed, job / "no_vocals.wav")
+            core.save_json(mark, {"model": args.model}, indent=None)  # in one step: it says the stems are in
+            kept = (job / "vocals.htdemucs.wav").exists()
+            print(f"{clip}: stems from {args.model}" + (" (htdemucs kept as *.htdemucs.wav)" if kept else ""))
 
 
 if __name__ == "__main__":

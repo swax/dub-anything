@@ -6,6 +6,17 @@ import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 from energy import levels
+from onsets import active_frames
+
+
+class OnsetTests(unittest.TestCase):
+    def test_silent_and_short_recordings_have_no_activity(self):
+        self.assertFalse(active_frames(np.zeros(1000), 1000).any())
+        self.assertEqual(len(active_frames(np.ones(19), 1000)), 0)
+
+    def test_counts_the_last_complete_frame_and_ignores_a_partial_frame(self):
+        samples = np.repeat([0.01, 0.1, 1.0], 20)
+        np.testing.assert_array_equal(active_frames(np.r_[samples, 1.0], 1000), [False, True, True])
 
 
 class LevelsTests(unittest.TestCase):

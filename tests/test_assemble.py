@@ -107,6 +107,18 @@ class SubtitlePacketChecks(unittest.TestCase):
 
 
 class AssemblyLayoutTests(unittest.TestCase):
+    def test_return_to_original_audio_ignores_previous_mix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            part = {"name": "sample-01", "file": str(root / "original.mp4")}
+            original = pathlib.Path(part["file"])
+            original.touch()
+            mix = root / "sample-01.en.mp4"
+            mix.touch()
+            with patch.object(assemble, "out_dir", return_value=root), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(assemble.part_audio(part, {}, {"lines": [{}]}, "en"), mix)
+                self.assertEqual(assemble.part_audio(part, {}, {"lines": []}, "en"), original)
+
     def test_original_audio_signs_keep_the_job_language_without_prep(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
