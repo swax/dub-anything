@@ -98,22 +98,18 @@ import argparse
 import contextlib
 import hashlib
 import json
-import math
 import os
 import pathlib
 import re
 import shutil
-import stat
 import subprocess
 import sys
 import time
 
-import ass
-import ambience
 import backend
 import core
 import gpu
-import gpulock
+import job_storage
 import subtitles
 from core import (
     RESULT_ENV,
@@ -134,9 +130,10 @@ from core import (
     voice_part,
     without_remarks,
 )
+from directed_script import ACTOR_RENDER, derived_script, mark_ready, ready_problems, subtitles_only
+from fileops import file_sha256, try_lock
 from languages import LANGUAGES, NAMES, PAIR, PAIRS
-from lengths import FILL_SPEED, actor_ends, speech_length
-from references import fallback_voice
+from lengths import actor_ends, speech_length
 from voicecast import cast_of, line_id, load_voices, voice_sig
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -164,31 +161,10 @@ SECOND = UV + [
     "python",
     "scripts/second.py",
 ]
-if sys.platform == "darwin" or ROCM_TORCH:  # onnxruntime-gpu is NVIDIA-only
-    SUBS = UV + [
-        "--python",
-        "3.12",
-        "--with",
-        "rapidocr",
-        "--with",
-        "onnxruntime",
-        "python",
-        "scripts/subs.py",
-    ]
-else:
-    SUBS = UV + [
-        "--python",
-        "3.12",
-        "--with",
-        "rapidocr",
-        "--with",
-        "onnxruntime-gpu[cuda,cudnn]",
-        "python",
-        "scripts/subs.py",
-    ]
+# onnxruntime-gpu is NVIDIA-only.
+OCR_RUNTIME = "onnxruntime" if sys.platform == "darwin" or ROCM_TORCH else "onnxruntime-gpu[cuda,cudnn]"
+SUBS = UV + ["--python", "3.12", "--with", "rapidocr", "--with", OCR_RUNTIME, "python", "scripts/subs.py"]
 SIGNS = SUBS[:-1] + ["scripts/signs.py"]
-AMERICAN_RENDER = {"line_ref": False, "fill": True, "dips": False, "cast_lines": False, "voice": "american"}
-ACTOR_RENDER = {"line_ref": True, "fill": True, "dips": True, "cast_lines": True, "voice": "actor"}
 ENV = {**backend.full_env(), "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
 GPU_FULL = re.compile(r"out of memory|Generation failed", re.I)  # the backend's cache filled the card
 BACKEND_RESTART = [PY, "scripts/backend.py", "restart"]
@@ -213,6 +189,8 @@ def load_job(slug, flat_ok=False):
     job = load_json(job_file(slug))
     if not job:
         raise SystemExit(f"no job {slug!r} (scripts/dub_anything.py new <video>)")
+    if job.get("slug") != slug:
+        raise SystemExit(f"{slug}: job.json belongs to another job")
     if job_layout(slug) == "flat" and not flat_ok:
         raise SystemExit(f"{slug}: {FLAT}")
     # The job's cast is the one every tool reads and writes, here and in the tools it starts.
@@ -243,11 +221,6 @@ def job_langs(job):
     return tuple(job.get("langs", PAIR))
 
 
-def subtitles_only(job):
-    """A job with no voices subtitles its video: nothing is cloned or rendered."""
-    return not job["voices"]
-
-
 def parts(job):
     pj = load_json(split_dir(job["slug"]) / "parts.json")
     return pj["parts"] if pj else []
@@ -276,8 +249,8 @@ def load_script(name):
 def write_json(path, data):
     """Write a file only when its contents change, and then in one step (core.save_json)."""
     text = json.dumps(data, ensure_ascii=False, indent=1)
-    if not path.exists() or path.read_text(encoding="utf-8") != text:
-        save_json(path, data)
+    if core.read_text(path) != text:
+        core.save_text(path, text)
 
 
 def job_dir_of(name):
@@ -501,25 +474,6 @@ def ready(p):
     return script is not None and (not script["lines"] or bool(script.get("ready")))
 
 
-def derived_script(script, voice):
-    """The script a voice renders from: the director's, with "text_us" for the American voice."""
-    if voice == "actor":
-        return script
-    s = {k: v for k, v in script.items() if k not in ("ready", "render")}
-    s["lines"] = []
-    for line in script["lines"]:
-        spoken = dict(line)
-        if "text_us" in spoken:
-            # The American voice may say something entirely different.
-            spoken["text"] = spoken.pop("text_us")
-            spoken.pop("subtitle", None)
-        s["lines"].append(spoken)
-    s["render"] = dict(AMERICAN_RENDER)
-    if "ambience" in script.get("render", {}):
-        s["render"]["ambience"] = script["render"]["ambience"]
-    return s
-
-
 def variant(job, p, voice):
     """The voice's work folder for part p, set up (script, VoiceStudio job, stems); None if it isn't ready."""
     name = voice_part(p["name"], voice)
@@ -626,7 +580,8 @@ def cast_changed(st, script):
     if "qa_take_hashes" not in st:
         return False
     try:
-        return set(st["qa_take_hashes"]) != {line_id(line) for line in script["lines"]}
+        voices = load_voices()
+        return set(st["qa_take_hashes"]) != {line_id(line, voices) for line in script["lines"]}
     except KeyError:  # a voice the script names is gone from the cast
         return True
 
@@ -670,18 +625,23 @@ def current_take_hashes(name, script):
         raise ValueError(f"{name}: missing current take job metadata")
     target = langs(name)[1]
     result = {}
+    voices = load_voices()
     for line in script["lines"]:
-        lid = line_id(line)
+        lid = line_id(line, voices)
         path = take_wav(segment["job_id"], lid, target)
         try:
             before = path.stat()
-            raw = path.read_bytes()
+            digest = file_sha256(path)
             after = path.stat()
         except OSError as error:
             raise ValueError(f"{name}: missing or unreadable current take {lid}: {path}") from error
-        if not raw or (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+        if (
+            not before.st_size
+            or not os.path.samestat(before, after)
+            or (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns)
+        ):
             raise ValueError(f"{name}: empty or changing current take {lid}: {path}")
-        result[lid] = hashlib.sha256(raw).hexdigest()
+        result[lid] = digest
     return result
 
 
@@ -904,116 +864,20 @@ def adopt_fingerprints(job, ps):
         save_job(job)
 
 
-def file_sha256(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def publish(job, delivered, earlier=None):
     """Publish a verified library copy. Two jobs can have the same source or destination."""
     if not job.get("original"):
         return None
-    with open(core.WORK / "publish.lock", "a+") as lock:
-        while True:
-            try:
-                gpulock._try_lock(lock)
-                break
-            except BlockingIOError:
-                time.sleep(1)
-            except PermissionError:
-                if os.name != "nt":
-                    raise
-                time.sleep(1)  # Windows reports a held byte-range lock as EACCES.
-        try:
-            return _publish(job, pathlib.Path(delivered), earlier)
-        except OSError as error:
-            problem(job, f"library publication failed: {error}")
-            return None
-
-
-def _publish(job, delivered, earlier):
-    original = pathlib.Path(job["original"])
-    folder = original.parent
-    # Only new dub jobs have a fingerprint of the library input from intake.
-    intake = job.get("original_sha256")
-    video = folder / delivered.name
-    if intake:
-        video = (
-            original if original.suffix.lower() == delivered.suffix.lower() else original.with_suffix(delivered.suffix)
-        )
-    sidecars = sorted(
-        f
-        for f in delivered.parent.iterdir()
-        if f != delivered and f.name.startswith(delivered.stem + ".") and (not intake or f.suffix in {".srt", ".ass"})
-    )
-    before = {pathlib.Path(f["path"]): f["sha256"] for f in (earlier or {}).get("files", [])}
-    if intake:
-        before.setdefault(original, intake)
-
-    def target_state(target, digest):
-        if target.is_symlink():
-            problem(job, f"refusing to replace a link at {target}")
-            return False, False
-        current = file_sha256(target) if target.exists() else None
-        if current is not None and current not in (digest, before.get(target)):
-            problem(job, f"the library file at {target} differs from this job's input or previous delivery")
-            return False, False
-        return True, current == digest
-
-    # Find conflicts in every destination before publishing any file. A sidecar
-    # conflict must not leave an unrecorded video that prevents the next attempt.
-    planned = [(delivered, video, file_sha256(delivered))]
-    planned += [(f, folder / (video.stem + f.name[len(delivered.stem) :]), file_sha256(f)) for f in sidecars]
-    remove_original = intake and video != original
-    if remove_original and not target_state(original, intake)[0]:
+    try:
+        published = job_storage.publish(job, delivered, earlier)
+    except job_storage.PublicationConflict as error:
+        problem(job, str(error))
         return None
-    if intake and not original.exists() and not video.exists():
-        problem(job, f"library input is missing: {original}")
+    except OSError as error:
+        problem(job, f"library publication failed: {error}")
         return None
-    if not all(target_state(target, digest)[0] for _, target, digest in planned):
-        return None
-    files = []
-    for f, target, digest in planned:
-        allowed, identical = target_state(target, digest)
-        if not allowed:
-            return None
-        if not identical:
-            tmp = folder / f".{f.name}.{os.getpid()}.{time.time_ns()}.partial"
-            try:
-                shutil.copy2(f, tmp)
-                if file_sha256(tmp) != digest:
-                    problem(job, f"the library copy of {f.name} doesn't match the delivery")
-                    return None
-                # Copying a large video takes time: check the destination again.
-                allowed, identical = target_state(target, digest)
-                if not allowed:
-                    return None
-                if not identical:
-                    os.replace(tmp, target)
-            finally:
-                tmp.unlink(missing_ok=True)
-        files.append({"path": str(target), "sha256": digest, "size": target.stat().st_size})
-    if remove_original and original.exists():
-        # The container changed. Both paths must still match before retiring the input.
-        source_stat = original.stat()
-        if not target_state(original, intake)[0]:
-            return None
-        if file_sha256(video) != files[0]["sha256"]:
-            problem(job, f"the published video changed during delivery: {video}")
-            return None
-        latest = original.stat()
-        if not os.path.samestat(source_stat, latest) or (source_stat.st_mtime_ns, source_stat.st_size) != (
-            latest.st_mtime_ns,
-            latest.st_size,
-        ):
-            problem(job, f"the library input changed during delivery: {original}")
-            return None
-        original.unlink()
-    log(f"published {files[0]['path']} (SHA-256 checked)")
-    return {"path": files[0]["path"], "files": files, "at": time.strftime("%Y-%m-%d %H:%M")}
+    log(f"published {published['path']} (SHA-256 checked)")
+    return published
 
 
 def verify_part(name, script, st):
@@ -1217,8 +1081,9 @@ def report(job, ps, quiet=False):
             seg = load_json(part_dir(name) / "segments.json")
             if seg and st.get("stage") == "final":
                 lines = load_json(part_dir(name) / "script.json")["lines"]
+                voices = load_voices()
                 for line, end in zip(lines, actor_ends(seg["job_id"], lines)):
-                    wav = take_wav(seg["job_id"], line_id(line), langs(name)[1])
+                    wav = take_wav(seg["job_id"], line_id(line, voices), langs(name)[1])
                     if end is not None and wav.exists():
                         timing[voice].append(end - speech_length(wav))
     if problems:
@@ -1364,128 +1229,15 @@ def cmd_new(args):
     )
 
 
-def ready_problems(script, voices=None, american=False, actor=True):
-    """Clear structural failures before a ready mark can queue a render.
-
-    None for voices means subtitles only. Overlap and cue order are directing
-    choices. Each spoken occurrence needs its own ID in the backend request.
-    """
-    if not isinstance(script, dict):
-        return ["script must be an object"]
-
-    def finite(value):
-        try:
-            return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-        except OverflowError:
-            return False
-
-    problems = []
-    if "render" in script and not isinstance(script["render"], dict):
-        problems.append("render must be an object")
-    elif isinstance(script.get("render"), dict) and "ref_prefix" in script["render"]:
-        if not isinstance(script["render"]["ref_prefix"], bool):
-            problems.append("render.ref_prefix must be true or false")
-    mode = script.get("render", {})
-    if isinstance(mode, dict) and "ambience" in mode:
-        try:
-            ambience.validate(mode["ambience"])
-            if mode["ambience"] and (voices is None or not script.get("lines")):
-                problems.append("render.ambience needs spoken dub lines")
-        except ValueError as error:
-            problems.append(str(error))
-    if isinstance(mode, dict) and "fallback_voices" in mode:
-        mapping = mode["fallback_voices"]
-        if not isinstance(mapping, dict):
-            problems.append("render.fallback_voices must be an object")
-        else:
-            for key, selected in mapping.items():
-                if not isinstance(key, str) or not isinstance(selected, str) or not selected.strip():
-                    problems.append("render.fallback_voices must map voice keys to nonblank voice keys")
-                elif voices is not None:
-                    try:
-                        if key not in voices:
-                            raise ValueError("source voice is absent from voices.json")
-                        fallback_voice({"voice": key}, mode, voices)
-                    except ValueError as error:
-                        problems.append(f"render.fallback_voices[{key}]: {error}")
-    for field in ("lines", "captions"):
-        if field not in script and field != "lines":
-            continue
-        entries = script.get(field)
-        if not isinstance(entries, list):
-            problems.append(f"{field} must be a list")
-            continue
-        for i, line in enumerate(entries):
-            label = f"{field}[{i}]"
-            if not isinstance(line, dict):
-                problems.append(f"{label} must be an object")
-                continue
-            times = []
-            for key in ("start", "end"):
-                value = line.get(key)
-                valid = finite(value)
-                if not valid:
-                    problems.append(f"{label}.{key} must be a finite number")
-                times.append(valid)
-            if all(times) and (line["start"] < 0 or line["end"] <= line["start"]):
-                problems.append(f"{label} needs 0 <= start < end")
-            if field == "lines" and "actor_end" in line:
-                if not finite(line["actor_end"]) or (
-                    all(times) and not line["start"] < line["actor_end"] <= line["end"]
-                ):
-                    problems.append(f"{label}.actor_end must be a finite time inside the line's window")
-            if field == "lines" and "ref_prefix" in line and not isinstance(line["ref_prefix"], bool):
-                problems.append(f"{label}.ref_prefix must be true or false")
-            if field == "lines" and "speed" in line:
-                if not finite(line["speed"]) or not FILL_SPEED[0] <= line["speed"] <= FILL_SPEED[1]:
-                    problems.append(f"{label}.speed must be finite and between {FILL_SPEED[0]} and {FILL_SPEED[1]}")
-            if not isinstance(line.get("text"), str):
-                problems.append(f"{label}.text must be text")
-            elif field == "lines" and not line["text"].strip():
-                problems.append(f"{label}.text must be nonblank text")
-            if "subtitle" in line and (not isinstance(line["subtitle"], str) or not line["subtitle"].strip()):
-                problems.append(f"{label}.subtitle must be nonblank text")
-            if field == "lines" and voices is not None:
-                voice = line.get("voice")
-                if not isinstance(voice, str) or voice not in voices:
-                    problems.append(f"{label}.voice must name a key in voices.json")
-                elif "fallback_voice" in line:
-                    try:
-                        fallback_voice(line, mode if isinstance(mode, dict) else {}, voices)
-                    except ValueError as error:
-                        problems.append(f"{label}.fallback_voice: {error}")
-                if american and "text_us" in line:
-                    if not isinstance(line["text_us"], str) or not line["text_us"].strip():
-                        problems.append(f"{label}.text_us must be nonblank text")
-    if "subtitle_layout" in script:
-        problems += ass.layout_problems(script["subtitle_layout"])
-    if "signs" in script:
-        problems += ass.sign_problems(script["signs"])
-    if not problems and voices is not None:
-        for variant, enabled in (("actor", actor), ("american", american)):
-            if not enabled:
-                continue
-            seen = {}
-            for i, line in enumerate(derived_script(script, variant)["lines"]):
-                lid = line_id(line, voices)
-                if lid in seen:
-                    problems.append(
-                        f"{variant} lines[{i}] shares a take ID with lines[{seen[lid]}]; give the repeat a distinct take number"
-                    )
-                else:
-                    seen[lid] = i
-    return problems
-
-
 def cmd_ready(args):
     job = load_job(args.slug)
-    names = {p["name"][-2:]: p["name"] for p in parts(job)}
+    names = {p["name"].rsplit("-", 1)[-1]: p["name"] for p in parts(job)}
     voices = None if subtitles_only(job) else load_voices()
     if voices is not None and not isinstance(voices, dict):
         raise SystemExit("voices.json must be an object keyed by voice name")
     pending = []
     for nn in args.parts:
-        name = names.get(f"{int(nn):02d}")
+        name = names.get(f"{nn:02d}")
         try:
             script = load_json(part_dir(name) / "script.json") if name else None
         except json.JSONDecodeError as exc:
@@ -1499,18 +1251,6 @@ def cmd_ready(args):
     for name, script in pending:
         mark_ready(name, script)
         print(f"{name}: ready")
-
-
-def mark_ready(name, checked):
-    """Set a part's ready mark on the script that was checked: if the file was saved
-    again since, what it holds now wasn't checked, and it is left without the mark."""
-
-    def mark(current):
-        if current != checked:
-            raise SystemExit(f"{name}: script.json changed while it was checked: not marked ready, check it again")
-        return None if current.get("ready") else {**current, "ready": True}
-
-    update_json(part_dir(name) / "script.json", mark)
 
 
 def cmd_hold(args):
@@ -1601,19 +1341,16 @@ def only_run(slug, what="run"):
     home.mkdir(parents=True, exist_ok=True)
     with open(home / "run.lock", "a+") as lock:
         try:
-            gpulock._try_lock(lock)
-        except OSError:
+            try_lock(lock)
+        except BlockingIOError:
             owner = load_json(home / "run.owner", {})
             who = f" ({owner['what']}, pid {owner['pid']}, since {owner['since']})" if owner else ""
             raise SystemExit(
                 f"{slug}: another dub_anything.py is working on this job{who}: "
                 f"follow it with status {slug}, or stop it before starting another"
             ) from None
-        try:
-            save_json(home / "run.owner", {"what": what, "pid": os.getpid(), "since": time.strftime("%m-%d %H:%M")})
-            yield
-        finally:
-            gpulock._unlock(lock)
+        save_json(home / "run.owner", {"what": what, "pid": os.getpid(), "since": time.strftime("%m-%d %H:%M")})
+        yield
 
 
 def cmd_run(args):
@@ -1760,139 +1497,17 @@ def cmd_report(args):
     report(job, parts(job))
 
 
-def bulk_folders(slug):
-    """A job's own regenerable folders: its bulk/, or for a job made before bulk/
-    (core.job_layout) what has gone there since: media/, logs/ and each part's
-    references, takes and sign sheets (core.BULKY)."""
-    home = job_dir(slug)
-    if job_layout(slug) != "folder":
-        return [bulk_dir(slug)]
-    nested = [part / sub for part in sorted((home / "parts").glob("*")) for sub in core.BULKY]
-    return [home / "media", home / "logs"] + nested
-
-
-def disposable(job):
-    """What a job can make again: its bulk/ (bulk_folders) and VoiceStudio's folders
-    for its parts (every <slug>-... folder, a re-prep's included). Slugs have no
-    hyphen, so another job's folders never match."""
-    slug = job["slug"]
-    return [d for d in bulk_folders(slug) if d.exists()] + sorted(core.JOBS.glob(f"{slug}-*"))
-
-
-def tree_size(paths):
-    """Bytes under the paths, a file hard-linked twice counted once."""
-    seen, total = set(), 0
-    for root in paths:
-        root = pathlib.Path(root)
-        files = [root] if root.is_file() else (pathlib.Path(d) / f for d, _, fs in os.walk(root) for f in fs)
-        for f in files:
-            try:
-                st = os.stat(f, follow_symlinks=False)
-            except OSError:
-                continue
-            if (st.st_dev, st.st_ino) not in seen:
-                seen.add((st.st_dev, st.st_ino))
-                total += st.st_size
-    return total
-
-
-def gib(n):
-    return f"{n / 2**30:.2f} GiB"
-
-
 def cmd_cleanup(args):
-    """List what a delivered job keeps and what it can delete; with --delete, delete it.
-    Kept: everything at the top of work/jobs/<slug>/ (scripts, states, the cast, notes,
-    scratch, the report) and the dub published in the library. Deleted: the job's
-    bulk/ (the source copy, split parts and renders, per-line references, kept takes,
-    sign sheets, logs) and VoiceStudio's folders for its parts. Before deleting, the
-    published files are checked against the hashes recorded when they were published:
-    a dub that exists only in bulk/ is deleted only with --force."""
     job = load_job(args.slug)
-    slug = job["slug"]
-    home = job_dir(slug)
-    own = bulk_folders(slug)
-    keep = sorted(p for p in home.iterdir() if p not in own)
-    # An earlier layout keeps a part's regenerable folders inside the part's own.
-    nested = [d for d in own if d.parent != home and d.exists()]
-    print(f"{slug}: keep {gib(tree_size(keep) - tree_size(nested))} in {home}:")
-    print("  " + "  ".join(p.name + ("/" if p.is_dir() else "") for p in keep))
-    done = job.get("delivered") or {}
-    safe = bool(done.get("published"))
-    for f in (done.get("published") or {}).get("files", []):
-        ok = pathlib.Path(f["path"]).exists() and file_sha256(f["path"]) == f["sha256"]
-        safe &= ok
-        print(f"  {f['path']}: " + ("published, SHA-256 matches" if ok else "MISSING OR CHANGED since publishing"))
-    if not done:
-        print("  not delivered yet")
-    elif not done.get("published"):
-        print(f"  the dub was not published in the library: {done['path']} is the only copy")
-    drop = disposable(job)
-    sizes = {d: tree_size([d]) for d in drop}
-    print(f"delete {gib(sum(sizes.values()))}:")
-    backend = [d for d in drop if d.parent == core.JOBS]
-    for d in drop:
-        if d not in backend and d not in nested:
-            print(f"  {d}  {gib(sizes[d])}")
-    if nested:
-        names = ", ".join(f"{sub}/" for sub in core.BULKY)
-        print(f"  {home / 'parts'}: {len(nested)} folders ({names})  {gib(sum(sizes[d] for d in nested))}")
-    if backend:
-        names = f"{backend[0].name}" + (f" ... {backend[-1].name}" if len(backend) > 1 else "")
-        n = sum(sizes[d] for d in backend)
-        print(f"  {core.JOBS}: {len(backend)} VoiceStudio folders, {names}  {gib(n)}")
     if not args.delete:
-        print("nothing deleted: --delete deletes these" + ("" if safe else " (with --force, see above)"))
-        return 0
-    if not safe and not args.force:
-        raise SystemExit("not deleting: the dub isn't verified in the library (--force deletes anyway)")
-    with only_run(slug, "cleanup --delete"):  # not under a run that is still using them
-        return delete_bulk(job, drop, own, sizes)
-
-
-def path_crosses_link(path):
-    """Reject redirected ancestors, while allowing Windows short names and case aliases."""
-    path = pathlib.Path(path).absolute()
-    try:
-        for current in (path, *path.parents):
-            info = current.lstat()
-            if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
-                return True  # FILE_ATTRIBUTE_REPARSE_POINT includes Windows junctions.
-    except OSError:
-        return True  # A path we cannot verify is never a deletion target.
-    return False
-
-
-def delete_bulk(job, drop, own, sizes):
-    slug = job["slug"]
-    own_targets = {d.resolve() for d in own if not path_crosses_link(d)}
-    backend_root = None if path_crosses_link(core.JOBS) else core.JOBS.resolve()
-
-    def writable(func, path, _):
-        os.chmod(path, 0o666)  # Windows refuses to delete a read-only file
-        func(path)
-
-    failed = []
-    for d in drop:
-        # Only the job's own folders, never through a link to somewhere else.
-        target = None if path_crosses_link(d) else d.resolve()
-        mine = target in own_targets or (
-            target is not None and target.parent == backend_root and target.name.startswith(f"{slug}-")
-        )
-        if not mine:
-            failed.append(f"{d}: not one of the job's own folders")
-            continue
-        try:
-            shutil.rmtree(target, onerror=writable)
-        except OSError as error:
-            failed.append(f"{d}: {error}")
-    freed = sum(n for d, n in sizes.items() if not d.exists())
-    job["cleaned"] = {"at": time.strftime("%Y-%m-%d %H:%M"), "freed": freed}
-    save_job(job)
-    print(f"deleted {gib(freed)}")
-    for line in failed:
-        print(f"  not deleted: {line}")
-    return 1 if failed else 0
+        return job_storage.cleanup(job)
+    with only_run(args.slug, "cleanup --delete"):
+        # A run may have finished since the first lookup. Check its latest
+        # publication and calculate the deletion list under the same lock.
+        job = load_job(args.slug)
+        result = job_storage.cleanup(job, delete=True, force=args.force)
+        save_job(job)
+        return result
 
 
 def main():
@@ -1959,7 +1574,7 @@ def main():
     h.set_defaults(fn=cmd_hold)
     c = sub.add_parser("ready")
     c.add_argument("slug")
-    c.add_argument("parts", nargs="+")
+    c.add_argument("parts", type=int, nargs="+")
     c.set_defaults(fn=cmd_ready)
     args = ap.parse_args()
     sys.exit(args.fn(args) or 0)

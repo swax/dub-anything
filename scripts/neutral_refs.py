@@ -9,11 +9,12 @@ use render.fallback_voices to keep own-line conditioning and casting unchanged.
 """
 
 import argparse
-import hashlib
 import json
 import math
 from pathlib import Path
 import statistics
+
+from fileops import file_sha256, save_checkpoint
 
 FLOORS = {"pitch": 1.0, "effort": 1.0, "level": 1.5, "pitch_range": 1.0, "level_range": 1.5, "rate": 0.5}
 WEIGHTS = {"pitch": 1.0, "effort": 1.0, "level": 0.25, "pitch_range": 0.5, "level_range": 0.25, "rate": 0.5}
@@ -253,8 +254,7 @@ def main():
                 identity[key] = float(vector @ match)
         report["verification"] = {"heard": heard, "cer": error, "family_reference_similarity": identity}
         if error > 0.25 or not identity or max(identity.values()) < 0.5:
-            args.out.parent.mkdir(parents=True, exist_ok=True)
-            args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            save_checkpoint(args.out, report)
             raise SystemExit("selected source needs director review: transcript or speaker verification failed")
         spec = {
             "from": picked["part"],
@@ -278,11 +278,10 @@ def main():
         report["built"] = dict(
             key=args.key,
             path=str(path),
-            sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+            sha256=file_sha256(path),
             seconds=picked["duration"],
         )
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    save_checkpoint(args.out, report)
     print(
         json.dumps(
             {"selected": picked, "built": report.get("built"), "report": str(args.out)}, ensure_ascii=False, indent=2

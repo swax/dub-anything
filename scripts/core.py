@@ -13,6 +13,7 @@ import re
 import sys
 import time
 
+from fileops import save_text
 from gpu import rocm_env
 from languages import PAIR, pair_of
 
@@ -273,6 +274,8 @@ def patch_av_open():
         import av
 
         orig_open = av.open
+        if getattr(orig_open, "_dub_metadata_compat", False):
+            return
 
         def _compat_open(*args, **kwargs):
             if "metadata_errors" in kwargs:
@@ -283,6 +286,7 @@ def patch_av_open():
                     return orig_open(*args, **kwargs)
             return orig_open(*args, **kwargs)
 
+        _compat_open._dub_metadata_compat = True
         av.open = _compat_open
     except Exception:
         pass
@@ -355,6 +359,19 @@ def langs(name):
 _langs = {}
 
 
+def selected_indices(spec, count):
+    """Explicit zero-based line indices; absence keeps the normal full-part path."""
+    if spec is None:
+        return None
+    try:
+        selected = {int(value) for value in spec.split(",")}
+    except ValueError as error:
+        raise ValueError("--only needs comma-separated zero-based line indices") from error
+    if not selected or any(i < 0 or i >= count for i in selected):
+        raise ValueError("--only line index is outside this script")
+    return selected
+
+
 def said(line, src):
     """A line's original words: its field named for the source language."""
     return line.get(src) or ""
@@ -384,32 +401,6 @@ def read_text(path):
 def load_json(path, default=None):
     text = read_text(path)
     return default if text is None else json.loads(text)
-
-
-def save_text(path, text, newline=None):
-    """Write a file so a reader sees the old one or the new one, never part of one:
-    the runner, the director and the tools read each other's files while they work,
-    and a write cut short would otherwise leave a file that stops the next reader, or
-    one whose being there says a step is done. `newline` is open()'s."""
-    path = pathlib.Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f"{path.name}.{os.getpid()}.{time.time_ns()}.tmp")
-    try:
-        with temporary.open("w", encoding="utf-8", newline=newline) as stream:
-            stream.write(text)
-            stream.flush()
-            os.fsync(stream.fileno())
-        # Windows refuses the swap while a reader or a scanner has the file open.
-        for pause in (0.02, 0.05, 0.1, 0.25, 0.5, None):
-            try:
-                temporary.replace(path)
-                return
-            except PermissionError:
-                if pause is None:
-                    raise
-                time.sleep(pause)
-    finally:
-        temporary.unlink(missing_ok=True)
 
 
 def save_json(path, value, indent=1):

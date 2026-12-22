@@ -25,6 +25,8 @@ import subprocess
 import sys
 import time
 
+from fileops import file_sha256 as local_sha
+
 PIECE = 48 << 20
 TRIES = 6
 BLOCK = 1 << 20
@@ -56,17 +58,6 @@ class Box:
         q = shlex.quote(path)
         out = self.run(f"if [ -f {q} ]; then sha256sum < {q}; else echo none; fi", attempt, check=True).stdout.split()
         return None if out[0] == b"none" else out[0].decode()
-
-
-def local_sha(path, start=0, count=None):
-    digest = hashlib.sha256()
-    with open(path, "rb") as f:
-        f.seek(start)
-        left = float("inf") if count is None else count
-        while left > 0 and (block := f.read(int(min(BLOCK, left)))):
-            digest.update(block)
-            left -= len(block)
-    return digest.hexdigest()
 
 
 def pieces(size):

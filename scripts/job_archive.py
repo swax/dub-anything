@@ -28,7 +28,7 @@ import tarfile
 import tempfile
 
 import core
-from transfer import local_sha
+from fileops import file_sha256
 
 FILES = ("job.json", "report.md", "voices.json", "profiles.json", "NOTES.md")
 FOLDERS = ("voices", "parts", "scratch", "bulk/logs")
@@ -120,7 +120,7 @@ def pack(slug, exclude=()):
             tar.add(path, arcname=name, recursive=False, filter=anonymous)
             count += 1
     os.replace(working, out)
-    print(f"{count} files, {out.stat().st_size / 1e6:.0f} MB\n{local_sha(out)}  {out}")
+    print(f"{count} files, {out.stat().st_size / 1e6:.0f} MB\n{file_sha256(out)}  {out}")
     return out
 
 
@@ -131,7 +131,7 @@ def check_name(name):
 
 def unpack(archive, sha, folder):
     """Extract a checked archive into an empty folder."""
-    if local_sha(archive) != sha.lower():
+    if file_sha256(archive) != sha.lower():
         raise ValueError("the archive doesn't match that SHA-256")
     with tarfile.open(archive, "r:") as tar:
         entries = tar.getmembers()
@@ -167,7 +167,7 @@ def install(slug, archive, sha, dest=None):
                 results["new"] += 1
             elif not target.is_file():
                 raise ValueError(f"{target} isn't a file")
-            elif local_sha(target) == local_sha(path):
+            elif file_sha256(target) == file_sha256(path):
                 results["unchanged"] += 1
                 continue
             elif stays_local(name):

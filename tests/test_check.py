@@ -51,7 +51,6 @@ class Part:
         output = io.StringIO()
         with (
             patch.object(core, "WORK", self.root),
-            patch.object(core, "WORK", self.root),
             patch.object(check, "job_of", return_value=self.job),
             patch.object(check.edges, "analyse", side_effect=lambda n, a: self.edge_calls.append(a) or ([], [], [])),
             patch.object(check.tails, "rows", return_value=[]),

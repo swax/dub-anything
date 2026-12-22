@@ -133,7 +133,7 @@ class RecordedFingerprintTests(unittest.TestCase):
             patch.object(runner, "job_dir_of", return_value=None),
             patch.object(runner, "load_job", return_value=self.job),
             patch.object(runner, "save_job", side_effect=lambda job: self.saved.append(copy.deepcopy(job))),
-            patch.object(runner, "line_id", side_effect=lambda line: self.ids[line["voice"]]),
+            patch.object(runner, "line_id", side_effect=lambda line, voices: self.ids[line["voice"]]),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)

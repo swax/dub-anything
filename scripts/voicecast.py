@@ -10,10 +10,9 @@ patches a name once, where it lives.
 
 import hashlib
 import json
-import sys
-import time
 
 import core
+from fileops import exclusive_lock
 
 
 def load_voices():
@@ -67,26 +66,10 @@ def update_voices(change):
     and write it back: directors working on a show in parallel may add voices at the
     same time. A borrowed cast is read, never written."""
     path = core.voices_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path.with_suffix(".lock"), "a+") as lock:
-        while True:
-            try:
-                lock.seek(0)
-                if sys.platform == "win32":
-                    import msvcrt
-
-                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-                else:
-                    import fcntl
-
-                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except OSError:
-                time.sleep(0.2)
+    with exclusive_lock(path.with_suffix(".lock")):
         voices = core.load_json(path, {})
         result = change(voices)
         core.save_json(path, voices)  # in one step, and patient with a reader that has it open
-        # Closing the file releases the lock.
     return result
 
 

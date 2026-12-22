@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -40,7 +41,7 @@ class CurrentTakeGateTests(unittest.TestCase):
         self.wav("Lsecond").write_bytes(b"second checked speech")
         for patcher in (
             patch.object(core, "WORK", self.root),
-            patch.object(runner, "line_id", side_effect=lambda line: line["id"]),
+            patch.object(runner, "line_id", side_effect=lambda line, voices: line["id"]),
             patch.object(runner, "langs", return_value=("ja", "en")),
             patch.object(runner, "take_wav", side_effect=lambda job, lid, target: self.wav(lid)),
             contextlib.redirect_stdout(io.StringIO()),
@@ -64,6 +65,22 @@ class CurrentTakeGateTests(unittest.TestCase):
         return {
             line["id"]: hashlib.sha256(self.wav(line["id"]).read_bytes()).hexdigest() for line in self.script["lines"]
         }
+
+    def test_replacement_during_hashing_is_rejected_even_with_the_same_size_and_time(self):
+        digest = runner.file_sha256
+
+        def replace_during_hash(path):
+            result = digest(path)
+            before = path.stat()
+            new = path.with_suffix(".new")
+            new.write_bytes(b"x" * before.st_size)
+            os.utime(new, ns=(before.st_atime_ns, before.st_mtime_ns))
+            new.replace(path)
+            return result
+
+        with patch.object(runner, "file_sha256", side_effect=replace_during_hash):
+            with self.assertRaisesRegex(ValueError, "changing current take"):
+                runner.current_take_hashes(self.name, self.script)
 
     def test_qa_records_restored_current_audio_then_unchanged_remix_finishes(self):
         self.state()
@@ -197,7 +214,7 @@ class CurrentTakeGateTests(unittest.TestCase):
 
     def rebuilt(self):
         """The script's lines under the ids a rebuilt voice gives them: no take has them yet."""
-        return patch.object(runner, "line_id", side_effect=lambda line: line["id"] + "-rebuilt")
+        return patch.object(runner, "line_id", side_effect=lambda line, voices: line["id"] + "-rebuilt")
 
     def render_rebuilt(self, *args):
         for line in self.script["lines"]:

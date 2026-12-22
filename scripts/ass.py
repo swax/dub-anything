@@ -49,7 +49,7 @@ def finite(value):
 
 
 def span_problems(entry, label):
-    """What is wrong with the start and end of a sign or a layout entry."""
+    """Check the time window shared by lines, captions, signs and layout entries."""
     problems = [f"{label}.{key} must be a finite number" for key in ("start", "end") if not finite(entry.get(key))]
     if not problems and (entry["start"] < 0 or entry["end"] <= entry["start"]):
         problems.append(f"{label} needs 0 <= start < end")
@@ -83,7 +83,8 @@ def sign_problems(signs):
         for key in ("box", "box_end"):
             if (key == "box" or sign.get(key) is not None) and not boxed(sign.get(key)):
                 problems.append(f"{label}.{key} must be [x0, y0, x1, y1], picture fractions with x0 < x1 and y0 < y1")
-        if sign.get("place", "over") not in PLACES:
+        place = sign.get("place", "over")
+        if not isinstance(place, str) or place not in PLACES:
             problems.append(f"{label}.place must be one of {', '.join(PLACES)}")
         seen = sign.get("seen")
         if seen is not None and not (

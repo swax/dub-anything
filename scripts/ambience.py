@@ -19,7 +19,7 @@ import tempfile
 import time
 
 import core
-import gpulock
+from fileops import exclusive_lock
 
 
 def validate(edits):
@@ -102,13 +102,7 @@ def stable_bed(folder):
         # Let the backend report a missing source job when forking.
         yield bed, backup
         return
-    with (folder / "ambience.lock").open("a+b") as lock:
-        while True:
-            try:
-                gpulock._try_lock(lock)
-                break
-            except OSError:
-                time.sleep(0.2)
+    with exclusive_lock(folder / "ambience.lock"):
         if backup.exists():
             raise ValueError(f"interrupted ambience render: inspect {bed} and restore {backup} first")
         yield bed, backup

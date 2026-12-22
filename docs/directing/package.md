@@ -8,13 +8,18 @@ Part of [directing a dub](../directing.md): read its file formats and workflow o
 & $py scripts\assemble.py episode --parts 1-4      # or: scripts\assemble.py <clip> for an unsplit clip
 ```
 
-This produces one MP4. The video is stream-copied from the source, so part cuts
-leave no seams. Audio 1 is the dub (default) and audio 2 is the original
+This produces one MP4. When the range starts at the beginning, assembly
+copies the source video stream. A later start requires a frame-accurate
+re-encode. Audio 1 is the dub (default) and audio 2 is the original
 soundtrack. The subtitles are English (the dub's text) and Japanese (the
 corrected original), both including `captions`. Any text subtitle tracks already
 in the source are kept, and `--sub file.srt:lang[:title]` adds more (for example
 official subtitles). It also writes sidecar `.en.srt` / `.ja.srt` files.
 `--voice american` assembles the American renders instead.
+
+In a split job, a script with `"lines": []` always selects the original
+part's audio. An older mix can remain on disk if you changed that decision
+after rendering. You can keep captions and translated signs in the script.
 
 ### Room tone
 
@@ -146,7 +151,8 @@ machine does not establish that an unfinished job has been abandoned.
    once): the job's `bulk/` (the source copy, split parts and renders, per-line
    references, kept takes, sign sheets, logs) and VoiceStudio's folders for its
    parts (every `dub_jobs/<slug>-...`, with their `exports/` history). It checks
-   the published dub against the hashes recorded when it was published. With
+   the published video and each sidecar against their recorded hashes.
+   A receipt for sidecars alone cannot verify the video. With
    the user's acceptance or cleanup request, `cleanup <slug> --delete` deletes
    exactly that list, only the job's own folders and never through a link, and
    records `cleaned` (when, bytes freed) in `job.json`. It refuses while the dub

@@ -450,6 +450,27 @@ class ReadyPreflightTests(unittest.TestCase):
                 self.assertIn(error, "\n".join(runner.ready_problems({"lines": [], "signs": [bad]})))
         self.assertEqual(runner.ready_problems({"lines": [], "signs": {}}), ["signs must be a list"])
 
+    def test_ready_distinguishes_parts_01_and_101(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parts = [{"name": "sample-01"}, {"name": "sample-101"}]
+            paths = [pathlib.Path(tmp) / p["name"] / "script.json" for p in parts]
+            for path in paths:
+                core.save_json(path, {"lines": [self.line()]})
+            with (
+                patch.object(core, "WORK", pathlib.Path(tmp)),
+                patch.object(runner, "load_job", return_value={"voices": []}),
+                patch.object(runner, "parts", return_value=parts),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                for number, expected in [(1, [True, False]), (101, [True, True])]:
+                    runner.cmd_ready(types.SimpleNamespace(slug="sample", parts=[number]))
+                    self.assertEqual([core.load_json(p).get("ready", False) for p in paths], expected)
+
+    def test_invalid_sign_placement_is_a_validation_error(self):
+        sign = {"start": 0, "end": 1, "text": "Exit", "box": [0, 0, 1, 1], "place": []}
+        errors = runner.ready_problems({"lines": [], "signs": [sign]})
+        self.assertIn("signs[0].place", errors[0])
+
     def test_ready_batch_does_not_write_until_every_script_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

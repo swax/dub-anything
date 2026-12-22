@@ -300,6 +300,38 @@ class JobLayoutTests(unittest.TestCase):
         self.assertTrue((self.jobs / "show-01").is_dir())
         self.assertFalse((home / "bulk").exists())
 
+    def test_cleanup_refuses_a_mismatched_job_record(self):
+        home, _ = self.delivered_job()
+        job = runner.load_job("show")
+        core.save_json(home / "job.json", {**job, "slug": "showcase"})
+        with self.assertRaisesRegex(SystemExit, "another job"):
+            self.cleanup(delete=True)
+        self.assertTrue((home / "bulk").is_dir())
+        self.assertTrue((self.jobs / "showcase-01").is_dir())
+
+    def test_cleanup_cannot_use_an_empty_or_sidecar_only_publication(self):
+        home, _ = self.delivered_job()
+        job = runner.load_job("show")
+        sidecar = self.root / "show.srt"
+        sidecar.write_text("captions", encoding="utf-8")
+        for files in ([], [{"path": str(sidecar), "sha256": runner.file_sha256(sidecar)}]):
+            job["delivered"]["published"]["files"] = files
+            runner.save_job(job)
+            with self.assertRaisesRegex(SystemExit, "isn't verified"):
+                self.cleanup(delete=True)
+            self.assertTrue((home / "bulk").is_dir())
+
+    def test_cleanup_rechecks_the_delivery_after_taking_the_run_lock(self):
+        home, _ = self.delivered_job()
+        previous = runner.load_job("show")
+        latest = {**previous, "delivered": {}}
+        with (
+            patch.object(runner, "load_job", side_effect=[previous, latest]),
+            self.assertRaisesRegex(SystemExit, "isn't verified"),
+        ):
+            self.cleanup(delete=True)
+        self.assertTrue((home / "bulk").is_dir())
+
     def test_cleanup_refuses_when_the_published_dub_changed(self):
         home, _ = self.delivered_job()
         (self.root / "show.mkv").write_bytes(b"something else")

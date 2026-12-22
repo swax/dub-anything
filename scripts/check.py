@@ -34,7 +34,7 @@ import warnings
 # The models' libraries warn about deprecations and precision on every load: noise in a short report.
 warnings.filterwarnings("ignore")
 
-import dub_anything as runner  # noqa: E402
+import directed_script  # noqa: E402
 import edges  # noqa: E402
 import fit  # noqa: E402
 import tails  # noqa: E402
@@ -139,12 +139,12 @@ def check(name, apply=True, show_all=False):
         return None
     CHECKED[name] = script
     job = job_of(name)
-    subs = bool((seg or {}).get("subtitles_only") or (job and runner.subtitles_only(job)))
+    subs = bool((seg or {}).get("subtitles_only") or (job and directed_script.subtitles_only(job)))
     render = script.get("render") if isinstance(script, dict) else None
     voice = render.get("voice", "actor") if isinstance(render, dict) else "actor"
     voices = [] if subs else job["voices"] if job else [voice]
     cast = None if subs else load_voices()
-    problems = runner.ready_problems(script, cast, american="american" in voices, actor="actor" in voices)
+    problems = directed_script.ready_problems(script, cast, american="american" in voices, actor="actor" in voices)
     if problems:
         print(f"== {name}\nstructure: {len(problems)} to fix")
         for problem in problems:
@@ -242,7 +242,7 @@ def main():
         if must:
             print(f"next: fix the {must} marked !, then scripts/check.py {name}" + (" --ready" if args.ready else ""))
         elif args.ready and script is not None and script["lines"]:
-            runner.mark_ready(name, script)  # not a script saved again while this ran
+            directed_script.mark_ready(name, script)  # not a script saved again while this ran
             print("ready: it renders when dub_anything.py run gets to it")
         elif script is not None and script["lines"] and not script.get("ready"):
             print(f"next: nothing to fix; review the rest, then scripts/check.py {name} --ready")

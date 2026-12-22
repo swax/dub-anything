@@ -18,34 +18,12 @@ import pathlib
 import sys
 import time
 
+from fileops import try_lock
+
 LOCK = pathlib.Path(__file__).resolve().parents[1] / "work" / "gpu.lock"
 OWNER = LOCK.with_suffix(".owner")
 QUEUE = LOCK.with_suffix(".queue")
 _held = None
-
-
-def _try_lock(f):
-    if sys.platform == "win32":
-        import msvcrt
-
-        f.seek(0)
-        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
-    else:
-        import fcntl
-
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-
-
-def _unlock(f):
-    if sys.platform == "win32":
-        import msvcrt
-
-        f.seek(0)
-        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
-    else:
-        import fcntl
-
-        fcntl.flock(f, fcntl.LOCK_UN)
 
 
 def _waiting(ticket):
@@ -53,8 +31,7 @@ def _waiting(ticket):
     process that died, and is removed."""
     try:
         with open(ticket, "a+") as f:
-            _try_lock(f)
-            _unlock(f)
+            try_lock(f)
     except FileNotFoundError:
         return False
     except OSError:
@@ -82,7 +59,7 @@ def hold_gpu(what=None):
     QUEUE.mkdir(parents=True, exist_ok=True)
     ticket = QUEUE / f"{time.time_ns():020d}-{os.getpid()}"
     t = open(ticket, "a+")
-    _try_lock(t)
+    try_lock(t)
     f = open(LOCK, "a+")
     waited = time.time()
     try:
@@ -90,16 +67,15 @@ def hold_gpu(what=None):
             ahead = [q for q in QUEUE.iterdir() if q.name < ticket.name and _waiting(q)]
             if not ahead:
                 try:
-                    _try_lock(f)
+                    try_lock(f)
                     break
-                except OSError:
+                except BlockingIOError:
                     pass
             if waited:
                 print(f"  waiting for the GPU (held by {owner()})", flush=True)
                 waited = 0
             time.sleep(1)
     finally:
-        _unlock(t)
         t.close()
         try:
             ticket.unlink(missing_ok=True)
