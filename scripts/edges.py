@@ -1,7 +1,7 @@
 """Find window edges that cut the actor mid-sound: starts that open after the
 actor has already started speaking, and ends that close before they stop.
 
-Usage: scripts/edges.py <name> [--apply]   (after `dub.py prep`; works on script.json)
+Usage: scripts/edges.py <name> ... [--apply | --outside]   (after `dub.py prep`; works on script.json)
 
 At each window start VoiceStudio crossfades from the original mix, voice
 included, to the voice-free bed in 10 ms. Speech detection misses soft attacks
@@ -37,6 +37,14 @@ the director to judge.
 `dub.py generate` can re-mix cached speech. Per-line references change with the
 window, so those takes must be synthesized again. An earlier start also starts
 the take a little earlier, closer to the actor's mouth.
+
+--outside lists instead, over any number of parts, where the original voice goes
+on past a window's edge for 100 ms or more: speech the dub leaves in Japanese (or
+the source's language), or a window that ends early. It starts looking up to 50 ms
+from the edge, so it also finds a voice that pauses there for a moment, and it
+stops at the neighbouring windows and captions. It changes nothing: run it over
+the film's finished parts, before their VoiceStudio folders are deleted, and
+listen to the longest ones.
 """
 
 import argparse
@@ -45,7 +53,7 @@ import sys
 
 import numpy as np
 
-from core import JOBS, load_json, part_dir, read_text, save_text_unchanged
+from core import JOBS, load_json, part_dir, read_text, save_text_unchanged, vocals_wav
 from references import DIP_DB, end_dip
 from faster_whisper.audio import decode_audio
 
@@ -252,6 +260,71 @@ def messages(moved, tails, joins):
     return out
 
 
+OUTSIDE = 0.8  # s past an edge to follow a voice
+
+
+def carries_on(past, line):
+    """How long a voice sounds on from an edge: (ms, whether it was still sounding at the end
+    of `past`), or None for nothing worth a look. `past` is the level outside the
+    window in 10 ms steps, going away from the edge, and `line` the level inside it."""
+    if len(past) < 8 or len(line) < 8:
+        return None
+    speech = max(-44.0, float(np.percentile(line, 90)))
+    loud = past > max(-49.0, speech - 19)
+    if not loud[:5].any():
+        return None
+    # It has stopped once it stays quiet for 50 ms.
+    span = next((k for k in range(len(past) - 4) if not loud[k : k + 5].any()), len(past))
+    if span < 10 or loud[:span].sum() < 7 or past[:span].max() < max(-43.0, speech - 14):
+        return None
+    return span * 10, span == len(past)
+
+
+def outside(script, audio):
+    """Where the original voice goes on past a line's window: (i, "start" or "end", time, ms, open)."""
+    step = SR // 100
+
+    def level(a, b, backwards=False):
+        x = audio[max(0, round(a * SR)) : max(0, round(b * SR))]
+        x = x[::-1] if backwards else x  # so the first step starts at the edge
+        x = x[: len(x) // step * step].reshape(-1, step)
+        return 10 * np.log10((x**2).mean(1) + 1e-12)
+
+    lines = script["lines"]
+    # Windows can overlap, and a caption marks speech kept in the original on purpose.
+    taken = [(w["start"], w["end"]) for w in lines + script.get("captions", [])]
+    rows = []
+    for i, line in enumerate(lines):
+        a, b = line["start"], line["end"]
+        others = taken[:i] + taken[i + 1 :]
+        before = max([e if e < a else a for s, e in others if s < a], default=0.0)
+        after = min([s if s > b else b for s, e in others if e > b], default=b + OUTSIDE)
+        for edge, at, past, own in (
+            ("start", a, level(max(before, a - OUTSIDE), a, True), level(a, b)),
+            ("end", b, level(b, min(after, b + OUTSIDE)), level(a, b)),
+        ):
+            found = carries_on(past, own)
+            if found:
+                rows.append((i, edge, at, *found))
+    return rows
+
+
+def print_outside(names):
+    count = 0
+    for name in names:
+        script = load_json(part_dir(name) / "script.json")
+        if not script["lines"]:
+            continue
+        audio = decode_audio(str(vocals_wav(name)), sampling_rate=SR)
+        for i, edge, at, ms, going in outside(script, audio):
+            count += 1
+            where = "before" if edge == "start" else "after "
+            print(
+                f"  {name} L{i:02d} {at:7.2f}  voice {ms:3d}{'+' if going else ' '} ms {where}  {script['lines'][i]['text'][:44]}"
+            )
+    print(f"{count} places where the original voice goes on outside a window. Nothing was changed.")
+
+
 def check(name, apply=False, min_shift=0.015):
     moved, tails, joins = analyse(name, apply, min_shift)
     for _, text in messages(moved, tails, joins):
@@ -267,7 +340,14 @@ def check(name, apply=False, min_shift=0.015):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("name")
+    ap.add_argument("name", nargs="+")
     ap.add_argument("--apply", action="store_true", help="write the earlier starts to script.json")
+    ap.add_argument("--outside", action="store_true", help="list where the original voice goes on past a window")
     args = ap.parse_args()
-    check(args.name, args.apply)
+    if args.outside:
+        if args.apply:
+            ap.error("--outside only lists; it has nothing to --apply")
+        print_outside(args.name)
+    else:
+        for part in args.name:
+            check(part, args.apply)

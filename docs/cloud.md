@@ -137,10 +137,11 @@ vastai ssh-url <id>
   image's ffmpeg can't reach the card's video encoder either: the container gets
   only the driver's compute and utility parts (`NVIDIA_DRIVER_CAPABILITIES`), so
   `split.py` falls back to libx264 on those few cores. A two-hour film took 90
-  minutes to split there, the longest single step of the job. Adding
-  `-e NVIDIA_DRIVER_CAPABILITIES=all` to `create instance`'s `--env` should
-  expose NVENC (not tried yet: check it with the probe `split.py` runs, an
-  `h264_nvenc` encode of a blank frame). Without it, prefer offers with more
+  minutes to split there, the longest single step of the job. Don't count on
+  `-e NVIDIA_DRIVER_CAPABILITIES=all` in `create instance`'s `--env` to expose
+  NVENC: tried on one RTX 3090 host, the encoder still wasn't available. Check
+  a box with the probe `split.py` runs, an `h264_nvenc` encode of a blank
+  frame. Without it, prefer offers with more
   effective cores, and start on the parts while the split runs (see
   [Run the job on the box](#run-the-job-on-the-box)).
 
@@ -232,8 +233,16 @@ nothing renders until it has one.
 
 ## Run the job on the box
 
-- **Upload the source** to `/workspace/videos/` with `scp` and compare its
-  SHA-256 with the library original's. Give `new` the uploaded copy, and write
+- **Upload the source** to `/workspace/videos/` over several connections:
+
+  ```bash
+  python scripts/transfer.py send <library film> /workspace/videos/<name>.mp4 -F <config>
+  ```
+
+  It checks the SHA-256 against the library original's before the file gets its
+  name, and run again after a dropped connection it sends only the missing
+  pieces. `--relay <host>` names a second entry in the config for the same box
+  (Vast's relay), tried when the direct one fails. Give `new` the uploaded copy, and write
   the original's real path in the job's `NOTES.md`: the box's `job.json` only
   knows the upload.
 - **A later episode of a show:** upload the earlier job's `voices.json`,
@@ -268,6 +277,10 @@ nothing renders until it has one.
   copies working from either end of the film never scan one part twice. Each
   took 11-17 minutes a part at `--fps 1` beside the renders, and the signs were
   translated while the parts rendered.
+- **Hear the finished mixes as they come.** Start `scripts/mix_watch.py <slug>
+  --wait` detached beside the runner once the first parts render. It hears each
+  final part's mix in turn on the GPU, so the check of the whole film is done
+  soon after the last render ([QA](directing/qa.md#review-speech)).
 - **Direct over SSH.** Give every director the rental's SSH config and job path.
   Run full-mix transcription, gap sweeps, frame extraction and other media
   analysis on the rental too. Several local CPU recognizers can saturate the
@@ -365,8 +378,13 @@ before releasing the remaining parts.
 
 ## Deliver and tear down
 
-1. Download the video at `delivered.published.path` in the box's `job.json`
-   to a temporary file in the local library folder. Verify its SHA-256 against
+1. Before the box goes, run the checks that need its audio: `hearings.py` with
+   `--levels` and `edges.py --outside` over the film's parts
+   ([QA](directing/qa.md#read-the-hearings-beside-the-script)). Then
+   download the video at `delivered.published.path` in the box's `job.json`
+   to a temporary file in the local library folder, with
+   `scripts/transfer.py get <that path> <temporary file> -F <config>` (a 1.8 GB
+   film took under two minutes in six pieces). Verify its SHA-256 against
    the publication receipt and the local source against the recorded intake
    hash (`original_sha256`). For a new dub, atomically replace the local input
    with the verified download. If the extension changed, publish to the new
@@ -376,10 +394,20 @@ before releasing the remaining parts.
    delivered name and verify any sidecar against its receipt.
 2. Copy what the job keeps to `work/cloud/jobs/<slug>/` on your machine:
    `job.json`, `report.md`, `NOTES.md`, `voices.json`, `voices/`, `parts/`,
-   `scratch/` and `bulk/logs/`. The next episode casts from these.
-   To [compare the mixes](directing/qa.md#compare-levels-in-the-finished-mix)
-   after teardown, also keep the small `bulk/split/parts.json` manifest with
-   the archived job. It records the actual cut times.
+   `scratch/`, `bulk/logs/` and `bulk/split/parts.json`. The next episode casts
+   from these, and the split manifest, which records the actual cut times, lets you
+   [compare the mixes](directing/qa.md#compare-levels-in-the-finished-mix)
+   after teardown.
+
+   ```bash
+   ssh -F <config> box 'cd /workspace/dub-anything && source ~/.bashrc && vendor/VoiceStudio/.venv/bin/python scripts/job_archive.py pack <slug>'
+   scp -F <config> box:/workspace/dub-anything/work/jobs/<slug>/bulk/<slug>-archive.tar work/cloud/jobs/<slug>/scratch/
+   python scripts/job_archive.py install <slug> work/cloud/jobs/<slug>/scratch/<slug>-archive.tar <the SHA-256 pack printed>
+   ```
+
+   Both ends check that the job is delivered and every part is final. Your
+   `NOTES.md` and files in `scratch/` stay when the box has others by the same
+   name; `install` lists them. Delete the archive once it is installed.
 3. Check the box's label, then `vastai destroy instance <id> -y`, and confirm with
    `vastai show instances`. Without `-y` the CLI asks for confirmation and, with
    no one to answer, aborts. Everything `cleanup` would delete goes with the box.

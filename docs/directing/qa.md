@@ -64,6 +64,10 @@ older final jobs without these receipts stay unchanged until reopened or revised
   mixed audio without voice detection, with 0.2 seconds before and 0.3
   after the window where available. The `crop` row is independent of
   `got`. A nearby voice may be included. Listen before drawing conclusions.
+  `--save` keeps the hearings with the mix's hash, for `hearings.py`.
+  `scripts/mix_watch.py sample --wait` does both for every part of a job as it
+  becomes final, beside the renders, and hears a part again when it is rendered
+  again. Run it before the job's bulk files are deleted.
 - **Check each rendered line on its own too:** `scripts/lineqa.py episode-01`. The
   full-mix QA hid these problems:
   - junk at the start of lines (reference leakage, in [gotchas](gotchas.md))
@@ -149,6 +153,30 @@ older final jobs without these receipts stay unchanged until reopened or revised
   When the American voice's conversion keeps garbling a
   line that IndexTTS said right, other words in `text_us` usually clear it.
 - Give the listener specific moments where delivery or the mix needs a judgment.
+
+### Read the hearings beside the script
+
+`scripts/hearings.py episode-01 episode-02` prints only the lines that the
+recognizer heard differently from the script, in the take (`lineqa.py`), in the
+finished mix (`mix_watch.py`) or both, with a `*` on what line QA flags. It loads
+no model, so it is quick to run over a whole film. A hearing belongs to its audio:
+one of an older take or mix is reported as missing, not shown. Names,
+homophones and split compounds differ too, and most rows need nothing. Look for
+a changed meaning, a word that comes out differently each time, and a line heard
+well alone but lost in the mix. Words a window catches from its neighbour aren't
+counted. `--levels` adds each window whose level is far from the original's, by the
+thresholds of [the comparison below](#compare-levels-in-the-finished-mix),
+part by part and before the film is assembled. A one-word reply far softer than the
+original is often better kept as the actor said it, with a caption.
+
+`scripts/edges.py episode-01 episode-02 --outside` lists where the original
+voice goes on for 100 ms or more past a window's edge, up to the next window or
+caption. Those moments play in the original language. Some are laughs, crowds and
+breaths that belong there. Others are a phrase that needs its own line or a
+window that closes early. It differs from the edges `check.py` leaves alone: it
+follows the voice further and also finds one that pauses for a moment at the
+edge. On one film it listed 80 places; 17 weren't among those `check.py` had
+printed. It needs the separated vocals, so run it before cleanup.
 
 When a cached take appears in several windows, review each occurrence's timing
 and handoffs separately. Persist approvals by occurrence as well as take hash so

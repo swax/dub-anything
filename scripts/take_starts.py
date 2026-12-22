@@ -57,12 +57,7 @@ def make(names):
         if not script["lines"]:
             continue
         state = core.load_json(core.part_dir(name) / "state.json", {})
-        if (
-            state.get("stage") != "final"
-            or state.get("problem")
-            or not runner.rendered_from(state, script)
-            or runner.cast_changed(state, script)
-        ):
+        if not runner.is_final(state, script):
             raise ValueError(f"{name}: wait for a final render of the current script and cast")
         job = core.segments_of(name)["job_id"]
         for i, line in enumerate(script["lines"]):

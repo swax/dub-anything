@@ -112,5 +112,43 @@ class OriginalSpeechEdgesTests(unittest.TestCase):
         self.assertEqual(second_result["lines"], first_result["lines"])
 
 
+class OutsideTests(unittest.TestCase):
+    """The original voice going on past a window, which stays audible beside the dub."""
+
+    def rows(self, spans, lines, captions=()):
+        audio = np.zeros(6 * edges.SR, dtype=np.float32)
+        for start, end, level in spans:
+            audio[int(start * edges.SR) : int(end * edges.SR)] = level
+        script = {"lines": [{"start": a, "end": b, "text": "One."} for a, b in lines], "captions": list(captions)}
+        return edges.outside(script, audio)
+
+    def test_voice_past_either_edge(self):
+        ((i, edge, at, ms, going),) = self.rows([(1, 2.3, 0.1)], [(1, 2)])
+        self.assertEqual((i, edge, at, going), (0, "end", 2, False))
+        self.assertAlmostEqual(ms, 300, delta=10)
+        ((_, edge, at, ms, _),) = self.rows([(0.8, 2, 0.1)], [(1, 2)])
+        self.assertEqual((edge, at), ("start", 1))
+        self.assertAlmostEqual(ms, 200, delta=10)
+
+    def test_a_voice_that_pauses_at_the_edge_and_one_that_never_stops(self):
+        ((_, _, _, ms, going),) = self.rows([(1, 1.98, 0.1), (2.03, 2.4, 0.1)], [(1, 2)])
+        self.assertAlmostEqual(ms, 400, delta=10)
+        self.assertFalse(going)
+        ((_, _, _, ms, going),) = self.rows([(1, 4, 0.1)], [(1, 2)])
+        self.assertEqual((ms, going), (800, True))
+
+    def test_nothing_for_a_short_faint_or_later_sound(self):
+        for span in ((2, 2.08, 0.1), (2, 2.5, 0.002), (2.1, 2.5, 0.1)):
+            self.assertEqual(self.rows([(1, 2, 0.1), span], [(1, 2)]), [])
+
+    def test_stops_at_a_neighbouring_window_or_a_kept_line(self):
+        voice = [(1, 4, 0.1)]
+        self.assertEqual(self.rows(voice, [(1, 2), (2.05, 4)]), [])
+        self.assertEqual(self.rows(voice, [(1, 2)], [{"start": 2, "end": 4}]), [])
+        self.assertEqual(self.rows(voice, [(1, 2.5), (2, 4)]), [])
+        ((_, _, _, ms, going),) = self.rows(voice, [(1, 2)], [{"start": 2.3, "end": 4}])
+        self.assertEqual((ms, going), (300, True))
+
+
 if __name__ == "__main__":
     unittest.main()

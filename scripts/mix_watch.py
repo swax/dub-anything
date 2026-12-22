@@ -1,0 +1,116 @@
+"""Hear each part's finished mix as it becomes final (qa.py --retry-missing --save).
+
+    scripts/mix_watch.py <slug> [--wait [HOURS]]
+
+lineqa.py hears each take alone, so it can't tell when music or a kept voice buries
+a line in the mix. Without --wait this hears the parts that are final now and
+lists the ones that aren't. With it, run it in the background beside
+`dub_anything.py run`: it takes its turns on the GPU and stops when every part is
+final and heard, or after HOURS (8). A mix already heard isn't heard again; one
+rendered again is. Read the results with hearings.py. It changes no script or take.
+"""
+
+import argparse
+import subprocess
+import time
+
+import core
+import dub_anything as runner
+import qa
+
+POLL = 25  # s between looks at the job's state
+
+
+def final_mixes(job):
+    """The parts and voices whose mix is final, as (name, mp4), and the names of the rest."""
+    final, rest = [], []
+    for part in runner.parts(job):
+        try:
+            script = runner.load_script(part["name"])
+        except runner.ScriptError:
+            script = None  # being saved, or broken: the runner reports it
+        if script is not None and not script["lines"]:
+            continue
+        for voice in job["voices"]:
+            name = core.voice_part(part["name"], voice)
+            state = core.load_json(core.part_dir(name) / "state.json", {})
+            if script and script.get("ready") and runner.is_final(state, runner.derived_script(script, voice)):
+                mp4 = qa.mix_file(name)
+                if mp4.is_file():
+                    final.append((name, mp4))
+                    continue
+            rest.append(name)
+    return final, rest
+
+
+def hear(slug, name):
+    """One part's mix through qa.py, in its own process so the GPU is free between parts."""
+    log = core.logs_dir(slug) / f"mix-{name}.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    runner.log(f"mix {name} ...")
+    with log.open("w", encoding="utf-8") as out:
+        status = subprocess.run(
+            [runner.PY, "scripts/qa.py", name, "--retry-missing", "--save"],
+            cwd=core.ROOT,
+            env=runner.ENV,
+            stdout=out,
+            stderr=subprocess.STDOUT,
+        ).returncode
+    if status:
+        runner.log(f"mix {name} FAILED (exit {status}): see {log}")
+        return False
+    rows = core.load_json(core.part_dir(name) / "mix.json")["lines"]
+    empty = [r for r in rows if not r["got"]]
+    lost = sum(not r.get("crop") for r in empty)
+    runner.log(f"mix {name} ok: {len(rows)} lines, {len(empty)} empty windows, {lost} still empty on a second hearing")
+    return True
+
+
+def watch(job, wait=0.0):
+    """Hear every final mix not heard yet, for up to `wait` seconds. Returns the
+    names still to become final and the names whose hearing failed."""
+    until = time.monotonic() + wait
+    shas = {}  # (path, size, mtime) -> hash, so a poll doesn't read every mix again
+    failed = {}  # name -> the mix that failed: tried again only once rendered again
+    while True:
+        final, rest = final_mixes(job)
+        heard_one = False
+        for name, mp4 in final:
+            info = mp4.stat()
+            key = (mp4, info.st_size, info.st_mtime_ns)
+            if key not in shas:
+                shas[key] = qa.file_sha256(mp4)
+            if failed.get(name) == shas[key] or qa.saved_hearing(name, shas[key]):
+                continue
+            heard_one = True
+            if hear(job["slug"], name):
+                failed.pop(name, None)
+            else:
+                failed[name] = shas[key]
+        if heard_one:
+            continue  # the job moved on meanwhile
+        if not rest or time.monotonic() >= until:
+            return rest, sorted(failed)
+        time.sleep(POLL)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("slug")
+    ap.add_argument("--wait", nargs="?", type=float, const=8.0, default=0.0, metavar="HOURS")
+    args = ap.parse_args()
+    job = runner.load_job(args.slug)
+    if runner.subtitles_only(job):
+        ap.error("a subtitles-only job has no mixes")
+    if not runner.parts(job):
+        ap.error(f"{args.slug} isn't split yet")
+    rest, failed = watch(job, args.wait * 3600)
+    if rest:
+        print(f"not final yet: {' '.join(rest)}")
+    if failed:
+        raise SystemExit(f"not heard: {' '.join(failed)}")
+    print("every final mix is heard: scripts/hearings.py <part> ... shows what differs")
+
+
+if __name__ == "__main__":
+    main()

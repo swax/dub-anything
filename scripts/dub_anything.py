@@ -631,6 +631,16 @@ def cast_changed(st, script):
         return True
 
 
+def is_final(st, script):
+    """Whether a part's state says it is final, without a problem, for this script and cast."""
+    return (
+        st.get("stage") == "final"
+        and not st.get("problem")
+        and rendered_from(st, script)
+        and not cast_changed(st, script)
+    )
+
+
 def finished(p, voice):
     """Part p is final in this voice for its current script: a script edited after
     its part's turn in a pass still needs that part rendered again."""
@@ -1008,7 +1018,7 @@ def _publish(job, delivered, earlier):
 
 def verify_part(name, script, st):
     """Reconcile the director's script with the last QA and the actual MP4 to be assembled."""
-    if st.get("stage") != "final" or st.get("problem") or not rendered_from(st, script) or cast_changed(st, script):
+    if not is_final(st, script):
         raise ValueError("not final for the current script and cast")
     current = current_take_hashes(name, script)
     if len(current) != len(script["lines"]) or st.get("qa_take_hashes") != current:

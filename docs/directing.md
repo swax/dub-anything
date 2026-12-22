@@ -358,7 +358,7 @@ The loop, in the order it runs:
 | `scripts/frames.py <out.jpg> <video> <t>[:label] ...` | Labelled frame grid: who is on screen at each line |
 | `scripts/asr_words.py <clip> <t0> <t1> [<t0> <t1> ...]` | Careful re-listen of stretches of a clip's vocals (more clips, each with its pairs, may follow), with word timings and speech spans, in one turn on the GPU: while a job renders, each call waits minutes for the lock, so ask for every stretch in doubt at once (also takes a wav; `--lang en` for English speech) |
 | `scripts/second.py <clip> ... [--script]` | Two more recognisers over each line (ReazonSpeech and SenseVoice for Japanese, Parakeet and SenseVoice for English, Parakeet v3 and Canary for Spanish, the Korean Zipformer and SenseVoice for Korean, Zipformer CTC and SenseVoice for Chinese): flags lines where both disagree with Whisper (own environment) |
-| `scripts/edges.py <name> [--apply]` | Find windows that cut the actor mid-sound and move the clear ones; move touching windows onto the dip between the voices |
+| `scripts/edges.py <name> ... [--apply \| --outside]` | Find windows that cut the actor mid-sound and move the clear ones; move touching windows onto the dip between the voices. `--outside`: list where the original voice goes on past a window, over a film's finished parts |
 | `scripts/tails.py <name>` | How long each line's original voice rings on: flashback echo, PA announcements, big rooms |
 | `scripts/check.py <name> ... [--ready] [--all] [--dry-run]` | The pre-render checks in one pass (structure, `edges.py --apply`, `tails.py`, `fit.py` in each of the job's voices), only what needs a look printed; `--ready` marks a part with nothing to fix ready |
 | `scripts/fit.py <name> [--voice american] [--read]` | Each line's length against its window and the actor's speech, predicted before rendering with OmniVoice's own length rule (or IndexTTS's, for the `"american"` voice): `OVER?`, `risk`, `SHORT?`. A part to subtitle (or `--read`): each cue's reading speed, `FAST`, `LONG`, `SPLIT?` |
@@ -374,7 +374,11 @@ Used now and then:
 |---|---|
 | `scripts/vc.py --pairs <file>` | Convert takes to the actor's timbre (Chatterbox); `scripts/dub.py generate` runs it itself for the `"american"` voice |
 | `scripts/register.py report\|build\|route\|check\|drop` | Optional calm or raised reference for a character's lines that can't use their own original |
-| `scripts/qa.py <name>` | Transcribe the finished dub back and line it up with the script |
+| `scripts/qa.py <name> [--retry-missing] [--save]` | Transcribe the finished dub back and line it up with the script; `--save` keeps the hearings for `hearings.py` |
+| `scripts/mix_watch.py <slug> [--wait]` | Run `qa.py` on each part's finished mix as it becomes final, once per mix, beside the renders |
+| `scripts/hearings.py <name> ... [--all] [--levels]` | The lines heard differently from the script, in the take and in the mix, side by side; `--levels` adds windows far louder or softer than the original. No model |
+| `scripts/transfer.py send\|get <source> <destination> -F <ssh config>` | Copy a big file to or from a rented box in checked pieces over several connections; resumes, never replaces a file |
+| `scripts/job_archive.py pack <slug>`, `install <slug> <tar> <sha256>` | Bring what a delivered job keeps home from a rented box, checked at both ends |
 | `onsets.py`, `energy.py`, `pitch.py`, `contour.py` | Onset, loudness and pitch checks (the last two need librosa). `energy.py <part> <t0> <t1>` charts a stretch of the vocals in 50 ms steps: where a shout the VAD missed starts and ends |
 | `eval/timing.py`, `eval/score.py` | Compare renders of the same part (A/B variants): timing against the actor; delivery, likeness, quality and accent. See [research.md](research.md) |
 | `scripts/backend.py status\|start\|stop\|restart\|unload [--now]` | Keep the VoiceStudio backend running, detached from the agent's shell. Every job shares it: `stop`, `restart` and `unload` wait for the GPU lock unless `--now` |

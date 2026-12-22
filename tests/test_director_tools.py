@@ -1,6 +1,7 @@
 """Director-facing auditions, background repairs and delivery checks."""
 
 import contextlib
+import hashlib
 import io
 import os
 from pathlib import Path
@@ -19,6 +20,8 @@ import audition
 import core
 import dub
 import dub_anything as runner
+import hearings
+import mix_watch
 import qa
 import take_starts
 import voicecast
@@ -47,7 +50,10 @@ class MixReview(unittest.TestCase):
 
     def test_only_empty_windows_get_a_separate_unprompted_hearing(self):
         with contextlib.redirect_stdout(io.StringIO()) as log:
-            qa.review(self.model, self.wav, self.lines, "en", retry_missing=True)
+            rows = qa.review(self.model, self.wav, self.lines, "en", retry_missing=True)
+        self.assertEqual(
+            [(r["text"], r["got"], r.get("crop")) for r in rows], [("One.", "One", None), ("Two.", "", "Three.")]
+        )
         self.assertIn("got:  One", log.getvalue())
         self.assertIn("got:  \n", log.getvalue())
         self.assertIn("crop: Three.", log.getvalue())
@@ -166,6 +172,157 @@ class TakeStarts(Job):
         core.save_json(self.part / "script.json", self.script)
         with self.assertRaisesRegex(ValueError, "final render"):
             take_starts.make([self.name])
+
+
+class FinishedMixes(Job):
+    """What was heard in the takes and in the mix, matched to the audio by its hash."""
+
+    def setUp(self):
+        super().setUp()
+        self.script["lines"] = [
+            {"voice": "speaker", "text": "A parcel.", "start": 0.2, "end": 0.8},
+            {"voice": "speaker", "text": "Three hundred of them.", "start": 1, "end": 2},
+            {"voice": "speaker", "text": "Open it.", "start": 2.1, "end": 3},
+        ]
+        core.save_json(self.part / "script.json", self.script)
+        self.takes = [core.take_wav("job", voicecast.line_id(l), "en") for l in self.script["lines"]]
+        heard = {}
+        for take, got in zip(self.takes, ("A partial.", "300 of them.", "Open it.")):
+            take.write_bytes(got.encode())
+            heard[f"v3:en:{hashlib.sha1(got.encode()).hexdigest()[:16]}"] = got
+        core.save_json(self.part / "heard.json", heard)
+        self.mix = self.root / "dubbed" / f"{self.name}.en.mp4"
+        self.mix.parent.mkdir()
+        self.mix.write_bytes(b"mix")
+        core.save_json(core.split_dir(self.slug) / "parts.json", {"parts": [{"name": self.name, "file": "x"}]})
+        self.finish()
+
+    def finish(self):
+        state = {
+            "stage": "final",
+            "script": runner.script_sha(self.script),
+            "cast": runner.cast_sha(self.script),
+        }
+        core.save_json(self.part / "state.json", state)
+
+    def save_mix(self, *got, crops=None):
+        rows = [
+            {"start": l["start"], "end": l["end"], "text": l["text"], "got": g}
+            for l, g in zip(self.script["lines"], got)
+        ]
+        for i, crop in (crops or {}).items():
+            rows[i]["crop"] = crop
+        core.save_json(self.part / "mix.json", {"mix_sha256": qa.file_sha256(self.mix), "lines": rows})
+
+    def shown(self, everything=False):
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            hearings.show(self.name, *hearings.review(self.name), everything)
+        return log.getvalue()
+
+    def test_shows_only_what_differs(self):
+        # The neighbour's words at a window's edge don't count, and a crop stands in for an empty window.
+        self.save_mix("A parcel. Three", "of them", "", crops={2: "Open it."})
+        rows, note = hearings.review(self.name)
+        self.assertIsNone(note)
+        self.assertEqual([bool(r["take_differs"]) for r in rows], [True, False, False])
+        self.assertEqual([r["mix_differs"] for r in rows], [False, True, False])
+        text = self.shown()
+        self.assertIn("take: A partial.", text)
+        self.assertIn("mix:  of them", text)
+        self.assertNotIn("Open it.", text)
+        self.assertIn("1 empty windows, 1 of them recovered", text)
+        self.assertIn("Open it.", self.shown(everything=True))
+
+    def test_never_shows_an_old_hearing_as_current(self):
+        self.assertIn("mix not heard", self.shown())
+        self.save_mix("A parcel.", "Three hundred of them.", "Open it.")
+        self.script["lines"][2]["text"] = "Open that."
+        core.save_json(self.part / "script.json", self.script)
+        rows, _ = hearings.review(self.name)
+        self.assertEqual(rows[2]["take_note"], "not rendered")
+        self.assertNotIn("mix", rows[2])
+        self.assertIn("mix", rows[1])
+        self.takes[0].write_bytes(b"another take")
+        self.mix.write_bytes(b"another mix")
+        rows, note = hearings.review(self.name)
+        self.assertEqual(rows[0]["take_note"], "take not heard")
+        self.assertIn("rendered again", note)
+        self.mix.unlink()
+        self.assertEqual(hearings.review(self.name)[1], "no mix")
+
+    def test_levels_go_to_the_right_lines_when_the_script_is_out_of_time_order(self):
+        self.script["lines"].reverse()
+        core.save_json(self.part / "script.json", self.script)
+        quiet = [np.array([-20, -50])] * 3
+        with patch.object(hearings.mix_review, "measure", side_effect=[quiet, [np.array([-32, -50])] + quiet[1:]]) as m:
+            flags = hearings.level_flags(self.name, self.script["lines"])
+        self.assertEqual(flags, {2: "softer (loud end -12.0 dB, quiet end +0.0 dB)"})
+        self.assertEqual([c.start for c in m.call_args.args[2]], [0.2, 1, 2.1])
+        self.assertEqual([c.args[0] for c in m.call_args_list], [self.doc["video"], self.mix])
+
+    def hear_and_save(self, meanwhile=lambda: None):
+        rows = [{"start": 0.2, "end": 0.8, "text": "A parcel.", "got": "A parcel."}]
+
+        def review(*args):
+            meanwhile()
+            return rows
+
+        with (
+            patch.object(sys, "argv", ["qa.py", self.name, "--save"]),
+            patch.object(sys.stdout, "reconfigure", create=True),
+            patch.object(qa, "whisper_setup"),
+            patch.object(qa.subprocess, "run"),
+            patch.object(qa, "review", side_effect=review),
+            patch("whisper_safe.WhisperModel"),
+            patch("whisper_safe.hold_gpu_for_whisper"),
+        ):
+            qa.main()
+        return rows
+
+    def test_a_hearing_is_saved_only_for_the_mix_it_is_of(self):
+        rows = self.hear_and_save()
+        self.assertEqual(qa.saved_hearing(self.name, qa.file_sha256(self.mix)), rows)
+        self.assertIsNone(qa.saved_hearing(self.name, "0" * 64))
+        before = (self.part / "mix.json").read_bytes()
+        with self.assertRaisesRegex(SystemExit, "rendered again"):
+            self.hear_and_save(lambda: self.mix.write_bytes(b"a new mix"))
+        self.assertEqual((self.part / "mix.json").read_bytes(), before)
+
+    def test_part_that_stays_original(self):
+        core.save_json(self.part / "script.json", {"lines": []})
+        self.assertIn("original audio", self.shown())
+
+    def watch(self, status=0, wait=0.0, got="A parcel."):
+        def run(cmd, **kwargs):
+            self.assertEqual(cmd[1:], ["scripts/qa.py", self.name, "--retry-missing", "--save"])
+            if not status:
+                self.save_mix(got, got, got)
+            return SimpleNamespace(returncode=status)
+
+        with patch.object(mix_watch.subprocess, "run", side_effect=run) as call:
+            result = mix_watch.watch(self.job, wait)
+        return call.call_count, result
+
+    def test_hears_each_final_mix_once_and_again_after_a_new_render(self):
+        self.assertEqual(self.watch(), (1, ([], [])))
+        self.assertEqual(self.watch(), (0, ([], [])))
+        self.mix.write_bytes(b"rendered again")
+        self.assertEqual(self.watch()[0], 1)
+
+    def test_a_failed_hearing_is_reported_and_not_repeated(self):
+        self.assertEqual(self.watch(status=1), (1, ([], [self.name])))
+
+    def test_waits_for_parts_that_are_not_final_for_their_script(self):
+        self.script["lines"][0]["text"] = "Another parcel."
+        core.save_json(self.part / "script.json", self.script)
+        self.assertEqual(self.watch(), (0, ([self.name], [])))
+        with patch.object(mix_watch.time, "sleep", side_effect=lambda s: self.finish()) as pause:
+            self.assertEqual(self.watch(wait=60), (1, ([], [])))
+        pause.assert_called_once_with(mix_watch.POLL)
+
+    def test_original_parts_have_no_mix_to_hear(self):
+        core.save_json(self.part / "script.json", {"lines": []})
+        self.assertEqual(mix_watch.final_mixes(self.job), ([], []))
 
 
 class Auditions(Job):
