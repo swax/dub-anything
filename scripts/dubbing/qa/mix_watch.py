@@ -1,13 +1,13 @@
-"""Hear each part's finished mix as it becomes final (qa.py --retry-missing --save).
+"""Hear each part's finished mix as it becomes final (qa.py transcribe --retry-missing --save).
 
-    scripts/mix_watch.py <slug> [--wait [HOURS]]
+    scripts/qa.py watch <slug> [--wait [HOURS]]
 
-lineqa.py hears each take alone, so it can't tell when music or a kept voice buries
+qa.py lines hears each take alone, so it can't tell when music or a kept voice buries
 a line in the mix. Without --wait this hears the parts that are final now and
 lists the ones that aren't. With it, run it in the background beside
 `dub_anything.py run`: it takes its turns on the GPU and stops when every part is
 final and heard, or after HOURS (8). A mix already heard isn't heard again; one
-rendered again is. Read the results with hearings.py. It changes no script or take.
+rendered again is. Read the results with qa.py hearings. It changes no script or take.
 """
 
 import argparse
@@ -48,13 +48,13 @@ def final_mixes(job):
 
 
 def hear(slug, name):
-    """One part's mix through qa.py, in its own process so the GPU is free between parts."""
+    """One part's mix through qa.py transcribe, in its own process so the GPU is free between parts."""
     log = core.logs_dir(slug) / f"mix-{name}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     job_tools.log(f"mix {name} ...")
     with log.open("w", encoding="utf-8") as out:
         status = subprocess.run(
-            [job_tools.PY, "scripts/qa.py", name, "--retry-missing", "--save"],
+            [job_tools.PY, "scripts/qa.py", "transcribe", name, "--retry-missing", "--save"],
             cwd=core.ROOT,
             env=job_tools.ENV,
             stdout=out,
@@ -115,8 +115,4 @@ def main():
         print(f"not final yet: {' '.join(rest)}")
     if failed:
         raise SystemExit(f"not heard: {' '.join(failed)}")
-    print("every final mix is heard: scripts/hearings.py <part> ... shows what differs")
-
-
-if __name__ == "__main__":
-    main()
+    print("every final mix is heard: scripts/qa.py hearings <part> ... shows what differs")

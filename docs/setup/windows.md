@@ -6,7 +6,7 @@
 
 ### Windows (NVIDIA)
 - An NVIDIA GPU with ≥ 6 GB of VRAM. `nvidia-smi` should work.
-- NVIDIA driver ≥ 610 if you want `scripts/split.py --encoder h264_nvenc` (current
+- NVIDIA driver ≥ 610 if you want `scripts/media.py split --encoder h264_nvenc` (current
   FFmpeg builds need NVENC API 13.1). Otherwise use the default x264.
 - `winget install Git.Git astral-sh.uv Gyan.FFmpeg`, then open a new terminal.
 - In the clone, `git config core.hooksPath .githooks` turns on the pre-commit
@@ -19,7 +19,7 @@
   as for NVIDIA, with PyTorch swapped for AMD's ROCm build after `uv sync`
   (step 3). Integrated GPUs share system memory: 32 GB of RAM or more.
 - Tools as for NVIDIA (`winget install Git.Git astral-sh.uv Gyan.FFmpeg`).
-  `split.py` encodes with x264. VoiceStudio can transcribe on supported Radeons
+  `media.py split` encodes with x264. VoiceStudio can transcribe on supported Radeons
   with PyTorch Whisper and its own Whisper checkpoint. The standalone directing
   tools use faster-whisper and a CTranslate2 checkpoint. In the tested Windows
   environment CTranslate2 4.4.0 reports zero GPU devices and uses the CPU, even
@@ -71,7 +71,7 @@ torch 2.9, and without it torchaudio is plain Python (soundfile I/O,
 resampling, filterbanks), all VoiceStudio and the scripts use. `uv sync` puts
 the CUDA build back; the backend runs with `uv run --no-sync`.
 
-`scripts/gpu.py` reads the build from the venv: `separate.py`'s environment
+`scripts/backend.py gpu` reads the build from the venv: the environment for `audio.py separate`
 installs the same one, and every process gets three settings ROCm on Windows
 needs (the fork sets the first two in the backend). AOTriton attention
 (`TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1`): PyTorch calls it experimental
@@ -128,8 +128,8 @@ TorchScript's fuser off, whose bf16 kernels corrupt the heap (the process ends
 with 0xC0000374), and runs IndexTTS's s2mel diffusion in bf16 instead of
 upstream's fp32. On a Radeon 890M that is about 10 s a line against 44 s, with
 an output 0.3% different; `OMNIVOICE_INDEXTTS_FP16=0` keeps fp32 throughout.
-`vc.py` (the `"american"` voice) installs AMD's torchaudio 2.9 for its torch.
-Chatterbox only resamples and takes filterbanks with it. `vc.py` runs
+`audio.py convert` (the `"american"` voice) installs AMD's torchaudio 2.9 for its torch.
+Chatterbox only resamples and takes filterbanks with it. `audio.py convert` runs
 Chatterbox's flow-matching decoder (its ten steps take nearly all of a take's
 time) under bf16 autocast, and the vocoder in fp32. On a Radeon 890M that is
 2.7 s a take against 7.2 s, and the converted take moves about 6% as far from

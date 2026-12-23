@@ -1,7 +1,7 @@
 """Compare each generated clip's speech length with its script window,
 and with how long the actor actually speaks in it.
 
-Usage: scripts/fit.py <name> [--only-flags]   (reads <part>/script.json and the job's seg_<lang>_L*.wav)
+Usage: scripts/qa.py fit <name> [--only-flags]   (reads <part>/script.json and the job's seg_<lang>_L*.wav)
 Lines not rendered yet get an estimate (~): the length OmniVoice itself will give
 them, computed with its own rule from the reference the render will use (the
 line's own original, or the voice's clips for the lines listed as falling back).
@@ -25,7 +25,7 @@ FAST (cut words, or merge it with a neighbour), LONG (more than two lines:
 split it at a pause) and SPLIT? (spoken for longer than a subtitle should stay).
 Its "captions" are listed after its lines (C00...).
 
-check.py runs this with the part's other pre-render checks, printing only the flags.
+qa.py check runs this with the part's other pre-render checks, printing only the flags.
 """
 
 import argparse

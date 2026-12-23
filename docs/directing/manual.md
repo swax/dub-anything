@@ -21,8 +21,8 @@ Check each part, review any changes and mark it ready.
 
 ```powershell
 $py = ".\vendor\VoiceStudio\.venv\Scripts\python.exe"
-& $py scripts\check.py my_video-01
-& $py scripts\check.py my_video-01 --ready
+& $py scripts\qa.py check my_video-01
+& $py scripts\qa.py check my_video-01 --ready
 & $py scripts\dub_anything.py status my_video
 ```
 
@@ -32,30 +32,38 @@ named `my_video-01`, `my_video-02` and so on.
 
 ## Run one step at a time
 
-The steps `scripts/dub_anything.py run` takes can be run one by one
-(see the [workflow](README.md)): `split.py`, `dub.py prep` (it runs
-`separate.py`; subtitles-only parts need it run after), `subs.py`, `draft.py`, `second.py`, then per part `dub.py generate
---match-level` and `lineqa.py --reroll`, and `assemble.py` and `deliver.py` at
-the end, each from `scripts/`. Only when many of a character's fallback lines
-sound wrong: `scripts/register.py report`, `build`, `route --apply`, `check`.
+You can run the [workflow](README.md) one step at a time. Use
+`& $py scripts\audio.py --help` to list audio tools and
+`& $py scripts\audio.py draft --help` to check the arguments for a draft.
 
-Use a separate working copy as input to `deliver.py` because it replaces its input.
+1. Split the video with `media.py split` and prepare each part with `dub.py prep`.
+   For subtitle-only parts, run `audio.py separate` after prep. Dub prep runs it automatically.
+2. Read burned-in captions with `media.py subs` when needed. Run `audio.py draft`
+   and get a second opinion with `audio.py second`.
+3. Direct each part and run `qa.py check`. If many of one character's fallback
+   lines sound wrong, use `cast.py register` with `report`, `build`, `route --apply`
+   and `check` to try another reference.
+4. Render each part with `dub.py generate --match-level` and check takes with
+   `qa.py lines --reroll`. Review the results before assembly and delivery.
+
+Use a separate working copy as input to `media.py deliver` because it replaces its input.
 Run these commands from the repository root. For a split movie repeat the part
 steps for every part before assembly.
 
 Set `$py` as above and start the backend with `& $py scripts/backend.py start`.
 
 ```powershell
-& $py scripts\split.py videos\video.mkv                    # long video -> parts at pauses
-& $py scripts\dub.py prep videos\video-parts\video-01.mp4  # upload, separate, transcribe
-& $py scripts\draft.py video-01                            # careful transcript, suggested cast
+& $py scripts\media.py split videos\video.mkv               # split at pauses
+& $py scripts\dub.py prep videos\video-parts\video-01.mp4   # upload, separate, transcribe
+& $py scripts\audio.py draft video-01                       # careful transcript, suggested cast
 # write work\video-01\script.json and the cast in work\voices.json
-& $py scripts\dub.py generate video-01 --match-level       # clone, time, mix, export
-& $py scripts\lineqa.py video-01                           # check each rendered line
-& $py scripts\assemble.py video                            # one video with both audio tracks
+& $py scripts\qa.py check video-01                          # review timing before rendering
+& $py scripts\dub.py generate video-01 --match-level        # clone, time, mix, export
+& $py scripts\qa.py lines video-01                          # check each rendered line
+& $py scripts\media.py assemble video                       # one video with both audio tracks
 New-Item -ItemType Directory -Path work\video\source
 Copy-Item -LiteralPath videos\video.mkv -Destination work\video\source\video.mkv
-& $py scripts\deliver.py work\video\source\video.mkv actor=videos\video-parts\dubbed\video.dubbed.mp4 --director-model manual --voice-models omnivoice
+& $py scripts\media.py deliver work\video\source\video.mkv actor=videos\video-parts\dubbed\video.dubbed.mp4 --director-model manual --voice-models omnivoice
 ```
 
 Use each tool’s [own environment](../setup/environments.md) for separation, OCR and second opinions.

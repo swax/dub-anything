@@ -18,13 +18,13 @@ Read the [account, transfer and label rules](README.md) before renting.
   listed in the United States had its address in mainland China and reached the
   internet through a proxy: uploads at 1.2 MB/s, four seconds for every SSH
   command, Hugging Face at a fifth of the advertised speed. Another, listed in
-  Europe, had its address in China as well. `scripts/cloud_offers.py` runs the
+  Europe, had its address in China as well. `scripts/cloud.py offers` runs the
   search below and looks up each offer's public address, marking with `!` the
   ones that are in another country than their listing or can't reach Hugging
   Face.
 
 ```bash
-python scripts/cloud_offers.py [--max-price 0.40]   # the search below, with each host's real location
+python scripts/cloud.py offers [--max-price 0.40]   # the search below, with each host's real location
 vastai search offers 'gpu_name=RTX_3090 num_gpus=1 verified=true rentable=true cuda_vers>=12.8 reliability>=0.98 cpu_cores_effective>=8 cpu_ram>=31 disk_space>=150 inet_down>=300 inet_up>=200 geolocation notin [CN,HK]' -o 'dph_total' --storage 150
 vastai create instance <offer id> --image nvidia/cuda:12.8.1-runtime-ubuntu22.04 --disk 150 --ssh --direct \
   --label dub-anything/<slug> --env '-e DUB_LABEL=dub-anything/<slug>' --onstart scripts/cloud_onstart.sh
@@ -78,11 +78,11 @@ vastai ssh-url <id>
   offer's `cpu_cores_effective`. One box showed 64 cores and ran on 8.8. The
   image's ffmpeg can't reach the card's video encoder either: the container gets
   only the driver's compute and utility parts (`NVIDIA_DRIVER_CAPABILITIES`), so
-  `split.py` falls back to libx264 on those few cores. A two-hour film took 90
+  `media.py split` falls back to libx264 on those few cores. A two-hour film took 90
   minutes to split there, the longest single step of the job. Don't count on
   `-e NVIDIA_DRIVER_CAPABILITIES=all` in `create instance`'s `--env` to expose
   NVENC: tried on one RTX 3090 host, the encoder still wasn't available. Check
-  a box with the probe `split.py` runs, an `h264_nvenc` encode of a blank
+  a box with the probe `media.py split` runs, an `h264_nvenc` encode of a blank
   frame. Without it, prefer offers with more
   effective cores, and start on the parts while the split runs (see
   [Run the job on the box](operations.md#run-the-job-on-the-box)).

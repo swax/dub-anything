@@ -7,7 +7,7 @@
 
 **Timing was the other gap.** Concise English at the clone's natural pace
 ended well before the actor stopped on a large share of lines, and no check
-flagged it: `fit.py` only warned about lines running long.
+flagged it: `qa.py fit` only warned about lines running long.
 
 <a id="finding-7"></a>
 ## 7. Filling the actor’s time
@@ -30,7 +30,7 @@ reference's duration scaled by the weight of the English against the weight
 of the reference's transcript, with a stretch for anything under 2 s (see
 [directing/translate.md](../directing/translate.md#3-translate-and-time)). With per-line
 references each line's own original enters the rule, so pace varies from
-line to line. `fit.py` used to estimate lengths from each voice's average
+line to line. `qa.py fit` used to estimate lengths from each voice's average
 rate on lines already rendered. That needs renders first, and it can't
 follow per-line pace: on a new show's first parts, nine in ten of its
 estimates were within 0.6 s, and they were biased long. Now it applies the
@@ -41,7 +41,7 @@ Takes speak only about half of the stretch given to short lines. A take
 asked for at another speed changes length by about speed^0.7, not in
 proportion: slowed, the model often speaks at its own pace and leaves
 silence that is trimmed. On the lines where slowing mattered most, it added
-almost nothing. So `fit.py` flags `SHORT?` against the natural pace and
+almost nothing. So `qa.py fit` flags `SHORT?` against the natural pace and
 gives fill no credit. Before, it caught three of the lines that ended at the
 0.8× floor on a new show's first render; now it catches thirteen of
 seventeen.
@@ -68,7 +68,7 @@ about one in three. Fill passes re-rendered about half as many lines, and
 the whole render made about 15% fewer takes. Everything measured on the
 result was the same:
 the distance between each take's end and the actor's, lines ending late,
-`lineqa.py` flags, delivery, likeness and estimated quality. Wall time saved
+`qa.py lines` flags, delivery, likeness and estimated quality. Wall time saved
 little: the first pass dominates, and every run has fixed costs. It also
 had a cost. Short takes vary so much from roll to roll that the speed^0.7
 correction over-steered them. One short line swung from well under the
@@ -101,7 +101,7 @@ English syllable, plus 0.44 s per second the actor speaks in the window.
 Fitted on about 780 takes from two shows, that is typically within
 0.2 s and nine in ten within 0.5 s, and a fit on either show predicts the
 other about as well; the English alone predicts it worse (0.26 s, 0.68
-s). With fill able to slow a take, `fit.py` flagged only 3 lines of the
+s). With fill able to slow a take, `qa.py fit` flagged only 3 lines of the
 film as too short for the American voice.
 Most of the American voice's QA flags come from the conversion, not from
 IndexTTS: on the film, 133 of 1,240 lines were flagged on the first
@@ -144,6 +144,6 @@ ran that far past the plain one. Three first takes overflowed and failed
 their part's render, estimated at 2.7 to 3.2 s and said in 3.4 to 4.1 s; the
 gained estimate put them within 0.3 s. So `guard_speed` now starts a line
 fast enough to fit even at the gained estimate plus 0.3 s (19 in 20
-natural-pace takes ran no further past it), while `fit.py`'s flags keep the
+natural-pace takes ran no further past it), while the flags from `qa.py fit` keep the
 plain one. Replayed on those lines, it sped up 19 more first takes of 497
 (fill re-times them) and left none over its room, against four before.

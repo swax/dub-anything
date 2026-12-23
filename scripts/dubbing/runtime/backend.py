@@ -1,6 +1,6 @@
 """Keep the VoiceStudio backend running.
 
-Usage: scripts/backend.py status | start | stop [--now] | restart [--now] | unload [--now]
+Usage: scripts/backend.py status | start | stop [--now] | restart [--now] | unload [--now] | gpu
 
 Every job on this machine shares the one backend. stop, restart and unload take it
 away from whatever is using it, so they wait for the GPU lock (gpulock.py) first:
@@ -27,8 +27,7 @@ import sys
 import time
 
 from dubbing import ROOT
-from dubbing.runtime import gpulock
-from dubbing.runtime.gpu import ROCM_ENV, rocm_env
+from dubbing.runtime import gpu, gpulock
 
 API = os.environ.get("VOICESTUDIO_API", "http://127.0.0.1:3900")
 PORT = int(re.search(r":(\d+)", API.split("//", 1)[-1]).group(1)) if re.search(r":\d+", API.split("//", 1)[-1]) else 80
@@ -87,7 +86,7 @@ def full_env():
     for name in ("OMNIVOICE_DATA_DIR", "OMNIVOICE_CACHE_DIR"):
         if user_env(name):
             env[name] = user_env(name)
-    rocm_env(env)
+    gpu.rocm_env(env)
     if sys.platform == "win32":
         import winreg
 
@@ -267,7 +266,7 @@ def start(wait=600):
         launcher.parent.mkdir(exist_ok=True)
         lines = ["@echo off"] + [
             f'set "{k}={env[k].replace("%", "%%")}"'
-            for k in ("PATH", "OMNIVOICE_DATA_DIR", "OMNIVOICE_CACHE_DIR", "OMNIVOICE_DUB_BATCH_WIDTH", *ROCM_ENV)
+            for k in ("PATH", "OMNIVOICE_DATA_DIR", "OMNIVOICE_CACHE_DIR", "OMNIVOICE_DUB_BATCH_WIDTH", *gpu.ROCM_ENV)
             if env.get(k)
         ]
         lines += [f'cd /d "{VS_DIR}"', subprocess.list2cmdline(cmd) + f' > "{log}" 2>&1']
@@ -379,9 +378,15 @@ def release_prep():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["status", "start", "stop", "restart", "unload"])
+    ap.add_argument(
+        "cmd",
+        choices=["status", "start", "stop", "restart", "unload", "gpu"],
+        help="manage the backend or inspect GPU environment settings with gpu",
+    )
     ap.add_argument("--now", action="store_true", help="don't wait for the tool that is using the GPU")
     args = ap.parse_args()
+    if args.cmd == "gpu":
+        return gpu.main()
     if args.cmd == "status":
         h, pid = health(), listening_pid()
         print(

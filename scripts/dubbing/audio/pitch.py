@@ -1,8 +1,8 @@
 """Median voice pitch per transcribed phrase, to sanity-check speaker labels.
 
-Usage: scripts/pitch.py <name>   (reads <part>/segments.json and that job's vocals.wav)
+Usage: scripts/audio.py pitch <name>   (reads <part>/segments.json and that job's vocals.wav)
 Needs librosa, so run it in a throwaway env:
-  uv run --no-project --python 3.12 --with librosa --with soundfile python scripts/pitch.py <clip>
+  uv run --no-project --python 3.12 --with librosa --with soundfile python scripts/audio.py pitch <clip>
 """
 
 import argparse
@@ -32,7 +32,3 @@ def main():
             print(
                 f"{seg['id']:9s} {w['start']:6.2f}-{w['end']:6.2f}  {seg.get('speaker_id') or '':10s} {med}  {w['text']}"
             )
-
-
-if __name__ == "__main__":
-    main()

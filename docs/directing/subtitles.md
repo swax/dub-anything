@@ -11,9 +11,9 @@ start it:
 
 - **Prep** (`dub.py prep --subtitles-only`) only takes each part's audio out
   into a job folder of VoiceStudio's shape (`<part>-local` beside its own jobs).
-  `separate.py` then separates it (Roformer's are its only stems), and
-  `draft.py` transcribes it as for a dub, without suggesting speakers.
-  `asr_words.py`, `second.py`, `subs.py`, `signs.py` and `frames.py` work as
+  `audio.py separate` then separates it (Roformer's are its only stems), and
+  `audio.py draft` transcribes it as for a dub, without suggesting speakers.
+  `audio.py words`, `audio.py second`, `media.py subs`, `media.py signs` and `media.py frames` work as
   they do for a dub. A part prepped this way can't be dubbed: make a dub job
   for that.
 - **The script** is the same `script.json` without `voice`: `start`/`end`,
@@ -30,14 +30,14 @@ start it:
   thought, and keep cues under 7 s. A script written for a dub of the same
   video is a start for the meaning, not for the cues: it was fitted to the
   actor's time.
-- **Windows** can be looser than a dub's: no clean-window rule, no `fit.py`
-  length prediction, and `edges.py` is optional. Start each at the speech (the
-  draft's windows are snapped already). `assemble.py` then times every cue for
+- **Windows** can be looser than a dub's: no clean-window rule, no `qa.py fit`
+  length prediction, and `audio.py edges` is optional. Start each at the speech (the
+  draft's windows are snapped already). `media.py assemble` then times every cue for
   reading (`subtitles.timed`): at least 0.83 s, long enough to read at the
   comfortable rate (up to 7 s), half a second past the speech where there's
   room, never into the next cue, and a gap under 0.6 s closes, so the text
   changes instead of blinking off and on.
-- **Check** with `scripts/fit.py <part>`: for a part prepped this way it gives
+- **Check** with `scripts/qa.py fit <part>`: for a part prepped this way it gives
   each line's reading speed once timed, instead of the dub's length (`--read`
   does the same for any part). Fix every `FAST` (fewer words, or merge with a
   neighbour so the cue has the time), `LONG` (more than two lines: split it at
@@ -49,11 +49,11 @@ start it:
   are worth translating. A narration card on a plain white screen needs
   `boxed`: white letters with a dark outline don't read on white. On a 30-min
   episode (nine 3-min parts) local prep took 1-2 s a part, separation and
-  drafting a few minutes per four parts, and `signs.py` 1.5-4.5 min a part,
+  drafting a few minutes per four parts, and `media.py signs` 1.5-4.5 min a part,
   the slowest step: place the first parts' signs while it reads the rest.
 - Then `scripts/dub_anything.py ready <slug> <NN>`. A ready part is done; when
-  every part is, `run` delivers. `assemble.py --subtitles` writes the subtitle
-  files alone, and `deliver.py --subtitles` puts them into the source:
+  every part is, `run` delivers. `media.py assemble --subtitles` writes the subtitle
+  files alone, and `media.py deliver --subtitles` puts them into the source:
   `<name> (subtitled).mkv`, its video and audio copied and verified, the
   translation on by default (styled with the signs placed, when there are any)
   and the transcript, with the translation as an SRT beside it

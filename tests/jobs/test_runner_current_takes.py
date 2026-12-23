@@ -118,7 +118,7 @@ class CurrentTakeGateTests(unittest.TestCase):
             job_tools, "tool", return_value=(True, "", {"parts": {self.name: {"flagged": 0, "restored": 0}}})
         ) as tool:
             self.assertEqual(progress.advance({}, self.name), "busy")
-        self.assertEqual(tool.call_args.args[2][1:], ["scripts/lineqa.py", self.name, "--reroll"])
+        self.assertEqual(tool.call_args.args[2][1:], ["scripts/qa.py", "lines", self.name, "--reroll"])
         self.assertEqual(self.current_state()["qa_take_hashes"], self.checked())
         self.assertTrue(fingerprints.finished({"name": self.name}, "actor"))
 
@@ -187,7 +187,7 @@ class CurrentTakeGateTests(unittest.TestCase):
 
         def tools(job, label, command, logfile):
             nonlocal remixes
-            if command[1] == "scripts/lineqa.py":
+            if command[1:3] == ["scripts/qa.py", "lines"]:
                 self.wav("Lfirst").write_bytes(b"restored prior")
                 return True, "", {"parts": {self.name: {"flagged": 0, "restored": 1}}}
             remixes += 1

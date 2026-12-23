@@ -1,7 +1,7 @@
 """Bring a delivered job home from a rented box: pack what it keeps, check it, install it.
 
-    scripts/job_archive.py pack <slug> [--exclude PATTERN ...]      on the box
-    scripts/job_archive.py install <slug> <archive.tar> <sha256>    on the directing machine
+    scripts/cloud.py archive pack <slug> [--exclude PATTERN ...]      on the box
+    scripts/cloud.py archive install <slug> <archive.tar> <sha256>    on the directing machine
 
 `pack` checks that the job is delivered and every part is final, then writes
 bulk/<slug>-archive.tar and prints its SHA-256: the cast, each part's work, scratch/,

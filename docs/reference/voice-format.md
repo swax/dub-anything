@@ -42,7 +42,7 @@ borrowed are the shared `work/voices.json` entries cut from that job's parts.
 ## Registers and fallbacks
 
 A character can have a second reference in another register, built by
-`scripts/register.py build` (see "The reference sets the register" in [gotchas](../directing/gotchas.md)). Its entry
+`scripts/cast.py register build` (see "The reference sets the register" in [gotchas](../directing/gotchas.md)). Its entry
 names the character: `"register_of": "speaker_1", "register": "calm"`. Casting,
 pace estimates and QA treat it as the same character; only the delivery
 differs.

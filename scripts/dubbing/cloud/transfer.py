@@ -1,7 +1,7 @@
 """Copy one big file to or from a rented box over several SSH connections, resumably.
 
-    scripts/transfer.py send <local file> <absolute path on the box> -F <ssh config>
-    scripts/transfer.py get <absolute path on the box> <local file> -F <ssh config>
+    scripts/cloud.py transfer send <local file> <absolute path on the box> -F <ssh config>
+    scripts/cloud.py transfer get <absolute path on the box> <local file> -F <ssh config>
 
 One scp stream often gets a fraction of the line, and a dropped one starts over.
 This moves the file in pieces, each checked by SHA-256 and tried again on

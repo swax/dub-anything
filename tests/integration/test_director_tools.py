@@ -15,14 +15,11 @@ import numpy as np
 import soundfile as sf
 
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "scripts"))
-import audition
-from dubbing.qa import hearings
-import mix_watch
-import take_starts
 from dubbing import core
 from dubbing.audio import ambience
-from dubbing.casting import voicecast
+from dubbing.casting import audition, voicecast
 from dubbing.jobs import delivery, directed_script, fingerprints, job_tools, progress
+from dubbing.qa import hearings, mix_watch, take_starts
 from dubbing.qa import mix as qa
 from dubbing.rendering import client, part_setup, renderer, voice_profiles
 
@@ -267,7 +264,7 @@ class FinishedMixes(Job):
             return rows
 
         with (
-            patch.object(sys, "argv", ["qa.py", self.name, "--save"]),
+            patch.object(sys, "argv", ["qa.py transcribe", self.name, "--save"]),
             patch.object(sys.stdout, "reconfigure", create=True),
             patch.object(qa, "whisper_setup"),
             patch.object(qa.subprocess, "run"),
@@ -293,7 +290,7 @@ class FinishedMixes(Job):
 
     def watch(self, status=0, wait=0.0, got="A parcel."):
         def run(cmd, **kwargs):
-            self.assertEqual(cmd[1:], ["scripts/qa.py", self.name, "--retry-missing", "--save"])
+            self.assertEqual(cmd[1:], ["scripts/qa.py", "transcribe", self.name, "--retry-missing", "--save"])
             if not status:
                 self.save_mix(got, got, got)
             return SimpleNamespace(returncode=status)
@@ -386,8 +383,8 @@ class Auditions(Job):
 
         def run(cmd, **kwargs):
             self.assertTrue(kwargs["check"])
-            events.append(Path(cmd[1]).name)
-            if events[-1] == "lineqa.py":
+            events.append(f"{Path(cmd[1]).name} {cmd[2]}")
+            if events[-1] == "qa.py lines":
                 self.assertEqual(cmd[-1], "--all")
                 raise RuntimeError("failed QA")
 
@@ -403,7 +400,7 @@ class Auditions(Job):
             self.assertRaisesRegex(RuntimeError, "failed QA"),
         ):
             audition.audition(self.name, indices=[0])
-        self.assertEqual(events, ["dub.py", "reel", "lineqa.py"])
+        self.assertEqual(events, ["dub.py generate", "reel", "qa.py lines"])
         (dest,) = (core.job_dir(self.slug) / "scratch").iterdir()
         self.assertTrue((dest / "records/script.json").is_file())
         self.assertEqual((dest / "audition.mp3").read_bytes(), b"reel")

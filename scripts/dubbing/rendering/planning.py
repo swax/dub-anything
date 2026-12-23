@@ -121,7 +121,7 @@ class RenderPlan:
         self.converted = load_json(self.converted_path, {})
         self.rendered_path = work / "rendered.json"  # synthesis settings each cached line was made with
         self.rendered = load_json(self.rendered_path, {})
-        # Takes lineqa.py --reroll flagged: synthesized again (on the first pass) for a fresh roll,
+        # Takes qa.py lines --reroll flagged: synthesized again (on the first pass) for a fresh roll,
         # or, when only the voice conversion garbled them, converted again.
         self.queued = load_json(work / "reroll.json", []) if script else []
         self.reroll = {r["id"] for r in self.queued if not r.get("reconvert") and not r.get("settled")}

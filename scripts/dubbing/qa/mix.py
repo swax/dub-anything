@@ -1,9 +1,9 @@
 """Round-trip QA: transcribe a dubbed MP4 in its language and line it up with the script.
 
-Usage: scripts/qa.py <name> [tag] [--retry-missing] [--save]
+Usage: scripts/qa.py transcribe <name> [tag] [--retry-missing] [--save]
 
 --save also keeps the hearings in <part>/mix.json with the hash of the mix they
-are of, for hearings.py. mix_watch.py runs this on each part as it becomes final.
+are of, for qa.py hearings. qa.py watch runs this on each part as it becomes final.
 """
 
 import argparse

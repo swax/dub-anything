@@ -24,11 +24,11 @@ What differs when Cantonese is the target. Read beside
   pronunciation problems, so retain this starting default pending a listener's
   comparison ([finding 21](../research/languages.md#finding-21)).
 - **Translate and fit.** Spoken Cantonese is concise and rhythmic. Han characters are weighted
-  3 units each by OmniVoice (comparable to ~1 Latin syllable). Use `fit.py` before rendering
+  3 units each by OmniVoice (comparable to ~1 Latin syllable). Use `qa.py fit` before rendering
   for a length estimate, then check the rendered takes too: a later QA reroll
   can overflow a window that an earlier take fitted. Shorten the text or widen
   into a genuine pause, and recheck before delivery.
-- **QA.** `lineqa.py` uses Whisper large-v3 with `language="yue"`. `yue.py`'s
+- **QA.** `qa.py lines` uses Whisper large-v3 with `language="yue"`. `yue.py`'s
   `compare` checks character match, written or digit-form numbers, and Cantonese
   negation markers (`唔`, `冇`, `咪`, `未`, etc.). Traditional characters are
   preserved, not converted to simplified characters. Colloquial implied number

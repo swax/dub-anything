@@ -18,7 +18,7 @@ SECOND_OPINIONS = {
     "reazon": "reazon-research/reazonspeech-k2-v2",  # trained on Japanese TV
     "sensevoice": "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17",
 }
-# The reader of captions and signs (subs.py, signs.py): PP-OCRv5's Chinese recogniser
+# The reader of captions and signs (media.py subs, media.py signs): PP-OCRv5's Chinese recogniser
 # (RapidOCR's LangRec and ModelType), which reads kana too.
 OCR = ("CH", "SERVER")
 UNIT_PUNCT = "、。,.!?！？…・「」『』()（）ー〜~-—:：;；\"' 　"
@@ -37,7 +37,7 @@ def source_reading(text):
 
 
 def units(text):
-    """What second.py compares two transcripts by: their reading in hiragana,
+    """What audio.py second compares two transcripts by: their reading in hiragana,
     punctuation aside, so spelling choices (kanji or kana) don't count."""
     return "".join(c for c in kana.hiragana(text) if c not in UNIT_PUNCT)
 
@@ -60,7 +60,7 @@ MATCH = 0.8  # kana are finer than words: one misheard mora in a short line cost
 
 
 def compare(want, got):
-    """lineqa.py's check of a take, by reading (kana.py: kanji or kana, katakana or
+    """Check a take for qa.py lines, by reading (kana.py: kanji or kana, katakana or
     hiragana, digits or kanji numerals don't count): (notes, similarity). Notes:
     leading junk, the kana-level match, a flipped negation (ない, ません), a
     number heard as another, and English heard in the take (the actor's original

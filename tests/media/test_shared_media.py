@@ -1,4 +1,4 @@
-"""Parts are separated once, by separate.py, and a second voice shares them.
+"""Parts are separated once, by audio.py separate, and a second voice shares them.
 
 VoiceStudio uploads a part without separating it; prep separates it with
 Roformer and attaches the stems. The American voice forks the part's job, so
@@ -19,7 +19,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
-import separate
+from dubbing.audio import separate
 from dubbing import core
 from dubbing.jobs import fingerprints, job_state, job_tools, preparation, progress
 from dubbing.rendering import client, part_setup
@@ -59,7 +59,7 @@ class StemSwapTests(unittest.TestCase):
 class SeparateCommandTests(unittest.TestCase):
     def test_prep_and_the_runner_launch_the_same_separator(self):
         self.assertEqual(job_tools.SEPARATE, gpu.separate_command())
-        self.assertEqual(job_tools.SEPARATE[-2:], ["python", "scripts/separate.py"])
+        self.assertEqual(job_tools.SEPARATE[-3:], ["python", "scripts/audio.py", "separate"])
 
 
 def openapi(upload_fields, *routes):

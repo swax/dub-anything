@@ -1,8 +1,8 @@
 """Pitch/loudness contour of a clip's separated vocals in 0.2 s steps.
 
-Usage: scripts/contour.py <name> <start> <end>
+Usage: scripts/audio.py contour <name> <start> <end>
 Needs librosa, so run it in a throwaway env:
-  uv run --no-project --python 3.12 --with librosa --with soundfile python scripts/contour.py <clip> 10 15
+  uv run --no-project --python 3.12 --with librosa --with soundfile python scripts/audio.py contour <clip> 10 15
 """
 
 import argparse
@@ -34,7 +34,3 @@ def main():
         db = 20 * np.log10(rms[i : i + step].mean() + 1e-9)
         pitch = f"{np.median(f):4.0f}" if len(f) >= 3 else "   ."
         print(f"{t0 + i * 0.02:6.1f}  {db:6.1f} dB  {pitch} Hz  {'#' * max(0, int((db + 60) / 2))}")
-
-
-if __name__ == "__main__":
-    main()

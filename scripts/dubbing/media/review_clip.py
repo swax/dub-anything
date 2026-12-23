@@ -1,7 +1,7 @@
 """Make a short, subtitle-free viewing copy with one mix or two in sequence.
 
-    review_clip.py source.mp4 15 22 work/jobs/sample/scratch/source.mp4
-    review_clip.py film.mkv 15 22 work/jobs/sample/scratch/pair.mp4 --audio 1 --then 0
+    media.py clip source.mp4 15 22 work/jobs/sample/scratch/source.mp4
+    media.py clip film.mkv 15 22 work/jobs/sample/scratch/pair.mp4 --audio 1 --then 0
 
 Times are seconds in the input. Audio numbers count audio streams from zero.
 Check the stream order first, especially when there are multiple dubs.

@@ -13,7 +13,7 @@ from unittest.mock import MagicMock, patch
 from urllib.error import URLError
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
-import frames
+from dubbing.media import frames
 from dubbing import core
 from dubbing.jobs import delivery, fingerprints, job_state, job_tools
 from dubbing.runtime import backend, gpu
@@ -76,7 +76,7 @@ class PlatformPathTests(FixedHomeTests):
             self.assertEqual(core.cache_root(), pathlib.Path("/custom/cache"))
 
     def test_hf_hub_cache_does_not_move_the_model_folder(self):
-        # separate.py keeps audio-separator/ where it was; only the Hugging Face cache follows HF_HUB_CACHE.
+        # audio.py separate keeps audio-separator/ where it was; only the Hugging Face cache follows HF_HUB_CACHE.
         with (
             patch.dict(os.environ, {"HF_HUB_CACHE": "/hf", "LOCALAPPDATA": "/mock/LocalAppData"}, clear=True),
             patch("sys.platform", "win32"),

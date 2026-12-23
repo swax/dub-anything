@@ -16,7 +16,7 @@ What differs when Chinese is the source. Read beside
 - **Scope.** `zh` follows Whisper's Chinese language code. The checked sample
   speaks Mandarin; Cantonese and other Chinese varieties have not been tested.
   Keep their language and pronunciation in mind when picking recognisers.
-- **Second opinions.** `second.py` runs a Chinese Zipformer CTC and SenseVoice
+- **Second opinions.** `audio.py second` runs a Chinese Zipformer CTC and SenseVoice
   on the CPU. The CTC model has one `model.int8.onnx`, unlike the Korean
   Zipformer's encoder/decoder/joiner. Compare characters, ignoring punctuation,
   spaces, letter case and full-width variants. Simplified and traditional
@@ -26,11 +26,11 @@ What differs when Chinese is the source. Read beside
   and [SenseVoice](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17).
 - **Captions.** PP-OCRv5's Chinese server recogniser reads Chinese captions
   and signs. For white outlined subtitles without a box use `--subtitles`
-  (`subs.py --open`); `--captions` expects boxed closed captions. Caption
+  (`media.py subs --open`); `--captions` expects boxed closed captions. Caption
   display times are not speech windows. Check frames for proper names and
   captions the OCR missed; the subtitle may simplify what the actor says.
 - **Translate and fit.** Spoken Mandarin packs meaning into a short window.
-  Translate naturally, then use `fit.py` before rendering. OmniVoice weighs a
+  Translate naturally, then use `qa.py fit` before rendering. OmniVoice weighs a
   Han character 3 units versus 1 for a Latin letter; the reference's pace and
   the spoken English numbers determine the result. Keep short acknowledgements,
   names and nonverbal sounds original when there is too little room or clean

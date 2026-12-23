@@ -1,17 +1,17 @@
 """Styled subtitles (ASS): the dialogue at the bottom, and the translations of
 on-screen text (a part's "signs") placed by the text they translate.
 
-assemble.py writes, when any part has signs or subtitle_layout, <out>.en.ass
+media.py assemble writes, when any part has signs or subtitle_layout, <out>.en.ass
 (dialogue and signs, the English track; .ja.ass for a dub into Japanese).
 With signs, <out>.signs.ass holds them alone, for watching the dub without
-dialogue subtitles. deliver.py then delivers Matroska: MP4's subtitles can't
+dialogue subtitles. media.py deliver then delivers Matroska: MP4's subtitles can't
 be placed. Each language uses a font that has its letters (FONT in
 languages/<code>.py), and full-width
 characters (kana, kanji) are measured as such.
 
 A sign, in the part's "signs" (times in the part, like its lines):
   {"start", "end", "text", "box": [x0, y0, x1, y1]}
-the box as fractions of the picture (signs.py's candidates carry it), and
+the box as fractions of the picture (candidates from media.py signs carry it), and
 optionally
   "box_end": the box at the end, when the camera pans: the text moves with it,
            between the times in "seen" ([t0, t1], from the candidate) if
@@ -24,7 +24,7 @@ optionally
            the picture's), for a long text over a page or a panel
   "boxed": true puts the text on a dark box, for text over busy writing
 A line of dialogue that would cover a sign shown with it moves to the top,
-if the top is clear. Captions burned into the picture (subs.py's subs.json) count
+if the top is clear. Captions burned into the picture (subs.json from media.py subs) count
 too: when they fill the usual place under most lines, the subtitles live at the
 top and leave it where a caption or a sign is, so they don't jump from line to
 line. Explicit subtitle_layout entries {start, end, top} override

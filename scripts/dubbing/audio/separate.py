@@ -1,9 +1,9 @@
 """Re-separate prepped clips' vocals with a Roformer model instead of VoiceStudio's htdemucs.
 
 Usage (its own env, see docs/setup/environments.md; gpu.separate_command() builds it):
-  scripts/separate.py <clip> [<clip> ...] [--model vocals_mel_band_roformer.ckpt]
-  scripts/separate.py <clip> --job <VoiceStudio job id>   a part dub.py prep is still preparing
-  scripts/separate.py <clip> --restore            put htdemucs's stems back
+  scripts/audio.py separate <clip> [<clip> ...] [--model vocals_mel_band_roformer.ckpt]
+  scripts/audio.py separate <clip> --job <VoiceStudio job id>   a part dub.py prep is still preparing
+  scripts/audio.py separate <clip> --restore            put htdemucs's stems back
 
 Residual background music in separated vocals can affect voice references,
 cloned lines, drafts, register measurements and level matching. Compare the
@@ -16,7 +16,7 @@ the new stems in as vocals.wav / no_vocals.wav, keeping any htdemucs stems as
 it (no htdemucs), and prep attaches these stems to the job before transcribing.
 Parts prepped before that, and parts prepped for subtitles only (`dub.py prep
 --subtitles-only`, no backend), are separated by `dub_anything.py run` or by
-hand, before draft.py and before building voices from the clip. A voice already
+hand, before audio.py draft and before building voices from the clip. A voice already
 built keeps its old reference until its entry in voices.json changes.
 
 Stems are swapped in with a rename, never rewritten: a job forked for another
@@ -110,7 +110,3 @@ def main():
             core.save_json(mark, {"model": args.model}, indent=None)  # in one step: it says the stems are in
             kept = (job / "vocals.htdemucs.wav").exists()
             print(f"{clip}: stems from {args.model}" + (" (htdemucs kept as *.htdemucs.wav)" if kept else ""))
-
-
-if __name__ == "__main__":
-    main()

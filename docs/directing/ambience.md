@@ -27,7 +27,7 @@ nearby stretch of the same shot. Add `"stem":"bed"` and an explicit
 repeated clinks or laughter and listen through the transition back to
 the original between lines.
 
-Run `python scripts/ambience.py sample-01` after moving dialogue edges and
+Run `python scripts/audio.py ambience sample-01` after moving dialogue edges and
 before marking the part ready. Listen to the before/after pairs in the
 scratch WAV. For a sequence of sounds, add `--context 1.5` to include
 1.5 seconds on either side of each repair. Overlapping previews play as

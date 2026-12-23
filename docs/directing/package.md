@@ -5,7 +5,7 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
 ## 6. Package
 
 ```powershell
-& $py scripts\assemble.py episode --parts 1-4      # or: scripts\assemble.py <clip> for an unsplit clip
+& $py scripts\media.py assemble episode --parts 1-4      # or: scripts\media.py assemble <clip> for an unsplit clip
 ```
 
 This produces one MP4. When the range starts at the beginning, assembly
@@ -38,17 +38,17 @@ it in and out under 12.6–14.8 seconds. The source must be clear of scripted
 lines and captions. Listen for other recognizable words, laughs, distinct
 effects or music before reusing it. Each entry needs at least 0.1 seconds
 inside the part and a gain of 0 dB or lower. The dry mix stays at full level.
-Check for clipping and repetition. Preview with `assemble.py <slug> --parts
+Check for clipping and repetition. Preview with `media.py assemble <slug> --parts
 N-N --out <scratch-path>.mp4` and listen on both sides of the edit.
 Changing only room tone requires reassembly, with no speech regeneration.
 
 ### Deliver the assembled tracks
 
 ```powershell
-& $py scripts\deliver.py <job-local source video> actor=<actor assembled.mp4> american=<american assembled.mp4> --director-model "<model ID>" --voice-models "<engines used>"
+& $py scripts\media.py deliver <job-local source video> actor=<actor assembled.mp4> american=<american assembled.mp4> --director-model "<model ID>" --voice-models "<engines used>"
 ```
 
-`deliver.py` puts the dubs into its input file, so give it a **job-local working
+`media.py deliver` puts the dubs into its input file, so give it a **job-local working
 source copy** for stream verification before library publication
 (`dub_anything.py new` makes one in `bulk/media/source/`). It puts each
 voice's English track first (the default voice's plays; with both, the actor's),
@@ -119,7 +119,7 @@ and link the library file at handover.
 
 ### Check subtitles and playback
 
-When any part has `signs` or `subtitle_layout`, `assemble.py` also writes the
+When any part has `signs` or `subtitle_layout`, `media.py assemble` also writes the
 English track styled (`.en.ass`: the dialogue, with each sign placed by its
 text, `ass.py`) and the signs alone (`.signs.ass`, only when signs exist).
 The Matroska delivery uses these ASS tracks to preserve positioning. The

@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
-import setup as bootstrap
+from dubbing.runtime import setup as bootstrap
 from dubbing.runtime import backend
 
 

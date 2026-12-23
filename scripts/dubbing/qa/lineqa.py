@@ -1,8 +1,8 @@
 """Transcribe every rendered line on its own and flag the ones that don't match.
 
-Usage: scripts/lineqa.py <name> [<name> ...] [--all] [--reroll]   (after `dub.py generate`)
+Usage: scripts/qa.py lines <name> [<name> ...] [--all] [--reroll]   (after `dub.py generate`)
 
-Full-mix QA (qa.py) hides problems that show up clearly per line:
+Full-mix QA (qa.py transcribe) hides problems that show up clearly per line:
   - extra words before the first expected one, or after a complete English
     or Spanish line. Listen for leakage from the voice reference.
   - dropped or changed words (fast lists), and flipped meanings ("can" heard

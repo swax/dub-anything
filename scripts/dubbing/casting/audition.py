@@ -1,7 +1,7 @@
 """Hear actor references on target-language lines in a separate VoiceStudio job.
 
-    audition.py sample-01 --lines 2 7 8
-    audition.py sample-01 --phrases work/jobs/sample/scratch/trial.json
+    cast.py audition sample-01 --lines 2 7 8
+    cast.py audition sample-01 --phrases work/jobs/sample/scratch/trial.json
 
 Line numbers start at zero. A phrases file maps exact cast keys to lists of
 short translations. No production takes, queue, American fork or script edits.
@@ -146,7 +146,7 @@ def audition(part, indices=None, phrases=None, seed=None):
         run(generate)
         reel(trial, job, tgt, voices, dest, seed)
         print("Ready to listen. Line QA pending.", flush=True)
-        run(["lineqa.py", name, "--all"])
+        run(["qa.py", "lines", name, "--all"])
     finally:
         work.rename(dest / "records")
 
@@ -165,7 +165,3 @@ def main():
         audition(args.part, args.lines, core.load_json(args.phrases) if args.phrases else None, args.seed)
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
-
-
-if __name__ == "__main__":
-    main()

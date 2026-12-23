@@ -1,6 +1,6 @@
 """Cut a long video into ~N-minute parts at pauses in speech, to dub part by part.
 
-Usage: scripts/split.py <video> [--minutes 3] [--whole A-B ...] [--out DIR] [--dry-run] [--encoder auto|h264_nvenc|libx264]
+Usage: scripts/media.py split <video> [--minutes 3] [--whole A-B ...] [--out DIR] [--dry-run] [--encoder auto|h264_nvenc|libx264]
 Silero VAD over the full mix finds the gaps between speech; near each N-minute
 mark (+-30 s) the longest gap wins and the cut goes to its quietest point (its
 middle on a flat bed), so no line is split. The detector misses shouts and lines
@@ -91,7 +91,3 @@ def main():
     # The runner takes the manifest's existence as proof every encode succeeded.
     core.save_json(out / "parts.json", {"video": str(video), "parts": parts}, indent=2)
     print(f"wrote {len(parts)} parts to {out}")
-
-
-if __name__ == "__main__":
-    main()

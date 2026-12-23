@@ -39,7 +39,7 @@
   Check these identities again after shortening dialogue: two previously
   different sentences can become identical while retaining the same `take`
   value. Give the later occurrence an unused value before rendering.
-- `keep_voice` (optional): `true` stops `scripts/register.py route` from moving
+- `keep_voice` (optional): `true` stops `scripts/cast.py register route` from moving
   the line to another of the character's references, e.g. when one of them can't
   say a word in it.
 - `line_ref` (optional): `false` keeps the character's reference for this line
@@ -57,7 +57,7 @@
 - `actor_end` (optional): the checked time of the source actor's last sound,
   in seconds within the part, inside this line's window. Use only after inspecting
   the source when speech detection misses a shout or filtered announcement.
-  It overrides the detected endpoint for `fit.py`, fill and timing reports;
+  It overrides the detected endpoint for `qa.py fit`, fill and timing reports;
   it does not move the window or prove that a reference is clean.
 - `speed` (optional): a directed pace from 0.8 to 1.25, overriding automatic
   fill for this line. Use the recorded pace of a published take after checking
@@ -65,7 +65,7 @@
   keeps natural pace. Changed text or references still need fresh take QA;
   with both voices, check the override in each voice.
 - `text_us` (optional): the English for the American voice when it needs to
-  differ, usually fuller text for a line `scripts/fit.py --voice american` calls
+  differ, usually fuller text for a line `scripts/qa.py fit --voice american` calls
   `SHORT?`. `dub_anything.py` renders that voice from a copy of the script in
   `<part>.us`.
 
@@ -107,7 +107,7 @@ soundtrack plays.
 
 A part with no lines at all (a commercial break recorded with the show, the
 closing credits) gets a `script.json` with an empty `"lines"` list, and
-`assemble.py` uses its original audio. Such a part needs no `prep`; a part
+`media.py assemble` uses its original audio. Such a part needs no `prep`; a part
 without any speech (a silent channel card) gets one from `dub_anything.py` itself
 when VoiceStudio finds nothing to transcribe. A scene
 entirely in a third language is the same, with its `captions` (below) still in
@@ -119,14 +119,14 @@ introductory cards and other meaningful text even over music or silence.
 Exclude unrelated commercial clutter only after reviewing the picture. When a
 part's picture has nothing to translate (promos for other programmes after the
 show, a staff roll), record that instead of scanning it:
-`scripts/signs.py <part> --video <part.mp4> --source ja --target en --none
+`scripts/media.py signs <part> --video <part.mp4> --source ja --target en --none
 "<what it shows and why none of it is translated>"`. It writes the same
 `signs.json` a scan would, with no candidates and the reason, so the runner
 skips the scan (several GPU minutes for a block of promos) and delivery doesn't
 wait for it. Look at frames across the whole part first: a title card or a
 next-episode notice can sit between two commercials.
 An unprepped part can be scanned with
-`scripts/signs.py <part> --video <part.mp4> --source ja --target en` in the OCR
+`scripts/media.py signs <part> --video <part.mp4> --source ja --target en` in the OCR
 environment; it needs no voice job or audio preparation. The scan saves its
 video and language metadata for later previews and assembly. Put translations
 in that part's `signs` while leaving `lines` empty to preserve all its audio.
@@ -139,7 +139,7 @@ cards and on-screen text need their own review too.
 A top-level `"captions": [{start, end, ja, text}]` list (`en` for `ja` dubbing
 from English, `es` from Spanish, `ko` from Korean, `zh` from Chinese) holds speech that stays in the original audio but still belongs in
 the subtitles. Examples: dialogue already in
-English, names, whispers, and bit parts too short to clone. `assemble.py` adds the
+English, names, whispers, and bit parts too short to clone. `media.py assemble` adds the
 list to both subtitle tracks.
 
 ## Signs
@@ -147,7 +147,7 @@ list to both subtitle tracks.
 A top-level `"signs": [{start, end, text, box}]` list translates text in the
 picture: a title card, a diagram's labels, a page shown to be read. `box` is
 where the original is, `[x0, y0, x1, y1]` as fractions of the picture (from
-`signs.py`). The English goes over it, or `place` puts it `above`, `below`,
+`media.py signs`). The English goes over it, or `place` puts it `above`, `below`,
 `left` or `right` of the box, or `page`: from the box's top left corner,
 left-aligned and wrapped in the box. Optional: `box_end` (the box at the end,
 when the camera pans: the English moves with it, during `seen`, `[t0, t1]`, if
@@ -161,7 +161,7 @@ render nothing and don't make a part render again; they change the delivery
 ## Subtitle placement
 
 Subtitles keep clear of `signs` and of captions burned into the picture that
-`subs.py` read (`subs.json`) by themselves. When captions fill the bottom under most
+`media.py subs` read (`subs.json`) by themselves. When captions fill the bottom under most
 lines, the subtitles live at the top and leave it only where something is there.
 
 When subtitles would cover other graphics that stay in the picture, use

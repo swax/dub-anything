@@ -5,12 +5,12 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
 ## 1. Prep and draft
 
 ```powershell
-& $py scripts\split.py videos\episode.mkv          # only for long videos: ~3-minute parts
+& $py scripts\media.py split videos\episode.mkv          # only for long videos: ~3-minute parts
 & $py scripts\dub.py prep videos\episode-parts\episode-01.mp4
-& $py scripts\draft.py episode-01                  # after the cast exists: --cast key,key,...
+& $py scripts\audio.py draft episode-01                  # after the cast exists: --cast key,key,...
 ```
 
-`scripts/split.py --whole A-B` cuts exactly at A and B and keeps that stretch as one
+`scripts/media.py split --whole A-B` cuts exactly at A and B and keeps that stretch as one
 part. Give the start and end in seconds. Each range needs at least one
 frame after rounding. Ranges can touch, but overlapping ranges would require
 contradictory cuts and are rejected. Use it for a block that stays in the original (a run of songs, a
@@ -20,34 +20,34 @@ stream that went off air and came back with another programme. Otherwise the
 The whole-block choice controls splitting, not whether its picture needs
 translation. Record the audio and on-screen-text decisions separately at intake.
 
-`split.py` prints the pause each cut found. When no nearby pause is detected,
+`media.py split` prints the pause each cut found. When no nearby pause is detected,
 it checks for a sustained six-decibel dip within two seconds of the target and
 marks the cut for review. Older logs report `pause 0.00s` in this case:
 music under the speech can hide every gap from its full-mix VAD, and the cut
 may then fall inside a phrase. Transcribe a few seconds around such a cut
-(`asr_words.py` on an extract of the video). If it splits a phrase, re-split
+(`audio.py words` on an extract of the video). If it splits a phrase, re-split
 with `--whole` bounds placed in a real pause. A long pause can be false too:
 shouts over music hide from the same VAD, and in one anime two cuts placed in
 the middle of 4–6 s "pauses" each landed on a line's first syllable. In another,
 a shouted line sat whole inside a 5 s "pause" and the cut went through it. So
-`split.py` measures each pause's loudness: the cut goes to the pause's quietest
+`media.py split` measures each pause's loudness: the cut goes to the pause's quietest
 sustained point rather than its middle, a pause holding sound as loud as the
 speech around it loses to a calm one of 1.5 s or more, and when a loud one wins
 anyway its cut says `review this cut` with the level. Music alone raises that
 flag too, so it asks for a look, not a re-split.
 
-Check the cuts before the parts are encoded and prepped: `scripts/split.py
+Check the cuts before the parts are encoded and prepped: `scripts/media.py split
 <video> --dry-run` (with the job's `--whole` bounds) prints them and writes
 nothing. For each flagged or doubtful cut, transcribe a short extract around it
 (a focused pass hears a shout the full-clip pass turned into a music
 hallucination), look at frames either side when the picture carries captions (a
 caption on screen at the cut is a line being spoken), and read the full mix's
-level in 100 ms steps to find the real silence. `scripts/cuts.py <video> <t>
+level in 100 ms steps to find the real silence. `scripts/media.py cuts <video> <t>
 ...` does the listening for each cut time given: the words heard a few seconds
 either side with their times, the mix's level around the cut, the quietest
 moment within two seconds, and a `!` when a word may be sounding at the cut.
 Then give every part's bounds as `--whole`, which cuts exactly there: to
-`split.py`, or in the job's `job.json` (`split.whole`, a list of `"A-B"`) before
+`media.py split`, or in the job's `job.json` (`split.whole`, a list of `"A-B"`) before
 the first `run`, which keeps a split that already has its `parts.json`.
 
 A setting whose noise is as loud as its speech (a game arcade, a factory floor,
@@ -71,7 +71,7 @@ rebuilding from newly separated stems can change the voice despite identical
 clip times.
 
 `prep` uploads the part without letting VoiceStudio separate it, separates the
-voices with `separate.py` (Mel-Band Roformer), attaches those stems to the job,
+voices with `audio.py separate` (Mel-Band Roformer), attaches those stems to the job,
 and only then has VoiceStudio transcribe and diarize them. It prints Whisper's
 rough transcript and switches VoiceStudio to pyannote when it's installed.
 
@@ -85,15 +85,15 @@ is different from a timestamp past the video's end.
 
 Residual music in the vocals can affect clones, transcripts, register
 measurements and level matching. To compare another separator model, run
-`scripts/separate.py episode-01 --model <model>` (its own environment; see
+`scripts/audio.py separate episode-01 --model <model>` (its own environment; see
 [tool environments](../setup/environments.md)) before drafting and building voices. Parts prepped before prep
 separated them may still have VoiceStudio's htdemucs stems; `--restore` puts
 those back. Changing stems under approved takes also changes their background
 and level measurements. An American-voice copy shares its part's stems by hard
-link: `separate.py` replaces a stem file, never rewrites it, so re-separating one
+link: `audio.py separate` replaces a stem file, never rewrites it, so re-separating one
 leaves the other as it was.
 
-`draft.py` produces the first draft:
+`audio.py draft` produces the first draft:
 
 - a careful Whisper pass over the separated vocals;
 - every phrase snapped to where Silero VAD hears speech;
@@ -113,7 +113,7 @@ leaves the other as it was.
 Short or weak matches get a `?`, and any speech left uncovered is listed.
 
 Whisper still mishears. Re-listen to stretches that look garbled with
-`scripts/asr_words.py episode-01 <t0> <t1>`. It transcribes that window of the
+`scripts/audio.py words episode-01 <t0> <t1>`. It transcribes that window of the
 clip's separated vocals with word times and prints where the VAD hears speech, and a
 focused pass often gets what the full pass missed. Correct remaining errors
 using surrounding dialogue, on-screen text and consistent terminology.
@@ -125,24 +125,24 @@ already present in the sentence. The draft filters single-word recoveries
 that match the same word at the same time. Two calls with distinct word
 times can still snap to one onset. Listen for both before timing them.
 
-`scripts/draft.py --model` and `scripts/asr_words.py --model` accept
+`scripts/audio.py draft --model` and `scripts/audio.py words --model` accept
 faster-whisper models. Compare recognisers on your own corrected samples;
 confidence alone does not prove that a transcription is right.
 
 ### Second opinions and captions
 
-`scripts/second.py <clip>` compares ReazonSpeech and SenseVoice with the draft and
+`scripts/audio.py second <clip>` compares ReazonSpeech and SenseVoice with the draft and
 flags lines where both disagree with Whisper (for English speech, Parakeet and
 SenseVoice; for Spanish, Parakeet v3 and Canary; for Korean, k2's Korean Zipformer
-and SenseVoice; for Chinese, Zipformer CTC and SenseVoice). Re-listen with `asr_words.py`
+and SenseVoice; for Chinese, Zipformer CTC and SenseVoice). Re-listen with `audio.py words`
 and decide from context. It needs its own environment (see [tool environments](../setup/environments.md)).
 
 Some recordings have the broadcaster's closed captions burned into the
 picture. They are the best transcript there is: the exact words, the names
 spelled right, a bracketed name when the speaker isn't obvious, "≪" for a
 voice off screen, and often a colour of their own for each main character.
-`scripts/subs.py <clip>` reads them (OCR over sampled frames) into
-`<part>/subs.json`. Run it before `draft.py`, which then prints the
+`scripts/media.py subs <clip>` reads them (OCR over sampled frames) into
+`<part>/subs.json`. Run it before `audio.py draft`, which then prints the
 captions on screen under each phrase and lists captions no phrase covers.
 Caption times follow the display, not the speech, so windows still come from
 the VAD. The OCR misreads a character now and then (a kana for its katakana
@@ -157,7 +157,7 @@ the colour).
 
 A film set abroad subtitles its foreign-language speech in the picture
 itself: white text with a dark outline at the bottom, no box.
-`scripts/subs.py <clip> --open` reads those instead (only the bottom band, 2
+`scripts/media.py subs <clip> --open` reads those instead (only the bottom band, 2
 frames a second), and `scripts/dub_anything.py new --subtitles` runs it on every
 part. The subtitles are the film's own translation, so use them for the
 captions' `ja`; for the English, read Whisper's transcript of the speech as
@@ -166,35 +166,35 @@ detected without confidence) can still be in that language: the subtitle on
 screen gives it away. Reading them costs about as much GPU time as preparing the
 part, more than drafting it, and `--subtitles` reads every part. For a film
 with only a few scenes in another language, leave `--subtitles` off and run
-`scripts/subs.py --open` by hand on the parts whose draft tags that language.
+`scripts/media.py subs --open` by hand on the parts whose draft tags that language.
 
 ## 2. Cast
 
 Automatic diarisation is only a hint. It merges similar voices and splits
 others. Decide each line's speaker from:
 
-1. **Speaker embeddings.** They're the most reliable signal. `draft.py` scores each
+1. **Speaker embeddings.** They're the most reliable signal. `audio.py draft` scores each
    phrase against the cast using WeSpeaker, which ships with pyannote: the
    voices built from the show's own parts, or every voice while the show has
    none yet (`--cast` picks them by hand). Each
    character is represented by its voice clips plus up to 30 lines already cast
    to it in the show's other scripts, so casting gets surer with every directed
    part. A clear winner usually scores 0.5–0.9 and beats the runner-up by 0.2 or
-   more. Lines under ~0.6 s are unreliable. `scripts/voices.py score <clip> a-b ...`
+   more. Lines under ~0.6 s are unreliable. `scripts/cast.py voices score <clip> a-b ...`
    scores any stretch the same way: half of a line that two people may share,
    or a window you are about to draw. For a new show or a batch of new
-   characters, run `scripts/cast.py part-05 part-06 ...` first: it clusters
+   characters, run `scripts/cast.py cluster part-05 part-06 ...` first: it clusters
    every line across parts by voice, so each cluster is one person. The same
    person in a different register (a quiet monologue, a campy aside) can form a
    separate cluster, so check the nearest-cast hint. Name the clusters once,
-   build their voices, then run `scripts/draft.py --recast` on those parts: it
+   build their voices, then run `scripts/audio.py draft --recast` on those parts: it
    keeps their transcripts and only suggests the speakers again.
    Pass several part names to one draft or recast command. It loads the
    models once and reuses embeddings of identical audio within that batch.
    Each part still gets its own cast comparison, excluding its own lines.
    Editing a reference or changing a clip boundary gives the model the new
    samples. The cache ends with the command.
-  In a workspace with many other shows, `scripts/cast.py ... --cast key,key,...`
+  In a workspace with many other shows, `scripts/cast.py cluster ... --cast key,key,...`
   limits the nearest-cast comparisons to the selected voices, saving the cost of
   embedding unrelated references. Every supplied part's lines still take part
   in the clustering.
@@ -212,17 +212,17 @@ others. Decide each line's speaker from:
    later scenes with independently directed lines before relying on it.
 2. **Video frames** at the line's time: who is in close-up with their mouth open.
    On-screen names and role captions can help identify a speaker. Burned-in
-   closed captions (`subs.py`) often give each main character a colour of
+   closed captions (`media.py subs`) often give each main character a colour of
    their own and put a name in brackets when the speaker isn't obvious;
-   `draft.py` prints them under each phrase.
+   `audio.py draft` prints them under each phrase.
    An open mouth in a wide group shot can be a reaction or laughter while
    someone else speaks off-screen. Compare several frames and complete clauses
    against checked references. A voice key named for clothing in an earlier
    scene does not establish who wears that item in a later scene.
    ```powershell
-   & $py frames.py grid.jpg videos\episode-parts\episode-02.mp4 84:announce 121.5:interjection 147.5
+   & $py media.py frames grid.jpg videos\episode-parts\episode-02.mp4 84:announce 121.5:interjection 147.5
    ```
-3. **Pitch** (`pitch.py`, `contour.py`). Rough guide: male 80–180 Hz, female
+3. **Pitch** (`audio.py pitch`, `audio.py contour`). Rough guide: male 80–180 Hz, female
    200–450 Hz. Actors go outside their range when playful or shouting, so a
    theatrical male lead can hit 400 Hz. Never cast on pitch alone.
 4. The dialogue itself: who would say it, and who answers.
@@ -239,22 +239,22 @@ for a bit part. In a Japanese → English actor dub, give recurring characters a
 separate complete three-to-five-second conversational fallback (see [Render](render.md)).
 The longer identity sample can help casting without being prepended to every
 line or setting the delivery of unsafe lines.
-Pick only clips bounded by real pauses. `scripts/voices.py spans <clip> a-b ...`
+Pick only clips bounded by real pauses. `scripts/cast.py voices spans <clip> a-b ...`
 shows the VAD's speech spans around each candidate (CPU, instant): if one runs
 across the boundary into another speaker's line, skip that clip.
-`scripts/voices.py add <key> <clip> '<clips>' '<ref_text>'` writes the entry and
-builds the joined reference, and `scripts/voices.py check <key>` transcribes it
+`scripts/cast.py voices add <key> <clip> '<clips>' '<ref_text>'` writes the entry and
+builds the joined reference, and `scripts/cast.py voices check <key>` transcribes it
 clip by clip. For anyone with less than 3 s of clean speech (walk-ons, a single
 whisper), or for a line that's a name, keep the original audio and put the
 line in `captions`. Voices over a
 phone are often too quiet and filtered for the VAD to hear: keep them original
 and caption them too.
 
-`voices.json` holds every show's cast, and `draft.py` only scores a show's lines
+`voices.json` holds every show's cast, and `audio.py draft` only scores a show's lines
 against the voices built from its own parts. A key another show already uses
-(a common surname, `wife`, `boy`) is taken: `scripts/voices.py add` refuses it,
+(a common surname, `wife`, `boy`) is taken: `scripts/cast.py voices add` refuses it,
 so pick another. When directors working in parallel each build a voice for what
-may be the same character, `scripts/voices.py sim <key> <key>` compares the
+may be the same character, `scripts/cast.py voices sim <key> <key>` compares the
 references: the same person scores well above unrelated voices (0.5
 against 0.1-0.3 in one film). Keep one, so the other doesn't pull in other
 people's lines.
@@ -279,7 +279,7 @@ back to the reference takes its pace, and the clips are also the first part of
 each per-line reference. A presenter's read-out intro or an excited burst can
 be a third faster than how that person talks, and every take on it then ends
 early (in one interview, two in three lines came out short until the clips
-were swapped). `fit.py` warns when a reference is more than 15% faster or
+were swapped). `qa.py fit` warns when a reference is more than 15% faster or
 slower than the speaker's lines in the show's scripts. Swap clips before the
 first render; afterwards a changed voice re-renders its lines. A swap can
 overshoot: one reference 19% fast, rebuilt from formal lines only (a polite
@@ -287,7 +287,7 @@ self-introduction), came out 21% slow; one brisk clip and one formal clip
 landed near the speaker's median. The warning measures each line by its
 window, pauses included, so a deadpan speaker whose windows hold long pauses
 and drawn-out words reads as slow: in one anime such a character stayed 42%
-"fast" after his clips were swapped for slower ones, while `fit.py` flagged
+"fast" after his clips were swapped for slower ones, while `qa.py fit` flagged
 only three of his lines. Go by the per-line `SHORT?` flags there, not the
 warning alone.
 
@@ -305,7 +305,7 @@ a line can't use its own original (see "The reference sets the register" in [got
 With a shared prefix enabled, keep its reference near 8–10 s, not the full 15.
 The combined reference is the clips, a 0.3 s pause and the line's window, and must fit
 OmniVoice's 20 s: a 15-s reference (16.7 s joined) left room only for windows
-under 3 s, and `fit.py` reported the rest as "over 20 s with the voice's clips".
+under 3 s, and `qa.py fit` reported the rest as "over 20 s with the voice's clips".
 
 Build references at normal speaking level, too. A murmured reference, about
 14 dB below the show's other voices, scored nearer than their own voices on

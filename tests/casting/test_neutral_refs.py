@@ -162,10 +162,12 @@ class FallbackRoutingTests(unittest.TestCase):
                 patch.object(core, "langs", return_value=("ja", "en")),
                 patch.object(lengths, "_omnivoice", return_value=(types.SimpleNamespace(calculate_total_weight=len),)),
                 patch.object(lengths, "fit_rows", return_value=[]),
-                patch.object(sys, "argv", ["fit.py", "sample"]),
+                patch.object(sys, "argv", ["qa.py", "fit", "sample"]),
                 contextlib.redirect_stdout(output),
+                self.assertRaises(SystemExit) as stopped,
             ):
-                runpy.run_path(str(core.HERE / "fit.py"), run_name="__main__")
+                runpy.run_path(str(core.HERE / "qa.py"), run_name="__main__")
+            self.assertIsNone(stopped.exception.code)
             self.assertIn("a_neutral's reference says 5.0 units/s", output.getvalue())
             self.assertNotIn("a's reference says 20.0", output.getvalue())
 

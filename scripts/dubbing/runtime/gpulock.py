@@ -9,7 +9,7 @@ order they arrived (a ticket each in work/gpu.queue), so a tool started while
 dub_anything.py goes from one job to the next gets the card after the current job,
 not after the whole batch. Whisper on the CPU (CTranslate2 has no GPU backend
 on AMD or Apple) doesn't wait (whisper_safe.hold_gpu_for_whisper). Standard
-library only, so tools in other environments (separate.py) can import it too.
+library only, so tools in other environments (audio.py separate) can import it too.
 """
 
 import json

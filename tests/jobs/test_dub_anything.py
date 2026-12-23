@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
 
-import dub_anything
+from dubbing.jobs import cli as dub_anything
 from dubbing import core
 from dubbing.jobs import (
     commands,
@@ -65,7 +65,7 @@ class TextEvidenceTests(unittest.TestCase):
                         self.assertEqual(preparation.prepare_step(job, [{"name": "sample-01"}]), "busy")
                     command = tool.call_args.args[2]
                     if extra is None:
-                        self.assertIn("scripts/draft.py", command)
+                        self.assertEqual(command[1:3], ["scripts/audio.py", "draft"])
                     else:
                         self.assertEqual(command, job_tools.SUBS + ["sample-01"] + extra)
 

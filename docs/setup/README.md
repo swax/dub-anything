@@ -133,7 +133,7 @@ while `/health` still says `cuda`.
 
 - One GPU job at a time is enforced: every GPU tool waits for the GPU lock
   (`gpulock.py`) before it loads a model, and prints who holds it. So you can run
-  `asr_words.py` or `fit.py` while `scripts/dub_anything.py run` renders; they queue.
+  `audio.py words` or `qa.py fit` while `scripts/dub_anything.py run` renders; they queue.
   Several jobs can run at once the same way: their steps take turns on the GPU,
   so two dubs finish no sooner than one after the other. A job has one `run` at
   a time: a second one on the same job is refused and names the first.
@@ -159,4 +159,4 @@ English original instead of the default dub, add `--quicktime-audio` when
 creating the job with `scripts/dub_anything.py new`. This optional workaround
 tags retained English original audio as `und` while preserving other languages.
 For manual assembly and delivery, pass `--quicktime-audio` to both
-`scripts/assemble.py` and `scripts/deliver.py`.
+`scripts/media.py assemble` and `scripts/media.py deliver`.

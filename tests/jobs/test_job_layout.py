@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
 
-import dub_anything
+from dubbing.jobs import cli as dub_anything
 from dubbing import core
 from dubbing.casting import voicecast
 from dubbing.casting import voices as voice_tool

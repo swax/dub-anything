@@ -21,7 +21,15 @@ def split(job):
         py = [job_tools.PY]
     except ImportError:
         py = job_tools.UV + ["--python", "3.12", "--with", "faster-whisper", "python"]
-    cmd = py + ["scripts/split.py", job["video"], "--minutes", str(job["split"]["minutes"]), "--out", str(pdir)]
+    cmd = py + [
+        "scripts/media.py",
+        "split",
+        job["video"],
+        "--minutes",
+        str(job["split"]["minutes"]),
+        "--out",
+        str(pdir),
+    ]
     for w in job["split"]["whole"]:
         cmd += ["--whole", w]
     return job_tools.tool(job, "split", cmd, "split")[0]
@@ -50,7 +58,7 @@ def prepare_step(job, ps):
                     src, tgt = job_state.job_langs(job)
                     command += ["--video", p["file"], "--source", src, "--target", tgt]
                 if not job_tools.tool(job, f"signs {p['name']}", command, f"signs-{p['name']}")[0]:
-                    job_state.problem(job, f"signs.py failed on {p['name']}")
+                    job_state.problem(job, f"media.py signs failed on {p['name']}")
                     return "failed"
                 return "busy"
         return "done"
@@ -79,18 +87,20 @@ def prepare_step(job, ps):
     todo = [n for n in names if not (job_state.job_dir_of(n) / "separator.json").exists()]
     if todo:
         if not job_tools.tool(job, f"separate {label}", job_tools.SEPARATE + todo, f"separate-{label}")[0]:
-            job_state.problem(job, "separate.py failed (see its log)")
+            job_state.problem(job, "audio.py separate failed (see its log)")
             return "failed"
         return "busy"
     for n in names:
         if job.get("captions") and not (part_dir(n) / "subs.json").exists():
             extra = {"open": ["--open"], "auto": ["--auto"]}.get(job["captions"], [])
             if not job_tools.tool(job, f"subs {n}", job_tools.SUBS + [n] + extra, f"subs-{n}")[0]:
-                job_state.problem(job, f"subs.py failed on {n}")
+                job_state.problem(job, f"media.py subs failed on {n}")
                 return "failed"
             return "busy"
-    if not job_tools.tool(job, f"draft {label}", [job_tools.PY, "scripts/draft.py"] + names, f"draft-{label}")[0]:
-        job_state.problem(job, "draft.py failed (see its log)")
+    if not job_tools.tool(job, f"draft {label}", [job_tools.PY, "scripts/audio.py", "draft"] + names, f"draft-{label}")[
+        0
+    ]:
+        job_state.problem(job, "audio.py draft failed (see its log)")
         return "failed"
     return "busy"
 
@@ -104,13 +114,13 @@ def collect_second(job):
     job["second"] = sorted(set(job.get("second", [])) | set(proc[1]))
     job_state.save_job(job)
     if proc[0].returncode:
-        job_state.problem(job, f"second.py failed (see {proc[2].name}); run it by hand if you need its opinions")
+        job_state.problem(job, f"audio.py second failed (see {proc[2].name}); run it by hand if you need its opinions")
     proc[2].close()
     job_tools.SECOND_RUN.pop(job["slug"])
 
 
 def second(job, ps):
-    """second.py on the CPU, in the background: the director reads its log while directing."""
+    """audio.py second on the CPU, in the background: the director reads its log while directing."""
     collect_second(job)
     if job["slug"] in job_tools.SECOND_RUN:
         return
@@ -127,7 +137,7 @@ def second(job, ps):
         logs = logs_dir(job["slug"])
         logs.mkdir(parents=True, exist_ok=True)
         f = open(logs / f"second-{time.strftime('%H%M%S')}.log", "w", encoding="utf-8")
-        job_tools.log(f"second.py over {len(todo)} parts in the background (CPU)")
+        job_tools.log(f"audio.py second over {len(todo)} parts in the background (CPU)")
         job_tools.SECOND_RUN[job["slug"]] = (
             subprocess.Popen(job_tools.SECOND + todo, cwd=ROOT, env=job_tools.ENV, stdout=f, stderr=subprocess.STDOUT),
             todo,

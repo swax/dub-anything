@@ -47,7 +47,7 @@ def check_instruct(line):
 
 
 # The render's "voice": "actor" (OmniVoice clones the actor, accent and all) or "american"
-# (IndexTTS speaks native English, following each line's original delivery, and vc.py
+# (IndexTTS speaks native English, following each line's original delivery, and audio.py convert
 # then gives every take the actor's timbre). Which a dub into a language can have is
 # its module's VOICES (languages/): the American voice is English only.
 VOICES = ("actor", "american")

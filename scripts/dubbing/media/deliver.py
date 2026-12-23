@@ -1,9 +1,9 @@
 """Put the finished dubs into the source video itself, renamed "<name> (dubbed)".
 
-Usage: scripts/deliver.py <source video> <voice>=<assembled.mp4> [<voice>=<assembled.mp4> ...] [--default VOICE]
+Usage: scripts/media.py deliver <source video> <voice>=<assembled.mp4> [<voice>=<assembled.mp4> ...] [--default VOICE]
                           [--source ja --target en]
 
-Each <assembled.mp4> is assemble.py's output for one voice ("actor" or
+Each <assembled.mp4> is the output of media.py assemble for one voice ("actor" or
 "american"), with its subtitles beside it, named for their languages (.en.srt
 and .ja.srt for a dub between Japanese and English, .en.srt and .ko.srt from
 Korean), and its
@@ -13,7 +13,7 @@ stream of the source as it is (video, audio, its own subtitles) and adds, in
 this order:
   - audio: one dub per voice, the default voice's first and marked
     default (some players ignore the flag and play the first track), then the
-    source's own audio (its first track, which split.py cut the parts from,
+    source's own audio (its first track, which media.py split cut the parts from,
     tagged with the source language);
   - subtitles: the dub's per voice (the default voice's first and on by
     default), the corrected transcript of the source, then the source's own.
@@ -292,7 +292,7 @@ def deliver(source, dubs, default, pair=PAIR, quicktime_audio=False, metadata=No
 
 
 def deliver_subtitles(source, base, pair=PAIR):
-    """A subtitle job's delivery: base is assemble.py --subtitles' <stem>.subtitled.mkv,
+    """Deliver the <stem>.subtitled.mkv from media.py assemble --subtitles,
     whose subtitle files lie beside it. Returns the delivered file's path."""
     src, tgt = pair
     source = pathlib.Path(source)
@@ -392,13 +392,14 @@ def main():
     ap.add_argument(
         "--subtitles",
         metavar="STEM.subtitled.mkv",
-        help="deliver a subtitle job instead: assemble.py --subtitles' output, its files beside it",
+        help="deliver a subtitle job instead: the output of media.py assemble --subtitles with its sidecar files",
     )
     args = ap.parse_args()
     if args.subtitles:
         if args.dubs:
             raise SystemExit("--subtitles delivers subtitles alone: leave out the dubs")
-        return deliver_subtitles(args.source_video, pathlib.Path(args.subtitles), (args.source, args.target))
+        deliver_subtitles(args.source_video, pathlib.Path(args.subtitles), (args.source, args.target))
+        return
     if not args.dubs:
         raise SystemExit("give the dubs: actor=FILE and/or american=FILE (or --subtitles)")
     if (args.source, args.target) not in PAIRS:

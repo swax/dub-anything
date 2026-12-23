@@ -72,7 +72,7 @@
     "width": 450,
     "height": 120
    },
-   "label": "split.py  ·  the video → ~3-min parts\ncut in the pauses between lines (Silero VAD)\n--whole keeps a block whole (songs, breaks)\nframe-accurate · parts.json keeps offsets",
+   "label": "media.py split  ·  the video → ~3-min parts\ncut in the pauses between lines (Silero VAD)\n--whole keeps a block whole (songs, breaks)\nframe-accurate · parts.json keeps offsets",
    "shape": "rounded-rectangle",
    "nodeColor": "#1976D2",
    "labelColor": "#ffffff",
@@ -114,7 +114,7 @@
     "width": 450,
     "height": 100
    },
-   "label": "separate.py  ·  Mel-Band Roformer\nvocals.wav + background, with far less\nmusic left in the vocals than htdemucs",
+   "label": "audio.py separate  ·  Mel-Band Roformer\nvocals.wav + background, with far less\nmusic left in the vocals than htdemucs",
    "shape": "rounded-rectangle",
    "nodeColor": "#1976D2",
    "labelColor": "#ffffff",
@@ -128,7 +128,7 @@
     "width": 450,
     "height": 100
    },
-   "label": "subs.py  ·  with --captions or --subtitles\nburned-in captions, or a film's own subtitles\n→ subs.json: the exact words, often the speaker",
+   "label": "media.py subs  ·  --captions or --subtitles\nread burned-in text in the picture\nsave words and speaker labels to subs.json",
    "shape": "rounded-rectangle",
    "nodeColor": "#1976D2",
    "labelColor": "#ffffff",
@@ -142,7 +142,7 @@
     "width": 560,
     "height": 150
    },
-   "label": "draft.py  ·  the first draft of the script\ncareful Whisper pass over the separated vocals\ntimings snapped to real speech (Whisper runs ~0.4 s early)\nre-listens to skipped speech · flags hallucinations\ntags speech already in the target language\nsuggests a speaker per line (WeSpeaker embeddings)",
+   "label": "audio.py draft  ·  the first draft of the script\ncareful Whisper pass over the separated vocals\ntimings snapped to real speech (Whisper runs ~0.4 s early)\nre-listens to skipped speech · flags hallucinations\ntags speech already in the target language\nsuggests a speaker per line (WeSpeaker embeddings)",
    "shape": "rounded-rectangle",
    "nodeColor": "#1976D2",
    "labelColor": "#ffffff",
@@ -156,7 +156,7 @@
     "width": 350,
     "height": 70
    },
-   "label": "second.py  ·  CPU, in the background\ntwo more recognisers flag mishearings",
+   "label": "audio.py second  ·  background CPU\ntwo recognisers flag mishearings",
    "shape": "rounded-rectangle",
    "nodeColor": "#1976D2",
    "labelColor": "#ffffff",
@@ -170,7 +170,7 @@
     "width": 350,
     "height": 70
    },
-   "label": "asr_words.py  ·  focused re-listen\nof stretches that look garbled",
+   "label": "audio.py words  ·  recheck audio\nfor stretches that look garbled",
    "shape": "rounded-rectangle",
    "nodeColor": "#546E7A",
    "labelColor": "#ECEFF1",
@@ -198,7 +198,7 @@
     "width": 300,
     "height": 120
    },
-   "label": "cast.py\ncluster lines across parts\nby voice: one cluster =\none character",
+   "label": "cast.py cluster\ngroup lines by speaker\nacross parts to keep\nvoices consistent",
    "shape": "rounded-rectangle",
    "nodeColor": "#1976D2",
    "labelColor": "#ffffff",
@@ -212,7 +212,7 @@
     "width": 300,
     "height": 120
    },
-   "label": "frames.py\nlabelled frame grids: who's\nin close-up · on-screen\nname captions",
+   "label": "media.py frames\nlabelled frame grids: who's\nin close-up · on-screen\nname captions",
    "shape": "rounded-rectangle",
    "nodeColor": "#1976D2",
    "labelColor": "#ffffff",
@@ -226,7 +226,7 @@
     "width": 300,
     "height": 120
    },
-   "label": "pitch.py · contour.py\ntie-breaker only: actors\nleave their range when\nplayful or shouting",
+   "label": "audio.py pitch\naudio.py contour\nuse pitch to help resolve\nuncertain matches",
    "shape": "rounded-rectangle",
    "nodeColor": "#546E7A",
    "labelColor": "#ECEFF1",
@@ -240,7 +240,7 @@
     "width": 700,
     "height": 80
    },
-   "label": "<job>/voices.json  ·  the cast, one voice per character\nvoices.py: clean, complete phrases (8–10 s for a lead) + their exact text",
+   "label": "<job>/voices.json  ·  the cast, one voice per character\ncast.py voices  ·  clean phrases (8–10 s for a lead) and exact text",
    "shape": "document",
    "nodeColor": "#00897B",
    "labelColor": "#ffffff",
@@ -282,7 +282,7 @@
     "width": 440,
     "height": 210
    },
-   "label": "<part>/script.json  ·  the directed part\nper line: start · end · voice\nja (or en, es…): the corrected original\ntext: the dub · optional: text_us, listen…\ncaptions: speech kept in the original\nsigns: text in the picture, translated\n\"ready\": true  →  it renders",
+   "label": "<part>/script.json  ·  the directed part\nper line: start · end · voice\nja (or en, es…): the corrected original\ntext: the dub · optional: text_us, listen…\ncaptions: speech kept in the original\nsigns: text in the picture, translated\nqa.py check <part> --ready",
    "shape": "document",
    "nodeColor": "#00897B",
    "labelColor": "#ffffff",
@@ -296,7 +296,7 @@
     "width": 210,
     "height": 80
    },
-   "label": "edges.py --apply\nno window cuts the\nactor mid-sound",
+   "label": "audio.py edges\n--apply adjusts cuts\nthrough speech",
    "shape": "rounded-rectangle",
    "nodeColor": "#1976D2",
    "labelColor": "#ffffff",
@@ -310,7 +310,7 @@
     "width": 210,
     "height": 80
    },
-   "label": "tails.py\nechoing lines get\nthe echo or pa effect",
+   "label": "audio.py tails\nechoing lines get\nthe echo or pa effect",
    "shape": "rounded-rectangle",
    "nodeColor": "#1976D2",
    "labelColor": "#ffffff",
@@ -324,7 +324,7 @@
     "width": 210,
     "height": 80
    },
-   "label": "fit.py\npredicted length vs\nwindow: OVER?, SHORT?",
+   "label": "qa.py fit\npredicted length vs\nwindow: OVER?, SHORT?",
    "shape": "rounded-rectangle",
    "nodeColor": "#FB8C00",
    "labelColor": "#000000",
@@ -338,7 +338,7 @@
     "width": 210,
     "height": 80
    },
-   "label": "signs.py  (--signs)\ntext in the picture\nto translate",
+   "label": "media.py signs\ntext in the picture\nto translate",
    "shape": "rounded-rectangle",
    "nodeColor": "#1976D2",
    "labelColor": "#ffffff",
@@ -366,7 +366,7 @@
     "width": 560,
     "height": 150
    },
-   "label": "dub.py generate --match-level\nactor's voice: OmniVoice, prompted with the voice's clips\n+ the actor's own delivery of this very line\nAmerican: IndexTTS 2.5, then vc.py to the actor's timbre\nfill: each take re-timed to end where the actor stops\nlevelled to the actor · only changes are synthesized",
+   "label": "dub.py generate --match-level\nactor's voice: OmniVoice, prompted with the voice's clips\n+ the actor's own delivery of this very line\nAmerican English via IndexTTS 2.5, then audio.py convert\nfill: each take re-timed to end where the actor stops\nlevelled to the actor · only changes are synthesized",
    "shape": "rounded-rectangle",
    "nodeColor": "#1976D2",
    "labelColor": "#ffffff",
@@ -409,7 +409,7 @@
     "width": 450,
     "height": 120
    },
-   "label": "lineqa.py --reroll\neach line transcribed on its own: leaked\nsyllables, dropped or garbled words, flips\n→ fresh takes; the best take is kept",
+   "label": "qa.py lines --reroll\neach line transcribed on its own: leaked\nsyllables, dropped or garbled words, flips\n→ fresh takes; the best take is kept",
    "shape": "rounded-rectangle",
    "nodeColor": "#FB8C00",
    "labelColor": "#000000",
@@ -437,7 +437,7 @@
     "width": 180,
     "height": 120
    },
-   "label": "qa.py  (by hand)\nthe full mix\nheard back",
+   "label": "qa.py transcribe\ncheck the full mix\nby hand",
    "shape": "rounded-rectangle",
    "nodeColor": "#FB8C00",
    "labelColor": "#000000",
@@ -465,7 +465,7 @@
     "width": 450,
     "height": 130
    },
-   "label": "assemble.py  ·  parts → one video per voice\nvideo stream-copied from the source: no seams\naudio: the dub (default) + the original\nsubtitles: the dub's and the original's language\n(+ signs placed by their text, when there are any)",
+   "label": "media.py assemble  ·  one video per voice\nvideo stream-copied from the source: no seams\naudio: the dub (default) + the original\nsubtitles: the dub's and the original's language\ntranslated signs over the original text",
    "shape": "rounded-rectangle",
    "nodeColor": "#1976D2",
    "labelColor": "#ffffff",
@@ -479,7 +479,7 @@
     "width": 450,
     "height": 130
    },
-   "label": "Package the MKV with a track per voice,\noriginal audio and both subtitle languages.\nRecord the date, models and Git commit.\nVerify the streams and library hashes\nbefore replacing the input.",
+   "label": "media.py deliver  ·  package the MKV\none track per voice, original audio\nand subtitles in both languages\nRecord the date, models and Git commit.\nVerify the streams and library hashes\nbefore replacing the input.",
    "shape": "rounded-rectangle",
    "nodeColor": "#1976D2",
    "labelColor": "#ffffff",
@@ -506,7 +506,7 @@
     "width": 450,
     "height": 90
    },
-   "label": "<original name>.mkv\nthe dub plays by default · original audio\nsubtitles in both languages",
+   "label": "<title> (dubbed).mkv\nthe dub plays by default · original audio\nsubtitles in both languages",
    "shape": "ellipse",
    "nodeColor": "#43A047",
    "labelColor": "#ffffff"
@@ -532,7 +532,7 @@
     "width": 480,
     "height": 150
    },
-   "label": "dub_anything.py run --watch\nruns the machine steps in order, one GPU job\nat a time (gpulock.py): prep and drafts part\nby part, each part's render once its script\nis ready, then delivery and the report",
+   "label": "dub_anything.py run <slug> --watch\nruns the machine steps in order, one GPU job\nat a time (gpulock.py): prep and drafts part\nby part, each part's render once its script\nis ready, then delivery and the report",
    "shape": "rounded-rectangle",
    "nodeColor": "#1976D2",
    "labelColor": "#ffffff"
@@ -648,7 +648,7 @@
     "width": 420,
     "height": 70
    },
-   "label": "Mel-Band Roformer (audio-separator)\nseparate.py: voices from music and effects",
+   "label": "Mel-Band Roformer (audio-separator)\naudio.py separate  ·  isolate dialogue",
    "shape": "rounded-rectangle",
    "nodeColor": "#455A64",
    "labelColor": "#CFD8DC",
@@ -663,7 +663,7 @@
     "width": 420,
     "height": 70
    },
-   "label": "sherpa-onnx recognisers, on the CPU\nsecond.py: second opinions on the transcript",
+   "label": "sherpa-onnx recognisers, on the CPU\naudio.py second  ·  check the transcript",
    "shape": "rounded-rectangle",
    "nodeColor": "#455A64",
    "labelColor": "#CFD8DC",
@@ -678,7 +678,7 @@
     "width": 420,
     "height": 70
    },
-   "label": "PP-OCRv5 (RapidOCR)\nsubs.py, signs.py: text in the picture",
+   "label": "PP-OCRv5 (RapidOCR)\nmedia.py subs  ·  media.py signs",
    "shape": "rounded-rectangle",
    "nodeColor": "#455A64",
    "labelColor": "#CFD8DC",
@@ -693,7 +693,7 @@
     "width": 420,
     "height": 70
    },
-   "label": "Chatterbox voice converter\nvc.py: the actor's timbre on American takes",
+   "label": "Chatterbox voice converter\naudio.py convert  ·  match voice timbre",
    "shape": "rounded-rectangle",
    "nodeColor": "#455A64",
    "labelColor": "#CFD8DC",

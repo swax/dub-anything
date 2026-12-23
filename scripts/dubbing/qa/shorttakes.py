@@ -1,7 +1,7 @@
 """Opt-in actor/OmniVoice short-take trial; normal dubbing never invokes this.
 
-Usage: shorttakes.py PART --lines 0,3,8 --candidates 3 [--apply]
-       shorttakes.py PART --lines 0,3,8 --candidates 3 --restore-baseline
+Usage: qa.py shorttakes PART --lines 0,3,8 --candidates 3 [--apply]
+       qa.py shorttakes PART --lines 0,3,8 --candidates 3 --restore-baseline
 
 Run only on a directed, unready part with a complete normal first render. The
 baseline counts as candidate zero. Generate all further candidates before loading
@@ -64,7 +64,3 @@ def main():
     )
     if result["unresolved"]:
         raise SystemExit(2)
-
-
-if __name__ == "__main__":
-    main()

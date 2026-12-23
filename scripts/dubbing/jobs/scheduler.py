@@ -28,7 +28,7 @@ def run_job(args, job):
     if not subtitles_only(job) and not backend.ensure():
         raise SystemExit("the VoiceStudio backend won't start (scripts/backend.py status)")
     if not preparation.split(job):
-        return job_state.problem(job, "split.py failed") or 2
+        return job_state.problem(job, "media.py split failed") or 2
     ps = job_state.parts(job)
     job.pop("problems", None)
     job_state.save_job(job)
@@ -91,7 +91,7 @@ def run_job(args, job):
             if step == "failed":
                 return 2
             busy = step == "busy"
-        # With --signs, signs.py reads every part before delivery, however early the parts were ready.
+        # With --signs, media.py signs reads every part before delivery, however early the parts were ready.
         signs_read = not job.get("signs") or all((part_dir(p["name"]) / "signs.json").exists() for p in ps)
         try:
             final = signs_read and all(

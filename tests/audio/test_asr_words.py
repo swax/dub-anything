@@ -13,7 +13,7 @@ import numpy as np
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
 
-import asr_words
+from dubbing.audio import asr_words
 
 
 class StretchTests(unittest.TestCase):
@@ -49,7 +49,7 @@ class OneTurnTests(unittest.TestCase):
                 [SimpleNamespace(start=0.0, end=0.5, text="x", words=[SimpleNamespace(word="x", start=0.1)])],
                 None,
             )
-            argv = ["asr_words.py", "show-01", "1", "2", "5", "6", "show-03", "0", "1"]
+            argv = ["audio.py words", "show-01", "1", "2", "5", "6", "show-03", "0", "1"]
             out = Out()
             with (
                 patch.object(sys, "argv", argv),

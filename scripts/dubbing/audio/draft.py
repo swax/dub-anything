@@ -1,12 +1,12 @@
 """First draft of a clip's script: careful transcript, real timings, suggested cast.
 
-Usage: scripts/draft.py <name> [<name> ...] [--cast key,key,...] [--recast]   (after `dub.py prep`)
+Usage: scripts/audio.py draft <name> [<name> ...] [--cast key,key,...] [--recast]   (after `dub.py prep`)
 
 1. Whisper large-v3 (beam 5, word timings) over the separated vocals, in the
    part's source language (Japanese unless `dub.py prep --source` said otherwise).
 2. Silero VAD finds where speech really is. Whisper's times run ~0.4 s early,
    so each phrase is snapped to the VAD onset/offset near it, then pulled back
-   to the true attack when the VAD missed a soft onset (see edges.py). Speech
+   to the true attack when the VAD missed a soft onset (see audio.py edges). Speech
    that no phrase covers is re-transcribed on its own, which recovers lines
    the full pass skips.
 3. Each phrase is scored against the show's cast in its job's voices.json (WeSpeaker
@@ -25,7 +25,7 @@ Usage: scripts/draft.py <name> [<name> ...] [--cast key,key,...] [--recast]   (a
    a phrase detected as the target language that fails this keeps its source
    transcript, tagged [English?] with the English reading, to re-listen.
    (Whisper's detection calls short Spanish over music English.)
-6. When subs.py has read the video's burned-in captions (<part>/subs.json),
+6. When media.py subs has read the video's burned-in captions (<part>/subs.json),
    each phrase is shown with the captions on screen during it: the
    broadcaster's own text, often with the speaker's name or colour. Phrases
    during a song (♪ captions) are marked to keep the original.
@@ -39,7 +39,7 @@ Usage: scripts/draft.py <name> [<name> ...] [--cast key,key,...] [--recast]   (a
 
 --recast keeps an existing draft.json's transcript and windows and only
 suggests the speakers again: for a new show, draft the first parts, build their
-voices (cast.py), then recast them without transcribing again.
+voices (cast.py cluster), then recast them without transcribing again.
 
 Prints the draft and writes <part>/draft.json ({"lines": [...]} with start,
 end, voice, the transcript under the source language's code ("ja", "en" or "es"),
@@ -217,7 +217,7 @@ def uncovered(phrases, spans, min_len=0.3):
 
 
 def on_screen(subs, p):
-    """Captions (from subs.py) shown during a phrase; song markers left out."""
+    """Captions (from media.py subs) shown during a phrase; song markers left out."""
     return [e for e in subs if e["text"] != "♪" and e["start"] < p["end"] + 0.3 and e["end"] > p["start"] - 0.3]
 
 
@@ -329,7 +329,7 @@ def draft(name, cast, model, embed_once):
                 # The target language stays a question for the director, not a verdict.
                 p["maybe"] = {"lang": lang, "said": " ".join(q["said"] for q in found)}
     # Start windows at the true attack. VAD misses soft onsets, and a window
-    # that opens mid-sound chops the actor audibly (edges.py has the rule).
+    # that opens mid-sound chops the actor audibly (audio.py edges has the rule).
     db = edges.frames_db(audio)
     for i, p in enumerate(phrases):
         floor_t = max(phrases[i - 1]["end"] if i else 0.0, p["start"] - edges.SEARCH)

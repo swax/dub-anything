@@ -1,8 +1,8 @@
 """Package dubbed clips as one video: dub + original audio, subtitles in both languages.
 
-Usage: scripts/assemble.py <stem> [--voice actor|american] [--parts 1-4] [--out FILE] [--sub FILE.srt:lang[:title]] ...
+Usage: scripts/media.py assemble <stem> [--voice actor|american] [--parts 1-4] [--out FILE] [--sub FILE.srt:lang[:title]] ...
 
-<stem> is a job or a split video (its parts.json from split.py: core.split_dir) or a
+<stem> is a job or a split video (its parts.json from media.py split: core.split_dir) or a
 single prepped clip. --voice american assembles the parts' American renders
 (<part>.us, see core.voice_part). The result has:
   - the source video (stream-copied when starting at 0, so no seams at part cuts)
@@ -13,7 +13,7 @@ single prepped clip. --voice american assembles the parts' American renders
     (timed to the source video)
 plus sidecar .srt files named for their language (.en.srt, .ja.srt), and when
 any part has "signs" (translations of text in the picture), "subtitle_layout" or
-burned-in captions that subs.py read, the styled track of the dub's language (.en.ass, or .ja.ass). With signs, it
+burned-in captions that media.py subs read, the styled track of the dub's language (.en.ass, or .ja.ass). With signs, it
 also writes the signs alone, .signs.ass (see ass.py). The languages are the
 parts' audio-prep or text-scan metadata, and the track names theirs (TITLES in languages/<code>.py).
 Output defaults to the parts' `dubbed` folder.
@@ -24,7 +24,7 @@ but never past the end of the video.
 
 --subtitles is for a job that subtitles the video instead of dubbing it: no
 audio is mixed and no video written, only the subtitle files beside
-<stem>.subtitled.mkv (the name deliver.py is given): the .en.srt (the
+<stem>.subtitled.mkv (the name media.py deliver is given): the .en.srt (the
 translation, with the signs at the top of the picture, {\\an8}, for players that
 read SRT alone), the transcript's .srt and, with signs or layout, the styled
 .en.ass.

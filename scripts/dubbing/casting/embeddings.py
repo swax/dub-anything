@@ -121,7 +121,7 @@ def cast_centroids(embed, keys, exclude=None, per_voice=30):
     """Mean embedding per cast voice, from its reference clips plus every line
     already cast to it in other clips' script.json. The directed parts of a show
     act as a registry that grows with each part (longest lines first, up to
-    `per_voice`). A character's extra references (register.py) count as the
+    `per_voice`). A character's extra references (cast.py register) count as the
     character."""
     from faster_whisper.audio import decode_audio
 

@@ -1,6 +1,6 @@
 """Compare each script window with where the original actor's voice actually is.
 
-Usage: scripts/onsets.py <name>   Voice activity = 20 ms frames of the separated vocals
+Usage: scripts/audio.py onsets <name>   Voice activity = 20 ms frames of the separated vocals
 within 25 dB of the clip's loudest speech. Reports the active span found near
 each window, so windows can be snapped to real onsets.
 """
@@ -52,7 +52,3 @@ def main():
             f"L{i:02d} {line['start']:6.2f}-{line['end']:6.2f}  voice {on:6.2f}-{off:6.2f}  "
             f"{'; '.join(note):40s} {line['text']}"
         )
-
-
-if __name__ == "__main__":
-    main()

@@ -96,21 +96,26 @@ def deliver_job(job, ps):
         return delivered(job, pathlib.Path(done["path"]), sha, done, done.get("metadata"))  # retry publication
     if subtitles_only(job):
         ok, out, result = job_tools.tool(
-            job, "assemble subtitles", [job_tools.PY, "scripts/assemble.py", job["slug"], "--subtitles"], "assemble"
+            job,
+            "assemble subtitles",
+            [job_tools.PY, "scripts/media.py", "assemble", job["slug"], "--subtitles"],
+            "assemble",
         )
         if not ok or not result.get("output"):
-            return job_state.problem(job, f"assemble.py failed for the subtitles: {job_tools.last_error(out)}")
+            return job_state.problem(job, f"media.py assemble failed for the subtitles: {job_tools.last_error(out)}")
         job_tools.log(f"deliver into {pathlib.Path(job['source']).name}")
         out = deliver.deliver_subtitles(job["source"], pathlib.Path(result["output"]), job_state.job_langs(job))
         return delivered(job, out, sha, done)
     dubs = {}
     for voice in job["voices"]:
-        cmd = [job_tools.PY, "scripts/assemble.py", job["slug"], "--voice", voice]
+        cmd = [job_tools.PY, "scripts/media.py", "assemble", job["slug"], "--voice", voice]
         if job.get("quicktime_audio"):
             cmd.append("--quicktime-audio")
         ok, out, result = job_tools.tool(job, f"assemble {voice}", cmd, f"assemble-{voice}")
         if not ok or not result.get("output"):
-            return job_state.problem(job, f"assemble.py failed for the {voice} voice: {job_tools.last_error(out)}")
+            return job_state.problem(
+                job, f"media.py assemble failed for the {voice} voice: {job_tools.last_error(out)}"
+            )
         dubs[voice] = pathlib.Path(result["output"])
     job_tools.log(f"deliver into {pathlib.Path(job['source']).name}")
     engines = set()

@@ -5,17 +5,57 @@ Use the [command reference](../docs/reference/commands.md) to run a tool and the
 The [agent instructions](../AGENTS.md) cover editorial decisions and handover.
 Run commands from the repository root with [VoiceStudio's Python](../docs/setup/environments.md).
 
+## Find a command
+
+Use `python scripts/qa.py --help` to list the review tools and
+`python scripts/qa.py check --help` to see the options for one tool.
+The [command reference](../docs/reference/commands.md) lists the arguments in workflow order.
+
+| Launcher | What it does |
+|---|---|
+| [dub_anything.py](dub_anything.py) | Manage a whole job from intake through cleanup. |
+| [dub.py](dub.py) | Prepare, fork and render individual parts. |
+| [audio.py](audio.py) | Separate audio, draft dialogue, inspect timing and convert voices. |
+| [cast.py](cast.py) | Cluster speakers, manage references and audition fallbacks. |
+| [media.py](media.py) | Split video, inspect frames, read subtitles and signs, preview and deliver. |
+| [qa.py](qa.py) | Check scripts, review takes and mixes, and run trials. |
+| [cloud.py](cloud.py) | Compare offers, transfer files and archive jobs. |
+| [setup.py](setup.py) and [backend.py](backend.py) | Install VoiceStudio, manage the backend and inspect GPU settings. |
+
+### Updating older commands
+
+Replace the old filename with the launcher and action. Keep the remaining
+arguments and the same Python environment. Most actions use the old filename
+without its extension. For example, the former `draft` tool is now
+`python scripts/audio.py draft sample-01`. The following names changed.
+
+| Former tool | Current command |
+|---|---|
+| `asr_words`, `vc` | `audio.py words`, `audio.py convert` |
+| `cast`, `neutral_refs` | `cast.py cluster`, `cast.py neutral` |
+| `cloud_offers`, `job_archive` | `cloud.py offers`, `cloud.py archive` |
+| `review_clip` | `media.py clip` |
+| `lineqa`, `qa` | `qa.py lines`, `qa.py transcribe` |
+| `mix_review`, `mix_watch` | `qa.py mix`, `qa.py watch` |
+| `take_starts`, `qa_triage` | `qa.py starts`, `qa.py triage` |
+| `gpu` | `backend.py gpu` |
+
 ## Where to make changes
 
-Keep public commands at the top of `scripts/`. Run them from the repository
-root as before. Shared logic lives in the [dubbing package](dubbing/).
-For example, `scripts/dub.py generate` calls [renderer.py](dubbing/rendering/renderer.py).
+Add a tool to the relevant workflow launcher's `COMMANDS` table. Give it a
+short help summary and a module with a `main()` function in the
+[dubbing package](dubbing/). The [dispatcher](dubbing/cli.py) imports only
+the selected tool so its dependencies stay in its own environment.
+Update the [command reference](../docs/reference/commands.md) and the tests.
+
+The [job](dubbing/jobs/cli.py) and [rendering](dubbing/rendering/cli.py)
+parsers handle their own subcommands. For example, `scripts/dub.py generate`
+calls [renderer.py](dubbing/rendering/renderer.py).
 The renderer uses [planning.py](dubbing/rendering/planning.py) to decide what
 to synthesize or reuse. [client.py](dubbing/rendering/client.py) handles
 VoiceStudio task events and completion.
 
-Keep command-line paths stable. Put reusable logic in its workflow package.
-For example, [check.py](check.py) enters [qa/check.py](dubbing/qa/check.py),
+The command `scripts/qa.py check` runs [qa/check.py](dubbing/qa/check.py),
 which calls [qa/fit.py](dubbing/qa/fit.py) and [audio/tails.py](dubbing/audio/tails.py)
 directly. Import package modules from other tools and tests. Keep assets with
 their consumers, such as the [player template](dubbing/media/preview.html).

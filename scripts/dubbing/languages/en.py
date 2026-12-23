@@ -31,7 +31,7 @@ OCR = ("CH", "SERVER")
 # ---- spoken: the dub ----
 
 # The actor's voice (OmniVoice clones the actor, accent and all), and the American
-# voice (IndexTTS speaks native English, and vc.py gives each take the actor's timbre).
+# voice (IndexTTS speaks native English, and audio.py convert gives each take the actor's timbre).
 VOICES = ("actor", "american")
 JOIN = " "  # between Whisper's segments of a take
 
@@ -179,7 +179,7 @@ def words(text, reading="plain"):
 
 
 def compare(want, got):
-    """lineqa.py's check of a take: word by word (latin.compare_words)."""
+    """Check a take for qa.py lines: word by word (latin.compare_words)."""
     # Whisper can use the same symbol for yen and yuan. Only expand it
     # when the script gives a single currency. Keep raw hearings intact.
     if "¥" in got or "￥" in got:

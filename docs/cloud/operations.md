@@ -7,7 +7,7 @@
 - **Upload the approved working copy** to `/workspace/videos/` over several connections:
 
   ```bash
-  python scripts/transfer.py send <library film> /workspace/videos/<name>.mp4 -F <config>
+  python scripts/cloud.py transfer send <library film> /workspace/videos/<name>.mp4 -F <config>
   ```
 
   It checks the SHA-256 against the library original's before the file gets its
@@ -32,11 +32,11 @@
 ### Split, scan and review
 
 - **Don't wait for a slow split.** The runner does nothing else while it splits,
-  but `split.py` writes the parts in film order, and the runner skips a part's
+  but `media.py split` writes the parts in film order, and the runner skips a part's
   prep, separation and draft when its `segments.json`, `separator.json` and
   `draft.json` are there. So once a few parts are written (every part file but
-  the one still growing), run `dub.py prep` on each, then `separate.py` and
-  `draft.py` over them together, as the runner would, from a small script in
+  the one still growing), run `dub.py prep` on each, then `audio.py separate` and
+  `audio.py draft` over them together, as the runner would, from a small script in
   the job's `scratch/`. On a box that took 90 minutes to split, twelve parts were
   drafted, and the main voices cast, before the split ended.
 - **Scan the signs on the CPU, beside the renders.** With `--signs` the runner
@@ -44,14 +44,14 @@
   so on a long film the scans pile up after the last render, and the signs
   can't be translated until then. A GPU scan also holds the GPU lock while
   ffmpeg decodes the part on the CPU: on an 8.8-core box the GPU sat idle for
-  four minutes a part while the renders waited. Run `signs.py` in an
+  four minutes a part while the renders waited. Run `media.py signs` in an
   environment with plain `onnxruntime` instead (`--with onnxruntime`; the OCR
   then never takes the lock), niced, from a small script in the job's
   `scratch/` that claims each part with `mkdir` before it scans it, so two
   copies working from either end of the film never scan one part twice. Each
   took 11-17 minutes a part at `--fps 1` beside the renders, and the signs were
   translated while the parts rendered.
-- **Hear the finished mixes as they come.** Start `scripts/mix_watch.py <slug>
+- **Hear the finished mixes as they come.** Start `scripts/qa.py watch <slug>
   --wait` detached beside the runner once the first parts render. It hears each
   final part's mix in turn on the GPU, so the check of the whole film is done
   soon after the last render ([QA](../directing/qa.md#review-speech)).
@@ -65,15 +65,15 @@
   CPU Whisper checks on the rental, set `OMP_NUM_THREADS=2` on each command.
   The automatic pool also accounts for CPU affinity and the rented container's
   cgroup v1 or v2 root quota. Run
-  `asr_words.py`, `voices.py`, `frames.py` and
-  `check.py` on the box, and copy frames and sign previews down to look at
+  `audio.py words`, `cast.py voices`, `media.py frames` and
+  `qa.py check` on the box, and copy frames and sign previews down to look at
   them. When uploading a script, copy it to a unique sibling such as
   `script.<director>.pending` in that part's directory, then rename it to
   `script.json` on the box with `mv -f`. Readers see a complete script even
-  when another part is being cast during the transfer. `check.py`
+  when another part is being cast during the transfer. `qa.py check`
   rewrites the script when it moves window edges, so copy the box's version
   back before you edit it again. A command with quotes inside quotes (a clip
-  list for `voices.py add`, Japanese text) goes in a small script: write it on
+  list for `cast.py voices add`, Japanese text) goes in a small script: write it on
   your machine, copy it to the job's `scratch/` on the box and run it with
   `bash`. `scp` does not expand `{a,b}` or `*` on the box, so to fetch many
   frames or sign sheets, `tar` them there and copy the one file (on Windows,
@@ -93,12 +93,12 @@
 
 ## Deliver and tear down
 
-1. Before the box goes, run the checks that need its audio: `hearings.py` with
-   `--levels` and `edges.py --outside` over the film's parts
+1. Before the box goes, run the checks that need its audio: `qa.py hearings` with
+   `--levels` and `audio.py edges --outside` over the film's parts
    ([QA](../directing/qa.md#read-the-hearings-beside-the-script)). Then
    download the video at `delivered.published.path` in the box's `job.json`
    to a temporary file in the local library folder, with
-   `scripts/transfer.py get <that path> <temporary file> -F <config>` (a 1.8 GB
+   `scripts/cloud.py transfer get <that path> <temporary file> -F <config>` (a 1.8 GB
    film took under two minutes in six pieces). Verify its SHA-256 against
    the publication receipt and the local source against the recorded intake
    hash (`original_sha256`). Derive [the final filename](../directing/package.md#library-filenames)
@@ -118,9 +118,9 @@
    after teardown.
 
    ```bash
-   ssh -F <config> box 'cd /workspace/dub-anything && source ~/.bashrc && vendor/VoiceStudio/.venv/bin/python scripts/job_archive.py pack <slug>'
+   ssh -F <config> box 'cd /workspace/dub-anything && source ~/.bashrc && vendor/VoiceStudio/.venv/bin/python scripts/cloud.py archive pack <slug>'
    scp -F <config> box:/workspace/dub-anything/work/jobs/<slug>/bulk/<slug>-archive.tar work/cloud/jobs/<slug>/scratch/
-   python scripts/job_archive.py install <slug> work/cloud/jobs/<slug>/scratch/<slug>-archive.tar <the SHA-256 pack printed>
+   python scripts/cloud.py archive install <slug> work/cloud/jobs/<slug>/scratch/<slug>-archive.tar <the SHA-256 pack printed>
    ```
 
    Both ends check that the job is delivered and every part is final. Your

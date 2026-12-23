@@ -8,8 +8,8 @@ language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/ja.py`
 
 The workflow in [directing guide](../directing/README.md) was developed with Japanese →
 English dubs. A line keeps its original in `ja`,
-`second.py` runs ReazonSpeech k2 v2 and SenseVoice and compares them with the
-draft as kana, and `subs.py` reads burned-in Japanese captions. Into English
+`audio.py second` runs ReazonSpeech k2 v2 and SenseVoice and compares them with the
+draft as kana, and `media.py subs` reads burned-in Japanese captions. Into English
 there are both voices (the actor's and the American), and per-line references
 are on ([finding 6](../research/voice-cloning.md#finding-6) and [finding 8](../research/voice-cloning.md#finding-8)).
 
@@ -53,7 +53,7 @@ contains silence in those original-speech ranges.
 A place name's kanji can have several readings, and Whisper writes the sound
 with whatever kanji it knows (a town written 美寄 came back as 日和, "hiyori").
 Before the name goes into the English, look for the picture's own reading: a
-station nameboard or a sign with romaji or kana (`signs.py`'s candidates list
+station nameboard or a sign with romaji or kana (the candidates from `media.py signs` list
 the OCR text, so search them for the kanji and the Latin letters). In one film
 a guessed reading went into twelve parts' scripts before the signs pass found
 the station's romaji sign, and those parts rendered again.
@@ -69,7 +69,7 @@ unclear acknowledgment rather than guessing its polarity.
 - **The job.** `scripts/dub_anything.py new <video> --source en --target ja` (by
   hand, `scripts/dub.py prep <video> --source en --target ja`). Each part's
   `segments.json` records the pair and every script reads it from there:
-  Whisper listens in English (the draft, `asr_words.py`, `voices.py check`, the
+  Whisper listens in English (the draft, `audio.py words`, `cast.py voices check`, the
   window check), takes are made and heard in Japanese (`seg_ja_<id>.wav`), and
   the subtitles, track names and styled signs follow. There is one voice, the
   actor's: each actor speaks Japanese with their own accent, as the Japanese
@@ -83,15 +83,15 @@ unclear acknowledgment rather than guessing its polarity.
   each take from the character's clips alone (`"render": {"line_ref": false}`,
   written on its first render) and the window check doesn't run. That makes the
   character's reference the register of every line: build it from lines in
-  their usual register, and use `register.py` if one sounds wrong. A part can
+  their usual register, and use `cast.py register` if one sounds wrong. A part can
   still opt in (`"line_ref": true`, for a calmer cast whose accent is light);
   compare by ear.
 - **Translate concisely.** Japanese needs more morae than English needs
   syllables for the same meaning, so a faithful first draft runs long. In one
   sketch 14 of 32 first drafts came out 10–35% over the actor's time in
-  `fit.py`, and only a two-word reply short.
+  `qa.py fit`, and only a two-word reply short.
   Cut, don't pad: drop the subjects and pronouns the picture makes clear, and
-  prefer the short word (声 over メッセージ). `scripts/fit.py` estimates
+  prefer the short word (声 over メッセージ). `scripts/qa.py fit` estimates
   Japanese takes as well as English ones: on that sketch's 32 lines, a
   median error of +0.02 s, 84% within 0.2 s and 97% within 0.4 s.
 - **Give each character a Japanese voice.** Japanese marks who is talking
@@ -112,7 +112,7 @@ unclear acknowledgment rather than guessing its polarity.
   一家 (ikka) was heard as イカ ("squid") on two lines, and 家族 says the same
   without the っ. Others were near-misses a listener may or may not catch
   (暖炉 heard as 難路, 邸 as ディ). QA's reading match lets one mora pass, so
-  read the per-line transcripts (`scripts/lineqa.py <part> --all`) for lines
+  read the per-line transcripts (`scripts/qa.py lines <part> --all`) for lines
   whose sense hangs on one word, and reword or list them for the user.
 - **Short lines.** One-word replies stretch towards 2 s as in English. A
   0.8-s window held 「できない。」 (four morae) at natural pace; anything longer

@@ -36,28 +36,28 @@ language (see "Adding a language").
 
 Each module defines the names below (`REQUIRED`; the package won't load a
 module that lacks one). A module imports only the standard library at its top,
-because `second.py` and `signs.py` load it in their own environments. Anything
+because `audio.py second` and `media.py signs` load it in their own environments. Anything
 more is imported inside the function that needs it (num2words in `es.py`,
 pykakasi through `kana.py`).
 
 | Name | What it is | Used by |
 |---|---|---|
-| `NAME`, `ISO3`, `NATIVE` | The language's English name (in messages), its ISO 639-2 code (track tags) and its name in itself (subtitle track titles) | everything, `assemble.py`, `deliver.py` |
-| `HALLUCINATIONS` | Whisper's stock phrases on hums, music and silence when it's told to hear this language, in lowercase | `draft.py` |
-| `THANKS` | Whole phrases Whisper writes on a breath, a laugh or crowd noise ("thanks"). Real thanks are common, so only a recovered phrase that says nothing else is suspect. May be empty | `draft.py` |
-| `SECOND_OPINIONS` | Two sherpa-onnx recognisers, `{family: Hugging Face repo}`, the family one that `second.py` builds (`parakeet`, `canary`, `sensevoice`, `reazon`, `zipformer`, `zipformer_ctc`). `{}` for none | `second.py` |
-| `units(text)` | What two transcripts are compared by: a list of words, or a string of characters (the edit distance runs over its items) | `second.py` |
-| `OCR` | The recogniser that reads captions and signs in the language: RapidOCR's PP-OCRv5 `(LangRec, ModelType)`, `("CH", "SERVER")` for Chinese, Japanese, English and Spanish, `("KOREAN", "MOBILE")` for Korean | `subs.py`, `signs.py` |
+| `NAME`, `ISO3`, `NATIVE` | The language's English name (in messages), its ISO 639-2 code (track tags) and its name in itself (subtitle track titles) | everything, `media.py assemble`, `media.py deliver` |
+| `HALLUCINATIONS` | Whisper's stock phrases on hums, music and silence when it's told to hear this language, in lowercase | `audio.py draft` |
+| `THANKS` | Whole phrases Whisper writes on a breath, a laugh or crowd noise ("thanks"). Real thanks are common, so only a recovered phrase that says nothing else is suspect. May be empty | `audio.py draft` |
+| `SECOND_OPINIONS` | Two sherpa-onnx recognisers, `{family: Hugging Face repo}`, the family one that `audio.py second` builds (`parakeet`, `canary`, `sensevoice`, `reazon`, `zipformer`, `zipformer_ctc`). `{}` for none | `audio.py second` |
+| `units(text)` | What two transcripts are compared by: a list of words, or a string of characters (the edit distance runs over its items) | `audio.py second` |
+| `OCR` | The recogniser that reads captions and signs in the language: RapidOCR's PP-OCRv5 `(LangRec, ModelType)`, `("CH", "SERVER")` for Chinese, Japanese, English and Spanish, `("KOREAN", "MOBILE")` for Korean | `media.py subs`, `media.py signs` |
 | `VOICES` | The render voices a dub into the language can have: `("actor",)`, plus `"american"` for English | `dub_anything.py new`, `dub.py` |
-| `JOIN` | What joins Whisper's segments of a take: `" "`, or `""` for a language written without spaces | `lineqa.py` |
-| `compare(want, got)` | QA's check of a take's transcript against its line: `(notes, similarity)`, one note per problem (`match 0.71`, `negation differs`, `number differs: ...`), none when it passes | `lineqa.py` |
-| `TITLES` | Track names in the language: `dub` and `subs` per voice, `signs`, `subtitles` (a subtitle job's translation), `transcript` and `original` | `assemble.py`, `deliver.py` |
+| `JOIN` | What joins Whisper's segments of a take: `" "`, or `""` for a language written without spaces | `qa.py lines` |
+| `compare(want, got)` | QA's check of a take's transcript against its line: `(notes, similarity)`, one note per problem (`match 0.71`, `negation differs`, `number differs: ...`), none when it passes | `qa.py lines` |
+| `TITLES` | Track names in the language: `dub` and `subs` per voice, `signs`, `subtitles` (a subtitle job's translation), `transcript` and `original` | `media.py assemble`, `media.py deliver` |
 | `FONT` | A subtitle font that has the language's letters | `ass.py` |
-| `subtitle(text)` | A subtitle cue's text, broken in two when it runs past a line: at the space nearest the middle, or by hand where there are no spaces | `assemble.py`, `signs.py`, `reading.py` |
+| `subtitle(text)` | A subtitle cue's text, broken in two when it runs past a line: at the space nearest the middle, or by hand where there are no spaces | `media.py assemble`, `media.py signs`, `reading.py` |
 | `READING_CPS` | Characters a second a subtitle in the language can be read at in comfort (17 for English, 7 for Japanese). Optional (17); `reading.py` times cues and flags fast ones by it | `reading.py` |
 
 Beside them, `latin.py` holds what the languages written in Latin letters with
-spaces share: `second.py`'s word units, subtitles broken in two at a space, and
+spaces share: the word units in `audio.py second`, subtitles broken in two at a space, and
 `compare_words`, QA's word-by-word check. A module gives `compare_words` its own
 normalizer (numbers spelled out in its words in each reading that matters,
 abbreviations, contractions), its negations and its number words. `kana.py`
@@ -94,7 +94,7 @@ The `ref_prefix` setting controls whether the speaker's clips precede the
 original. See [findings 16–21](../research/languages.md) for the comparisons.
 
 A pair goes into `PAIRS` once a video has been dubbed in it end to end and
-checked. `dub.py prep`, `dub_anything.py new` and `deliver.py` refuse any pair that
+checked. `dub.py prep`, `dub_anything.py new` and `media.py deliver` refuse any pair that
 isn't there.
 
 ## Adding a language
@@ -102,11 +102,11 @@ isn't there.
 1. **The module.** Copy the closest one (`es.py` for a language written in Latin
    letters, `ja.py` for one without spaces, `ko.py` for one whose spacing
    recognisers don't agree on) and fill it in:
-   - `HALLUCINATIONS`: run `draft.py` over stretches of music and of silence and
+   - `HALLUCINATIONS`: run `audio.py draft` over stretches of music and of silence and
      note what Whisper writes there.
    - `SECOND_OPINIONS`: two sherpa-onnx recognisers that know the language. A
-     family `second.py` doesn't build yet needs its own branch in
-     `recogniser()`. With `{}`, `second.py` skips the language. Run both over a
+     family `audio.py second` doesn't build yet needs its own branch in
+     `recogniser()`. With `{}`, `audio.py second` skips the language. Run both over a
      drafted part and read what they write: Korean's Zipformer writes no spaces
      at all, which `units` has to allow for.
    - `OCR`: the RapidOCR recogniser that reads the language's script
@@ -115,10 +115,10 @@ isn't there.
    - `compare`: normalize both sides so spelling doesn't count. Write numbers
      the way Whisper may hear them, in every reading that matters (English
      reads 1979 in three ways). List the negations and number words, so a
-     flipped meaning is still caught in a close match. Then run `lineqa.py` on a
+     flipped meaning is still caught in a close match. Then run `qa.py lines` on a
      few rendered takes and read every flag.
    - `TITLES` in the language itself, and a `FONT` that has its letters.
-     `deliver.py` recognises its own tracks in a delivered file by these names,
+     `media.py deliver` recognises its own tracks in a delivered file by these names,
      so if a name ever changes, add the old one to `LEGACY` there.
 2. **The pair.** Dub a short video end to end, twice from the same script: once
    with per-line references, once without. Measure both as findings 16 to 19
@@ -126,10 +126,10 @@ isn't there.
    closely they follow the actors' delivery, voice likeness, and timing.
    Record a [research finding](../research/languages.md), link it from the
    [index](../research/README.md) and update `PAIRS` and the [table](#supported-dubs). Check that
-   OmniVoice's length rule holds for the pair too (`fit.py` against the rendered
+   OmniVoice's length rule holds for the pair too (`qa.py fit` against the rendered
    takes).
 3. **What the tools can't do yet.** The OCR for burned-in captions and signs
-   (`subs.py`, `signs.py`) reads the scripts PP-OCRv5 has a recogniser for,
+   (`media.py subs`, `media.py signs`) reads the scripts PP-OCRv5 has a recogniser for,
    Latin letters not always with their accents. The American voice is English
    only. Note anything else that falls short.
 4. **The directing notes.** Start `<code>.md` here, with what differs when

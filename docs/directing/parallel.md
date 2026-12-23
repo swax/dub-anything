@@ -16,12 +16,12 @@ Start later directors early so they can wait for drafts. Give them the notes,
 both [language notes](../languages/README.md) and the keys for recurring voices.
 Keep casting decisions, rendering, QA and delivery with the lead. Each extra
 page is reread on every turn. Each director writes `script.json` and runs
-`scripts/check.py` without marking a part ready. Add new voices only with
-`scripts/voices.py add`, which locks `voices.json` and refuses existing keys.
+`scripts/qa.py check` without marking a part ready. Add new voices only with
+`scripts/cast.py voices add`, which locks `voices.json` and refuses existing keys.
 
 Two directors whose batches
 share a scene can still build the same new character under two keys, minutes
-apart: compare new voices with `scripts/voices.py sim` and keep one. Read their
+apart: compare new voices with `scripts/cast.py voices sim` and keep one. Read their
 scripts for consistency (names, terms, a character's voice) before you mark each
 part ready, and keep the notes current as they report new characters or words.
 
@@ -29,7 +29,7 @@ part ready, and keep the notes current as they report new characters or words.
 
 Hold the ready marks until the last parts are drafted: a ready part renders before any more prep, so
 early ready marks starve the directors still waiting for drafts, while the GPU
-stays just as busy either way. The directors' `asr_words.py`, `fit.py` and `voices.py` calls
+stays just as busy either way. The directors' `audio.py words`, `qa.py fit` and `cast.py voices` calls
 queue for the same GPU lock as the machine (in one film, parts rendered at a
 third of their pace, 28 against 10 minutes a part, while seven directors
 worked), so have them re-listen to the stretches in doubt, not whole parts.
@@ -38,7 +38,7 @@ worked), so have them re-listen to the stretches in doubt, not whole parts.
 
 With `--signs`, the text in the picture can go to subagents of its own while
 the directors write: each keeps a part's signs in a file and merges it with
-`scripts/signs.py <part> --set <file>`, which leaves the lines alone. A
+`scripts/media.py signs <part> --set <file>`, which leaves the lines alone. A
 director's upload replaces the whole script and the signs with it, so hold the
 delivery (`hold <slug>`), and merge every signs file once more after the last
 script change, before you release it.

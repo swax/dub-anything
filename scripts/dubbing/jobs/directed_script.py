@@ -1,6 +1,6 @@
 """What makes a directed script ready, and the script each voice renders.
 
-Shared by check.py and the job runner. These checks do not load speech models,
+Shared by qa.py check and the job runner. These checks do not load speech models,
 run the backend, or mutate the input. Only mark_ready writes a script.
 """
 

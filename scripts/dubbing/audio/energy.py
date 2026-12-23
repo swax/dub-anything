@@ -1,7 +1,7 @@
 """Print a loudness bar chart of a clip's separated vocals vs background.
 
-Usage: scripts/energy.py <name>                       per second, the whole clip
-       scripts/energy.py <name> <t0> <t1> [--step 0.05]   a stretch in fine steps
+Usage: scripts/audio.py energy <name>                       per second, the whole clip
+       scripts/audio.py energy <name> <t0> <t1> [--step 0.05]   a stretch in fine steps
 (after `dub.py prep`; reads <part>/segments.json)
 
 The fine chart shows where a line really starts and ends when speech detection
@@ -52,7 +52,3 @@ def main():
     for (t, v), (_, b) in zip(*rows):
         stamp = f"{t:8.2f}" if args.times else f"{int(round(t)):4d}"
         print(f"{stamp}  {v:6.1f} {'#' * max(0, int((v + 60) / 3)):15s}  {b:6.1f} {'#' * max(0, int((b + 60) / 3))}")
-
-
-if __name__ == "__main__":
-    main()

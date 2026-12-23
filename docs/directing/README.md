@@ -22,7 +22,7 @@ Use the [commands](../reference/commands.md) to run a single tool.
 | 1–2 | [Prep, draft and cast](prep-and-cast.md) | casting a show's voices, or a part brings a new character |
 | 3 | [Translate and time](translate.md) | writing any part's `script.json`: every director, every part |
 | 4 | [Render](render.md) | choosing render settings and references, or a render goes wrong |
-| 5 | [QA](qa.md) | triaging what `lineqa.py` and the report flag |
+| 5 | [QA](qa.md) | triaging what `qa.py lines` and the report flag |
 | 6–7 | [Package and clean up](package.md) | assembling, delivering and reclaiming the job's storage |
 | | [Subtitles only](subtitles.md) | a `--voices none` job, instead of 3–5 |
 | | [Gotchas](gotchas.md) | before directing a show: the traps of references, windows and takes |
@@ -92,7 +92,7 @@ stays on, so every part is still scanned for text to translate.
 
 Start `scripts/dub_anything.py run <slug> --watch` in the background.
 The first draft arrives on its own. The runner prepares the rest in groups of four,
-runs `second.py` on the CPU and gives ready renders priority over further prep.
+runs `audio.py second` on the CPU and gives ready renders priority over further prep.
 Follow `scripts/dub_anything.py status <slug>` and `work/jobs/<slug>/bulk/logs/`.
 
 To pause a long run at a completed tool step, set `DUB_PAUSE_FILE` to an absolute
@@ -111,25 +111,25 @@ assembles and delivers. A running watcher sees the marker on its next pass.
 
 ## Check a directed part
 
-Cast the first parts with `cast.py`, `frames.py` and the job's `voices.json`.
+Cast the first parts with `cast.py cluster`, `media.py frames` and the job's `voices.json`.
 Direct from `draft.json` and the second recognizers' log. Check long edge skips
 by hand. Snap fallback windows, consider omitted meaning, source pauses and
 quiet references on every `SHORT?`, and check actual take length after synthesis.
 Never pad a translation to satisfy an estimate. Use `text_us` when only the
 American voice needs different wording. Add a `listen` note for every guess.
-Preview signs with `scripts/signs.py <part> --preview`. For original audio,
+Preview signs with `scripts/media.py signs <part> --preview`. For original audio,
 set `"lines": []` and still review the picture.
 
-**Checking a part before it renders:** `scripts/check.py <part>` runs the
-structural check, `edges.py --apply`, `tails.py` and `fit.py` in each of the
+**Checking a part before it renders:** `scripts/qa.py check <part>` runs the
+structural check, `audio.py edges --apply`, `audio.py tails` and `qa.py fit` in each of the
 job's voices in one pass, and prints only what needs a look: `!` on what must
 be fixed (`OVER?`, `risk` on a window under 1 s, a broken script, `FAST`,
 `LONG` and `SPLIT?` in subtitles), the rest to review (`SHORT?`, edges left alone, wet
 lines, the lines falling back to the character's reference and why). It
-rewrites any windows moved by `edges.py`, so re-read those lines before editing them.
-Fix, run it again, and `scripts/check.py <part> --ready` marks the part ready
+rewrites any windows moved by `audio.py edges`, so re-read those lines before editing them.
+Fix, run it again, and `scripts/qa.py check <part> --ready` marks the part ready
 once nothing must be fixed. A tool never writes over a script saved since it
-read it: if you save while `check.py`, `edges.py --apply` or `register.py`
+read it: if you save while `qa.py check`, `audio.py edges --apply` or `cast.py register`
 works, it writes nothing (or leaves the ready mark off) and says to run it
 again. A `script.json` that isn't valid JSON doesn't stop `run`: the part
 waits, `status` shows `INVALID SCRIPT`, and after a minute `run --watch` stops

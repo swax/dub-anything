@@ -11,7 +11,7 @@ from unittest.mock import patch
 import numpy as np
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
-import cast
+from dubbing.casting import cluster as cast
 from dubbing import core
 from dubbing.casting import voicecast
 
@@ -75,7 +75,7 @@ class CastJobSelectionTests(unittest.TestCase):
                 patch.object(core, "WORK", work),
                 patch.object(core, "_job", {"slug": None}),
                 patch.dict(os.environ, {"DUB_JOB": ""}),
-                patch.object(sys, "argv", ["cast.py", "sample_feature-02", "--cast", "speaker_local"]),
+                patch.object(sys, "argv", ["cast.py cluster", "sample_feature-02", "--cast", "speaker_local"]),
                 patch.object(cast.embeddings, "embedder", return_value=object()),
                 patch.object(cast.embeddings, "cast_centroids", side_effect=centroids),
                 self.assertRaises(StopAfterCentroids),

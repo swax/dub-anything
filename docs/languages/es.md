@@ -20,11 +20,11 @@ language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/es.py`
   translates them: a one-word greeting came out "Thank you.", a two-word
   question another English question. In the first ten minutes of a
   telenovela it tagged nine phrases English and one Korean, and none was
-  English speech. So `draft.py` keeps a
+  English speech. So `audio.py draft` keeps a
   target-language tag only when Whisper also transcribes the phrase more
   surely in English than in Spanish. The rest keep their Spanish and are
   tagged `[English?]` with the English reading: six of the nine. Check what
-  stays `[English]` as well (`asr_words.py ... --lang es` and `--lang en`, and
+  stays `[English]` as well (`audio.py words ... --lang es` and `--lang en`, and
   a frame): of the other three, two were crowd noise and one was a Spanish
   exclamation, written as an unrelated English sentence.
 - **"¡Gracias!" from nowhere.** On a laugh, crowd noise or a song, Whisper
@@ -35,10 +35,10 @@ language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/es.py`
   telenovela's party scenes were noise.
 - **Songs.** Without burned-in captions there are no ♪ markers, and the draft
   transcribes sung lyrics as dialogue: a telenovela's theme song over its
-  opening titles, a pop song at a party. Keep them original. `cast.py` puts a
+  opening titles, a pop song at a party. Keep them original. `cast.py cluster` puts a
   singer's lines in a cluster of their own, which finds the theme song at
   once.
-- **Second opinions.** `second.py` runs NVIDIA's Parakeet TDT 0.6B v3 and
+- **Second opinions.** `audio.py second` runs NVIDIA's Parakeet TDT 0.6B v3 and
   Canary 180M Flash in Spanish (about 900 MB) and compares them with the
   draft word by word, accents aside. On two parts of fast dialogue it flagged
   6 of 77 and 6 of 100 lines, mostly words a draft window cut off or took from
@@ -51,22 +51,22 @@ language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/es.py`
   with no pause the VAD can find, so many windows share a boundary and many
   reference clips can't be bounded by pauses. Cut references at a dip of
   30 dB or more between the voices, and set a shared boundary by transcribing
-  each side of it: on one line `edges.py` moved a boundary onto a dip inside
+  each side of it: on one line `audio.py edges` moved a boundary onto a dip inside
   the next speaker's first words, and the window check then heard only the
   rest of her line. Look at the loudness where each reference clip ends, too:
   one ended with the first syllable of the speaker's next phrase, which
-  Whisper left out of its transcript, so `voices.py check` passed it. At a
+  Whisper left out of its transcript, so `cast.py voices check` passed it. At a
   party the crowd stays in the separated vocals and keeps the VAD on past
   the actors: 6 of 44 lines in one party scene fell back to the character's
   reference for speech running on past their windows, and every "voice
-  sounds on" note from `edges.py` and "WET" line from `tails.py` there was
+  sounds on" note from `audio.py edges` and "WET" line from `audio.py tails` there was
   music or crowd at -25 to -30 dB, not the actors.
 - **Translate concisely.** OmniVoice's length rule counts Latin letters in
   both languages, so a take of English lasts about as long as the actor took
   for that many letters of Spanish. Spanish needs more letters than English
   for the same meaning, so natural English fits, and padded English doesn't:
   in one telenovela scene 7 of 15 first drafts, written out in full, came out
-  `OVER?` in `fit.py` (up to 1.6 s on a 3-s window), and all fit once
+  `OVER?` in `qa.py fit` (up to 1.6 s on a 3-s window), and all fit once
   trimmed to natural, tight English. Write it the way an English-language
   show would say it, and keep the forms of address the characters use
   ("Doña" or "Don" before a name). Spanish names stay as they are; the
@@ -77,14 +77,14 @@ language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/es.py`
   English was 0.78 with them and 0.80 without, and with them the takes
   followed the actors' delivery more closely (arousal rank correlation 0.46
   against 0.36), matched their voices a little better and fit their windows
-  more easily ([finding 17](../research/languages.md#finding-17)). `fit.py`'s estimates held as for
+  more easily ([finding 17](../research/languages.md#finding-17)). the estimates from `qa.py fit` held as for
   Japanese → English: median error +0.02 s, 91% within 0.4 s.
 - **QA** is the same as for Japanese → English. Read the per-line
-  transcripts (`lineqa.py <part> --all`) for a meaning QA lets pass: a
+  transcripts (`qa.py lines <part> --all`) for a meaning QA lets pass: a
   compliment opening "My, don't you…" passed while Whisper heard "Why don't
   you…?", a jab a listener may hear too; opening it with "Wow," instead
   cleared it.
-- **Captions and signs.** `subs.py` and `signs.py` read with a Chinese and
+- **Captions and signs.** `media.py subs` and `media.py signs` read with a Chinese and
   English model: Latin letters come out right, accents not always (a title
   card's "Adaptación" read as "Adaptacion"). Correct them in `es`.
 
@@ -115,7 +115,7 @@ the target").
   cleaner and passed the first QA check without a flag, against two
   ([finding 18](../research/languages.md#finding-18)). That confidence is low for every take, as for any clone that
   keeps an English accent, so read the per-line transcripts
-  (`lineqa.py <part> --all`) rather than trusting the pass count.
+  (`qa.py lines <part> --all`) rather than trusting the pass count.
 - **Translate concisely.** OmniVoice's length rule counts Latin letters in both
   languages, and Spanish needs more of them than English for the same meaning,
   so a faithful first draft runs long, as into Japanese. Cut what the picture
@@ -124,10 +124,10 @@ the target").
   `SHORT?` in tight Spanish, and a line with two long pauses needed a third
   more words. A slow-talking clone is the tightest: one character who spoke in
   a low growl needed a four-word line cut to three to fit a 2-s window.
-  `fit.py`'s estimates held: with each take's reference and speed, a median
+  the estimates from `qa.py fit` held: with each take's reference and speed, a median
   error of +0.06 s, 71% within 0.2 s and every take within 0.4 s. Even so,
   eight of 31 takes ran at fill's fastest speed.
-- **Short lines.** One- and two-word replies stretch towards 2 s, and `fit.py`
+- **Short lines.** One- and two-word replies stretch towards 2 s, and `qa.py fit`
   runs short on them here too: a two-word question estimated at 1.07 s came out
   at 1.46 s and blocked the first render, since VoiceStudio stops at an
   overflow before fill can re-time anything. Use the shortest natural form (a

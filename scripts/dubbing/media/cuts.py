@@ -1,8 +1,8 @@
-"""Review the cuts split.py proposes, before any part is encoded.
+"""Review the cuts media.py split proposes, before any part is encoded.
 
-Usage: scripts/cuts.py <video> <t> [<t> ...] [--lang ja] [--span 6]
+Usage: scripts/media.py cuts <video> <t> [<t> ...] [--lang ja] [--span 6]
 
-For each cut time (seconds into the video, as `scripts/split.py <video> --dry-run`
+For each cut time (seconds into the video, as `scripts/media.py split <video> --dry-run`
 prints them) it transcribes a few seconds of the full mix either side, with word
 times, and charts the mix's level in 100 ms steps around the cut. A focused pass
 hears a line the splitter's speech detection lost under music, a crowd or a
@@ -111,7 +111,3 @@ def main():
             said = " ".join(w[2] for w in inside)
             verdict += f"\n  ! a word may be sounding at the cut: {said} ({inside[0][0]:.2f}-{inside[-1][1]:.2f})"
         print("  " + verdict)
-
-
-if __name__ == "__main__":
-    main()

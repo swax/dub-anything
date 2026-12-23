@@ -1,9 +1,9 @@
 """Observe normal QA and audit a frozen sample without changing production takes.
 
-Enable capture with lineqa.py --observations DIR (or DUB_QA_OBSERVATIONS).
-Then: qa_triage.py enroll DIR --freeze [--allow-incomplete]
-      qa_triage.py hear DIR --reader sensevoice|parakeet|whisper
-      qa_triage.py report DIR
+Enable capture with qa.py lines --observations DIR (or DUB_QA_OBSERVATIONS).
+Then: qa.py triage enroll DIR --freeze [--allow-incomplete]
+      qa.py triage hear DIR --reader sensevoice|parakeet|whisper
+      qa.py triage report DIR
 
 The first normal hearing and pre-repair audio of every occurrence are retained.
 Secondary checks are unprompted, bounded and separately cached. Recommendations
@@ -35,7 +35,3 @@ def main():
         value = decisions.report(args.folder)
         result = {"cases": len(value["cases"]), "path": str(args.folder / "triage-report.json")}
     print(json.dumps(result, ensure_ascii=False, indent=2))
-
-
-if __name__ == "__main__":
-    main()

@@ -1,4 +1,4 @@
-"""check.py: one report of a part's pre-render checks, what must be fixed, and the ready mark."""
+"""qa.py check: one report of a part's pre-render checks, what must be fixed, and the ready mark."""
 
 import contextlib
 import io
@@ -57,7 +57,7 @@ class Part:
             patch.object(check.fit, "pace_warnings", return_value=[]),
             patch.object(check.fit, "reading_rows", return_value=list(reading)),
             patch.object(check, "fit_rows", side_effect=fit_rows),
-            patch.object(sys, "argv", ["check.py", "sample-01", *args]),
+            patch.object(sys, "argv", ["qa.py check", "sample-01", *args]),
             contextlib.redirect_stdout(output),
         ):
             with self.test.assertRaises(SystemExit) as exit_:
@@ -157,7 +157,7 @@ class ReportTests(unittest.TestCase):
         self.assertIn("1 on the character's reference", out)
         self.assertIn("L01", out)
         self.assertIn("      line ref skipped: voice nearer someone", out)
-        self.assertIn("check.py sample-01 --ready", out)
+        self.assertIn("qa.py check sample-01 --ready", out)
 
     def test_every_voice_of_the_job_is_estimated(self):
         part = Part(self, LINES, job={"voices": ["actor", "american"]})

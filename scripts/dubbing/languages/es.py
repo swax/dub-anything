@@ -89,7 +89,7 @@ def words(text, reading="plain"):
 
 
 def compare(want, got):
-    """lineqa.py's check of a take: word by word, like English (latin.compare_words)."""
+    """Check a take for qa.py lines: word by word, like English (latin.compare_words)."""
     return compare_words(want, got, words, ("plain", "digits"), NEGATIONS, NUMBER.fullmatch)
 
 

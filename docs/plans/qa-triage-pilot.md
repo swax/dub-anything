@@ -1,7 +1,7 @@
 # Next dub: QA triage pilot
 
-Status: observation mode implemented in `scripts/qa_triage.py`, with optional
-capture from `scripts/lineqa.py`. A first prospective frozen sample has received
+Status: observation mode implemented in `scripts/qa.py triage`, with optional
+capture from `scripts/qa.py lines`. A first prospective frozen sample has received
 bounded secondary checks and director reviews, including passing controls.
 A cached resume reused every hearing without loading a model or changing
 production files. Unresolved cases stay unresolved; private listener outcomes
@@ -23,7 +23,7 @@ cast, measurements and audio in ignored `work/` files.
 
 ## Implement a bounded observation mode
 
-1. Add optional structured evidence to `lineqa.py`: current take hash, expected
+1. Add optional structured evidence to `qa.py lines`: current take hash, expected
    text, raw hearing, model/decoding identity, normalized comparison, individual
    flag reasons, settings, and the existing repair decision. Preserve the normal
    output, cache and repair policy when the option is absent.

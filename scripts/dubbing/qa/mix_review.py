@@ -1,6 +1,6 @@
 """Compare dialogue windows in two synchronized mixes. Read-only, no model or stems.
 
-    python scripts/mix_review.py film.mkv work/jobs/sample --dub 0 --original 1
+    python scripts/qa.py mix film.mkv work/jobs/sample --dub 0 --original 1
 
 The second argument may also be a script.json timed directly to the input.
 """

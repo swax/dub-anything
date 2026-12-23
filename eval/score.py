@@ -11,7 +11,7 @@ Needs a GPU (SQUIM, Whisper).
 Per variant:
   arousal, pitch, effort  rank correlation between each take and the actor's
                           original line, per character, weighted by lines
-                          (register.py's measures; characters with at least
+                          (cast.py register's measures; characters with at least
                           5 measurable lines and a register norm)
   like      WeSpeaker similarity of the takes to the actor's own lines
   early/late  takes ending more than 0.5 s before/after the actor's last sound

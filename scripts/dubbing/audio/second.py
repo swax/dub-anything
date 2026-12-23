@@ -2,8 +2,8 @@
 
 Usage (needs sherpa-onnx, so run it in its own env):
   uv run --no-project --python 3.12 --with sherpa-onnx --with soundfile --with scipy
-      --with pykakasi --with huggingface_hub python scripts/second.py <clip> [<clip> ...] [--script] [--all]
-  ... scripts/second.py <clip> <t0>:<t1> [<t0>:<t1> ...]      any stretches of the clip
+      --with pykakasi --with huggingface_hub python scripts/audio.py second <clip> [<clip> ...] [--script] [--all]
+  ... scripts/audio.py second <clip> <t0>:<t1> [<t0>:<t1> ...]      any stretches of the clip
 It runs on the CPU, so it can run beside GPU work (drafting, rendering).
 
 Runs the two recognisers the part's source language names (its segments.json's
@@ -18,7 +18,7 @@ SenseVoice, Spanish Parakeet TDT 0.6B v3 and Canary 180M Flash, Korean k2's
 Korean Zipformer and SenseVoice, Chinese Zipformer CTC and SenseVoice. A line is
 flagged when the two agree with each other more than either agrees with Whisper,
 and differ from it by 30% or more.
-Treat agreement as a review signal: re-listen with asr_words.py and decide from
+Treat agreement as a review signal: re-listen with audio.py words and decide from
 context. The models (~850 MB for Japanese, ~1 GB for English, ~900 MB for
 Spanish, ~320 MB for Korean) download to VoiceStudio's model cache on first use.
 """
@@ -47,7 +47,7 @@ def recognisers(lang):
 
 
 def recogniser(kind, repo, lang):
-    """A sherpa-onnx recogniser of one of the families second.py knows, from its
+    """A sherpa-onnx recogniser of one of the families audio.py second knows, from its
     Hugging Face repo, listening for `lang`."""
     part = lambda d, f: os.path.join(d, f)  # noqa: E731
     if kind == "parakeet":
@@ -103,7 +103,7 @@ def recogniser(kind, repo, lang):
             decoding_method="modified_beam_search",
             max_active_paths=4,
         )
-    raise SystemExit(f"second.py knows no {kind!r} recogniser (SECOND_OPINIONS in languages/{lang}.py)")
+    raise SystemExit(f"audio.py second knows no {kind!r} recogniser (SECOND_OPINIONS in languages/{lang}.py)")
 
 
 def dist(a, b, lang="ja"):

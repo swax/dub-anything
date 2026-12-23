@@ -1,15 +1,15 @@
 """What the recogniser heard in each line's take and in the finished mix, beside the script.
 
-    scripts/hearings.py <part> ... [--all] [--levels]
+    scripts/qa.py hearings <part> ... [--all] [--levels]
 
 Prints only the lines heard differently from the script. The take's hearing comes
-from lineqa.py (heard.json), the mix's from qa.py --save or mix_watch.py
+from qa.py lines (heard.json), the mix's from qa.py transcribe --save or qa.py watch
 (mix.json). Both are matched to the audio by its hash, so a hearing of
 an older take or mix is never shown as the current one. A name or a homophone
 differs too: these are lines to read, not failures.
 
 --all prints every line. --levels also compares each window's level in the mix with
-the original's (mix_review.py's thresholds; needs the split part and ffmpeg).
+the original's (uses the thresholds from qa.py mix and needs the split part and ffmpeg).
 Loads no model and changes nothing.
 """
 
@@ -25,7 +25,7 @@ from dubbing.casting.voicecast import line_id, load_voices
 
 
 def take_hearings(name, tgt):
-    """What lineqa.py heard, by the take's hash: its keys are <model>:<language>:<hash>."""
+    """What qa.py lines heard, by the take's hash: its keys are <model>:<language>:<hash>."""
     heard = core.load_json(core.part_dir(name) / "heard.json", {})
     out = {}
     for key, text in heard.items():

@@ -21,7 +21,7 @@ def flush_gpu():
     """Ask the backend to hand its cached GPU memory back (no model is unloaded).
     After many renders PyTorch's cache can hold almost all the VRAM; renders then
     crawl and long per-line references fail with "Generation failed", and tools
-    run beside the backend (Whisper in fit.py, lineqa.py) have no room."""
+    run beside the backend (Whisper in qa.py fit, qa.py lines) have no room."""
     try:
         requests.post(f"{API}/system/flush-memory", timeout=120)
     except requests.RequestException:

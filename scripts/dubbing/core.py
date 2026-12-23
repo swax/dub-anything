@@ -171,7 +171,7 @@ def bulk_of(work):
 
 
 def split_dir(slug):
-    """Where split.py puts a video's parts: the job's bulk/split (media/split for a
+    """Where media.py split puts a video's parts: the job's bulk/split (media/split for a
     job made before bulk/), or for a video split by hand, videos/<stem>-parts."""
     if (job_dir(slug) / "job.json").exists():
         return job_dir(slug) / "media" / "split" if job_layout(slug) == "folder" else bulk_dir(slug) / "split"
@@ -242,7 +242,7 @@ def default_data_dir():
 
 def cache_root():
     """OmniVoice's model folder: $OMNIVOICE_CACHE_DIR, else the platform's default.
-    Tools' own models (separate.py's audio-separator/) go in it."""
+    Tools' own models (audio-separator/ for audio.py separate) go in it."""
     if os.environ.get("OMNIVOICE_CACHE_DIR"):
         return pathlib.Path(os.environ["OMNIVOICE_CACHE_DIR"])
     if sys.platform == "win32":
@@ -412,8 +412,8 @@ def save_json(path, value, indent=1):
 
 
 # A script.json has several writers: the director, and the tools that complete or
-# correct it (the runner's render defaults, the ready mark, edges.py's window moves,
-# register.py's routing). None of them holds a lock the director's editor would
+# correct it (the runner's render defaults, the ready mark, window moves by audio.py edges,
+# routing by cast.py register). None of them holds a lock the director's editor would
 # respect, so a tool writes only what it read: if the file changed since, it reads
 # again (update_json) or leaves the file alone and says so (save_text_unchanged).
 def save_text_unchanged(path, text, was, newline=None):

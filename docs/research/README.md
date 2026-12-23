@@ -56,7 +56,7 @@ The original finding numbers also identify experiments in the language notes and
 Each idea became a **variant**: the same part rendered with the same script
 (identical English), in a separate VoiceStudio job, so approved takes never
 moved. Every variant got the same treatment: overflowing lines re-rolled, then
-a small overflow allowance if needed, then `lineqa.py` re-rolls. Variants were
+a small overflow allowance if needed, then `qa.py lines` re-rolls. Variants were
 rendered twice where it mattered, because two renders of the same settings
 differ. A listener then compared the parts by ear, and their verdict decided.
 
@@ -76,42 +76,41 @@ for timing):
 
 | What | How |
 |---|---|
-| Delivery | Per line: pitch (semitones), vocal effort (spectral tilt, 1–4 kHz against 0.1–1 kHz) and loudness, combined relative to that actor's own lines (`register.py`'s measure). Rank correlation between each take and its original, per character. |
+| Delivery | Per line: pitch (semitones), vocal effort (spectral tilt, 1–4 kHz against 0.1–1 kHz) and loudness, combined relative to that actor's own lines (the measure from `cast.py register`). Rank correlation between each take and its original, per character. |
 | Likeness | WeSpeaker similarity of each take to the actor's own lines, and whether the nearest actor is the right one. |
 | Timing | The actor's last sound in each window (Silero VAD on the separated vocals) against where the take ends. "Dead air": the actor still talking after the English stopped. "Overrun": the reverse. |
 | Quality | torchaudio's SQUIM (reference-free PESQ and SI-SDR estimates), and the level of the quietest frames inside the speech (noise between words). |
 | Accent | Whisper's confidence that a take is English (native speech scores near 1; a clone carrying the actor's accent scores well below), plus an English-accent classifier. |
-| Intelligibility | `lineqa.py`. |
+| Intelligibility | `qa.py lines`. |
 
 Pick test material with range. The first trial scene was quiet, so every
 variant followed the actor about equally and the test showed little. A scene
 whose delivery swings from murmurs to shouts separated the variants clearly.
-`register.py`'s arousal measure finds such scenes: take the spread of the
+The arousal measure from `cast.py register` finds such scenes: take the spread of the
 originals per part.
 
 ## What the pipeline does now
 
 `dub.py generate` renders new parts with per-line references, fill and `dips` by
 default, recorded in each script's `render` block (see
-[directing/render.md](../directing/render.md#4-render)). `fit.py` predicts each line's length with
+[directing/render.md](../directing/render.md#4-render)). `qa.py fit` predicts each line's length with
 OmniVoice's own rule before the first render. It flags `SHORT?` lines for review
 of omitted meaning, source pauses and quiet-reference estimation. The director
 checks a measured take before expanding an already complete translation.
-`register.py`'s calm/raised
-references are now a fallback for characters whose lines can't use their own
+The calm and raised references from `cast.py register` are now a fallback for characters whose lines can't use their own
 original. A show can instead take the `"american"` voice: IndexTTS with the
-emotion reference and fill, then `vc.py` converts each settled take to the
+emotion reference and fill, then `audio.py convert` converts each settled take to the
 actor's timbre. Fill re-times its seeded takes exactly through IndexTTS's
-duration factor, `fit.py` predicts their length from the English and the
-actor's speech, and `lineqa.py` converts a take again when only the
+duration factor, `qa.py fit` predicts their length from the English and the
+actor's speech, and `qa.py lines` converts a take again when only the
 conversion garbled it. A part dubbed from English into Japanese renders
-without per-line references (finding 16), and `lineqa.py` compares its takes by
+without per-line references (finding 16), and `qa.py lines` compares its takes by
 their reading in kana. One dubbed from Spanish into English keeps them
 (finding 17), and so does one dubbed from English into Spanish (finding 18),
-whose takes `lineqa.py` compares word by word without accents, and one dubbed
+whose takes `qa.py lines` compares word by word without accents, and one dubbed
 from Korean into English (finding 19) and Chinese into English (finding 20).
 English into Cantonese keeps them too (finding 21), with pronunciation review
-still needed in either mode. `lineqa.py` hears each take once and gives a
+still needed in either mode. `qa.py lines` hears each take once and gives a
 flagged line one fresh take before settling it for the director (finding 22).
 
 ## Open questions
@@ -138,7 +137,7 @@ flagged line one fresh take before settling it for the director (finding 22).
   fewer clips needs a transcript per clip. The window check compares
   transcripts as raw text, so kanji against kana counts as a difference, and it
   only rejects gross mismatches; a kana-aware comparison could be stricter.
-- **A Japanese recogniser for captions.** `subs.py` reads captions with
+- **A Japanese recogniser for captions.** `media.py subs` reads captions with
   PP-OCRv5, a Chinese model that also reads kana. It confuses a kana with its
   katakana twin and garbles the odd rare kanji. A recogniser trained on
   Japanese (manga-ocr, say) run on the caption boxes might read them cleanly.

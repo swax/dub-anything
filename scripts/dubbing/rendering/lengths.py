@@ -33,7 +33,7 @@ def speech_spans(wav, options):
 
 def actor_spans(job_id, lines):
     """Seconds from each window's start to the actor's first and last sound in it
-    (Silero VAD on the separated vocals, as draft.py uses), or None where it hears
+    (Silero VAD on the separated vocals, as audio.py draft uses), or None where it hears
     nothing. A director's checked actor_end overrides the detected endpoint."""
     spans = speech_spans(core.JOBS / job_id / "vocals.wav", SOURCE_VAD)
     out = []

@@ -1,11 +1,11 @@
 """Build and check the cast's voices (the job's voices.json, core.voices_file).
 
 Usage:
-  scripts/voices.py spans <clip> <a-b> [<a-b> ...]     where the VAD hears speech around candidate clips (CPU)
-  scripts/voices.py add <key> <from-clip> '<clips>' '<ref_text>' [--replace] [--fallback-of <voice>]
-  scripts/voices.py check <key> [<key> ...]            transcribe each clip of a voice's joined reference (GPU)
-  scripts/voices.py sim <key> <key> [<key> ...]        speaker-embedding similarity between voices' references (GPU)
-  scripts/voices.py score <clip> <a-b> [<a-b> ...]     who each stretch sounds like, against the show's cast (GPU)
+  scripts/cast.py voices spans <clip> <a-b> [<a-b> ...]     where the VAD hears speech around candidate clips (CPU)
+  scripts/cast.py voices add <key> <from-clip> '<clips>' '<ref_text>' [--replace] [--fallback-of <voice>]
+  scripts/cast.py voices check <key> [<key> ...]            transcribe each clip of a voice's joined reference (GPU)
+  scripts/cast.py voices sim <key> <key> [<key> ...]        speaker-embedding similarity between voices' references (GPU)
+  scripts/cast.py voices score <clip> <a-b> [<a-b> ...]     who each stretch sounds like, against the show's cast (GPU)
 
 spans: a reference clip must start and end in a pause. Each candidate a-b (seconds in
 the clip's separated vocals) is shown with the speech spans around it: OK when none
@@ -31,7 +31,7 @@ what is said (see "Voice-reference leakage" in docs/directing/gotchas.md).
 sim: two references of the same person score well above unrelated voices (in one
 film, 0.5 against 0.1-0.3), e.g. when two directors built the same character.
 
-score: the speaker scores draft.py gives a line, for any stretch of a clip's vocals
+score: the speaker scores audio.py draft gives a line, for any stretch of a clip's vocals
 (half of a line, a window you're about to draw), against the show's own voices and the
 lines already cast to them in its other parts, best three first.
 """
@@ -131,7 +131,7 @@ def sim(keys):
 
     embed = embeddings.embedder()
     if embed is None:
-        raise SystemExit("no WeSpeaker model in the cache (see draft.py)")
+        raise SystemExit("no WeSpeaker model in the cache (see audio.py draft)")
     vecs = {k: embed(decode_audio(str(voice_wav(k)), sampling_rate=SR)) for k in keys}
     width = max(len(k) for k in keys)
     print(" " * width + "".join(f" {k:>{max(6, len(k))}s}" for k in keys))
@@ -146,7 +146,7 @@ def score(clip, ranges):
 
     embed = embeddings.embedder()
     if embed is None:
-        raise SystemExit("no WeSpeaker model in the cache (see draft.py)")
+        raise SystemExit("no WeSpeaker model in the cache (see audio.py draft)")
     cents = embeddings.cast_centroids(embed, embeddings.show_cast(clip) or None, exclude=clip)
     seg = load_json(part_dir(clip) / "segments.json")
     audio = decode_audio(str(JOBS / seg["job_id"] / "vocals.wav"), sampling_rate=SR)
@@ -163,6 +163,9 @@ def score(clip, ranges):
 
 def main():
     args = sys.argv[1:]
+    if args in (["-h"], ["--help"]):
+        print(__doc__)
+        return
     cmd = args[0] if args else ""
     fallback_of = None
     if "--fallback-of" in args:

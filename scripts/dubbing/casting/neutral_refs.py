@@ -1,6 +1,6 @@
 """Rank clean conversational fallback references near four seconds.
 
-Usage: neutral_refs.py VOICE PART [...] --out REPORT.json
+Usage: cast.py neutral VOICE PART [...] --out REPORT.json
        ... --key NEW_VOICE [--pick PART:START:END] [--benchmark AUDIO.wav]
 
 Source checks remain authoritative. Ranking is a speaker-relative acoustic

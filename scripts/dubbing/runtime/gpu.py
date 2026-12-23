@@ -2,7 +2,7 @@
 
 VoiceStudio's virtualenv decides: a CUDA build (NVIDIA), a ROCm build (AMD; on
 Windows AMD's own wheels, docs/setup/windows.md) or a CPU/MPS one. Tools in their own
-uv environments (separate.py) install the same ROCm build, read from that venv
+uv environments (audio.py separate) install the same ROCm build, read from that venv
 without importing it.
 
 With a ROCm build, every process gets ROCM_ENV (rocm_env: backend.full_env()
@@ -110,13 +110,13 @@ def rocm_settings(torch):
 
 
 def separate_command():
-    """`uv run ... python scripts/separate.py`: separate.py's own environment, with
+    """Run `scripts/audio.py separate` in its own environment with
     VoiceStudio's ROCm torch on AMD, CUDA 12.8 PyTorch on Windows and Linux, and
     PyPI's on macOS. Append the clips (and options) to run it from the repo root."""
     if python := os.environ.get("DUB_SEPARATOR_PYTHON"):
-        return [python, "scripts/separate.py"]
+        return [python, "scripts/audio.py", "separate"]
     uv = ["uv", "run", "--no-project", "--python", "3.11"]
-    tail = ["--with", "audio-separator", "--with", "onnxruntime", "python", "scripts/separate.py"]
+    tail = ["--with", "audio-separator", "--with", "onnxruntime", "python", "scripts/audio.py", "separate"]
     if sys.platform == "darwin":
         return uv + ["--with", "torch"] + tail
     rocm = uv_torch_args()

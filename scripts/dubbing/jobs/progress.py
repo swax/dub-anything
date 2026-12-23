@@ -122,7 +122,7 @@ def advance(job, name):
         ok, out, result = job_tools.tool(
             job,
             f"qa {name}" + (f" (round {st['round']})" if st["round"] else ""),
-            [job_tools.PY, "scripts/lineqa.py", name, "--reroll"],
+            [job_tools.PY, "scripts/qa.py", "lines", name, "--reroll"],
             f"qa-{name}-{st['round']}",
         )
         if not ok:

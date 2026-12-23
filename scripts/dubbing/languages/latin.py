@@ -9,7 +9,7 @@ MATCH = 0.85  # a take's words against its line's, below which QA flags it
 
 
 def word_units(text):
-    """What second.py compares two transcripts by: lowercase words, without their
+    """What audio.py second compares two transcripts by: lowercase words, without their
     accents (Whisper writes "esta" where another model writes "está") and apostrophes."""
     text = unicodedata.normalize("NFD", text.lower().replace("'", "").replace("’", ""))
     return re.findall(r"[a-z0-9]+", "".join(c for c in text if not unicodedata.combining(c)))
@@ -52,7 +52,7 @@ def two_lines(text):
 
 
 def compare_words(want, got, split, readings, negations, is_number):
-    """lineqa.py's check of a take, word by word: (notes, similarity). split(text,
+    """Check a take for qa.py lines, word by word: (notes, similarity). split(text,
     reading) gives a text's normalized words with its numbers spelled out in that
     reading, and each side is read in whichever of `readings` matches best ("1979"
     is "nineteen seventy nine", "03" "zero three"). Notes: extra words at either end, the better

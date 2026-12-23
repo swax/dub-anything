@@ -1,4 +1,4 @@
-"""cuts.py: the level chart and the verdicts on a proposed cut."""
+"""media.py cuts: the level chart and the verdicts on a proposed cut."""
 
 import pathlib
 import sys
@@ -8,7 +8,7 @@ import numpy as np
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
 
-import cuts
+from dubbing.media import cuts
 
 
 def tone(seconds, amplitude):

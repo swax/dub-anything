@@ -34,7 +34,7 @@ shorten its text or adjust a justified window, then run again.
 If a line overflows, VoiceStudio stops at the first one. `dub.py` then prints
 every line that doesn't fit, using VoiceStudio's exact rule: the whole clip
 against the window, plus up to 0.25 s of the following gap, plus the 0.3 s
-overflow budget. Fix them all in one pass. `fit.py` prints the same table
+overflow budget. Fix them all in one pass. `qa.py fit` prints the same table
 anytime. `generate` also warns about lines ending in "…", which tend to swallow
 their last word.
 
@@ -129,7 +129,7 @@ prediction has not established a general improvement; keep actual fit and
 protected onsets as the delivery gates. The first render does allow for it:
 a line with a quiet reference starts fast enough to fit even at the gained
 estimate plus 0.3 s, because one overflowing first take fails the whole part, and fill
-re-times the take afterwards. A line `fit.py` passes can still be rejected
+re-times the take afterwards. A line `qa.py fit` passes can still be rejected
 at its first render ("backend rejected timing", the part `BLOCKED`); shorten
 it faithfully, and note that its reference was probably quiet.
 
@@ -152,7 +152,7 @@ window. A take that still overflows at 1.25 gets a fresh take on the next
 pass, since takes of one line differ by a few tenths of a second. If it
 overflows after the last pass, `generate` stops and lists it. In the
 integrated backend, an unsuccessful pass leaves the last published takes
-intact. `fit.py` can therefore show those older takes fitting even when the
+intact. `qa.py fit` can therefore show those older takes fitting even when the
 rejected pass overflowed. For an automatic OmniVoice pace adjustment, the
 client can reuse the published pace when the reference and other settings
 still match and the take fits the current room. It resubmits the mix for
@@ -173,7 +173,7 @@ line may keep its fitting published pace while the requested word re-roll
 stays due on the next pass. This preserves the good take without silently
 cancelling the requested repair.
 `"predict_speed": true` in the `render` block (or `--predict-speed`) renders
-each new line at the speed `fit.py`'s prediction asks for instead of at
+each new line at the speed predicted by `qa.py fit` instead of at
 natural pace first. A prediction can speed up a new take, but slowing waits
 until a published take supplies its measured length. Use it for a new part when its natural-rate takes may
 overflow: atomic publication leaves no new takes for fill to measure after

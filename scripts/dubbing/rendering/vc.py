@@ -1,7 +1,7 @@
 """Voice conversion: give finished takes the actor's timbre, keeping their words,
 accent, timing and level.
 
-Usage: scripts/vc.py --pairs pairs.json   (dub.py generate runs it for parts rendered with
+Usage: scripts/audio.py convert --pairs pairs.json   (dub.py generate runs it for parts rendered with
                                             "voice": "american"; own environment, see UV_RUN)
   pairs.json: [{"in": "engine take.wav", "target": "actor reference.wav", "out": "converted.wav"}, ...]
 
@@ -43,7 +43,7 @@ from dubbing import ROOT
 from dubbing.runtime.gpu import rocm_settings, uv_torch_args
 from dubbing.runtime.gpulock import hold_gpu
 
-# The environment it runs in (dub.py prepends this to "python vc.py ...").
+# The environment it runs in (dub.py prepends this to "python audio.py convert ...").
 DEPS = [
     "--with",
     "numpy<2",

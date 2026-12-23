@@ -263,7 +263,7 @@ def line_refs(
     With prefix=False (or a line's ref_prefix=False), use only that line's
     original audio/transcript. Source cleanliness checks still apply.
     With `notes` (a dict), what verbose would print goes into it instead, as
-    {line index: [note, ...]}, for a caller that reports by line (check.py)."""
+    {line index: [note, ...]}, for a caller that reports by line (qa.py check)."""
     import numpy as np
     import soundfile as sf
 

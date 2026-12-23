@@ -18,19 +18,19 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
 - **Snap windows to real speech, not Whisper's timestamps.** Whisper's word times
   run about 0.4 s early. Find true onsets with Silero VAD on `vocals.wav`
   (`faster_whisper.vad.get_speech_timestamps`, `min_silence_duration_ms≈120`) or
-  with `contour.py`. `onsets.py` gives a quicker energy-based check, but it hits
+  with `audio.py contour`. `audio.py onsets` gives a quicker energy-based check, but it hits
   its ±0.6 s search limit on noise. The VAD misses shouted and drawn-out lines
   (an excited "Found one!", a sing-song "so yummy"), even when they're the
-  loudest thing in the vocals: `draft.py` then drops the line or its end, and `fit.py` shows no actor
+  loudest thing in the vocals: `audio.py draft` then drops the line or its end, and `qa.py fit` shows no actor
   end for it. The loudness of `vocals.wav` in 50 ms steps shows where such a
-  line really starts and ends: `scripts/energy.py <part> <t0> <t1>` charts it
+  line really starts and ends: `scripts/audio.py energy <part> <t0> <t1>` charts it
   (`--step 0.1` for a longer stretch). A drawn-out shout can run straight into
   the next speaker's wail with only a 50–100 ms dip between them, and speaker
   scores are no help on shouting (everyone scores low): put the boundary on the
   dip and give the handoff a `listen` note. Some voices it misses altogether: in one anime,
   two soft, high female voices showed no speech spans at all through ordinary
   lines held at the level of everyone else's speech. Draft windows for such a
-  character are Whisper's (early), `voices.py spans` reports their clips as
+  character are Whisper's (early), `cast.py voices spans` reports their clips as
   clean however they are bounded, and their reference clips have to be cut by
   loudness too. Dialogue heard from a distance, 15-20 dB below the scene's
   other voices, is better kept original with captions.
@@ -55,13 +55,13 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
   falls back to the character's reference. In overlapping dialogue, trimming a
   window's end back to the actor's last pause is often enough. Where two lines
   run straight into each other, the voice usually still dips for a moment
-  between them; `scripts/edges.py --apply` moves the shared boundary onto that dip.
+  between them; `scripts/audio.py edges --apply` moves the shared boundary onto that dip.
   A quiet dip after someone else's short reply does not make the preceding
   reference single-speaker. Word alignment can also attach a brief response to
   a later sentence across a long quiet gap. When one word appears to span that
   gap, inspect source energy and focused hearings on both sides before placing
   the boundary or assigning the response.
-- In the full `check.py --all` report, `source gap` gives the word times of
+- In the full `qa.py check --all` report, `source gap` gives the word times of
   possible speech between directed lines and captions. A quiet lead-in or
   plea can survive in Japanese just before the English starts. Check the
   original mix and the separated waveform before extending the line. Laughter,
@@ -77,7 +77,7 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
 
 - **Size the text:** each clone follows its actor's pace, from about 8 to 16
   letters per second. Short lines cost more than their length suggests: even
-  "Really?" takes 0.8–1.2 s. `scripts/fit.py <clip>` computes the length
+  "Really?" takes 0.8–1.2 s. `scripts/qa.py fit <clip>` computes the length
   OmniVoice will give every line not rendered yet, with OmniVoice's own rule and
   the reference the render will use: typically within 0.2 s, nine lines in ten
   within 0.4 s, about as close as two takes of one line are to each other. It
@@ -91,42 +91,42 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
   stretched (see below), so even one word takes 0.9–1.3 s, more than fill's
   fastest speed can recover. The estimate is least reliable for such one-word
   lines. It runs short on two- to four-word lines in windows up to about
-  1.3 s too: in one fast-talking comedy, eight parts blocked on lines fit.py had
+  1.3 s too: in one fast-talking comedy, eight parts blocked on lines qa.py fit had
   passed ("Oh. She hung up.", "What is it, <name>?"), whose takes came out
   30–60% longer than estimated. Give such lines a third of slack, or keep a
-  one-word reply original with a caption. `fit.py` now marks them itself: an
+  one-word reply original with a caption. `qa.py fit` now marks them itself: an
   estimated line is `risk` when a take half again as long as estimated (for a
   line under 1.3 s; 0.4 s longer for others) would overflow even at fill's
   fastest speed. A short line it doesn't mark starts fast enough on its first
   render to absorb such an overrun (`predict_speed`, see [Render](render.md)),
   so shorten the marked ones and leave the rest. Cutting a reply to two
   syllables to be safe costs meaning for nothing.
-  `check.py` and `fit.py` print only the lines that need a look: one predicted
+  `qa.py check` and `qa.py fit` print only the lines that need a look: one predicted
   past its window but inside its room carries no flag. On a feature film,
   first renders blocked on such lines and on lines predicted close to their
   window, often ones that fall back to the character's reference. Before
-  marking a long video's parts ready, run `scripts/check.py <part> --all` and
+  marking a long video's parts ready, run `scripts/qa.py check <part> --all` and
   shorten lines predicted beyond about 1.1 times their window.
   For `SHORT?`: first check the separated vocals and source speech spans. The
   actor's first-to-last speech span can include a long internal silence. A VAD
   gap can also hide murmured words: confirm the source before splitting it. If it
   separates utterances, give them separate windows and preserve the pause;
   keep a brief original call with a caption when a clone cannot fit it. Re-run
-  `fit.py` on those windows before adding words. For continuous speech, write
+  `qa.py fit` on those windows before adding words. For continuous speech, write
   fuller English, closer to everything the actor says.
   Don't count on fill to slow a short line down (see [Render](render.md)). In the
-  `"american"` voice, `fit.py` estimates IndexTTS's length instead, from the
+  `"american"` voice, `qa.py fit` estimates IndexTTS's length instead, from the
   English syllables and how long the actor speaks in the window (IndexTTS
   follows the pace of its emotion reference). There fill does slow a take, so
   `SHORT?` means the English ends early even at fill's slowest speed. Where
-  `fit.py` finds no actor end (`-`: a shout the VAD missed), its American
+  `qa.py fit` finds no actor end (`-`: a shout the VAD missed), its American
   estimate can run short: three shouted lines of one anime passed it and came
   out 15-25% over their room, blocking the part. Give such lines a fifth of
   slack, or shorter `text_us`; a wail ("Waaah!") is drawn out. Unscripted
   talk (interviews, chat, a host's patter) is full of hedges, restarts and
   restatements. English written as tight as its meaning comes out a third
   short there, so write the first draft closer to all that was said, hedges
-  included, rather than fixing it after `fit.py`.
+  included, rather than fixing it after `qa.py fit`.
 - **Why the pace varies.** OmniVoice fixes a take's length before generating it:
   the reference's duration, times the English text's weight, divided by the
   weight of the reference's transcript. A kanji weighs 3, kana 2.2, a digit
@@ -135,19 +135,19 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
   long. With per-line references the reference includes the line's own
   original, so a line the actor says quickly, dense in kanji, comes out fast in
   English, and one said slowly comes out slow. The same English can take very
-  different times on two lines of one character; `fit.py` accounts for this.
+  different times on two lines of one character; `qa.py fit` accounts for this.
 
 ### Language switches, narration and names
 
 - **Keep what's already in the target language.** If characters speak English in
-  the original, leave it and caption it. `draft.py` tags such lines
-  `[English]`; `scripts/asr_words.py <clip> t0 t1 --lang en` re-listens to them.
+  the original, leave it and caption it. `audio.py draft` tags such lines
+  `[English]`; `scripts/audio.py words <clip> t0 t1 --lang en` re-listens to them.
   If the video has burned-in Japanese subtitles there, use them for the
   captions' `ja`.
 - **Keep a third language too.** Speech in neither Japanese nor English (the
   locals in a film set abroad) stays in the original audio with English
-  captions, as an English-language film would subtitle it. `draft.py` tags it
-  with its language (`[Finnish]`); `scripts/asr_words.py ... --lang fi` re-listens.
+  captions, as an English-language film would subtitle it. `audio.py draft` tags it
+  with its language (`[Finnish]`); `scripts/audio.py words ... --lang fi` re-listens.
   A Japanese character speaking that language keeps their own voice there too.
 - **Voice-over can be freer.** A narrator isn't on screen, so merge clipped
   narration fragments into full sentences. Short sentence fragments can be
@@ -167,7 +167,7 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
   labels of a diagram the narration explains, a letter or a screen a character
   reads, a page put up to be read with the pause button. Leave the clutter: shop
   signs in passing, posters, number plates, the channel's logo.
-  `scripts/signs.py <part>` (subs.py's environment, about 40 s of GPU per
+  `scripts/media.py signs <part>` (the OCR environment, about 40 s of GPU per
   minute) lists candidates in `signs.json` with times and boxes, draws a sheet
   for each (`<part>/signs/NN.jpg`) and a thumbnail of every shot
   (`shots-N.jpg`). Read the sheets, not the OCR: it misreads stylised writing
@@ -186,7 +186,7 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
   them. Check the first frame after a sign's shot too: ASS rounds to
   centiseconds, so an end rounded past the cut can leave the label on the new
   shot. End it just before the cut when needed. Diagrams come in stages: a label can appear
-  seconds into its shot. `scripts/signs.py <part> --preview [N ...]` draws the
+  seconds into its shot. `scripts/media.py signs <part> --preview [N ...]` draws the
   part's signs and dialogue into their frames as delivered: check that each sits
   by its text, reads against the picture and covers nothing that matters. A line
   of dialogue that would cover a sign (its English or its original) moves to the
@@ -199,16 +199,16 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
   A handwritten letter in close-up fills most of the frame: put its English in
   the clear area beside it (`place: "page"` with a `box` drawn over that area
   and `width` to fit), in short lines, rather than over the writing.
-  `dub_anything.py` runs `signs.py` only when no part is waiting to render, so on
+  `dub_anything.py` runs `media.py signs` only when no part is waiting to render, so on
   a long video with parts marked ready, delivery waits for it after the last
-  render. Run `signs.py` on the parts yourself while the renders go (it takes
+  render. Run `media.py signs` on the parts yourself while the renders go (it takes
   turns with them on the GPU) and place the signs meanwhile.
   When somebody else may still be editing a part's lines (a parallel director,
   or you, rewording after QA), don't save the whole script to add its signs:
   write them to a file of their own, a JSON list (or `{"signs": [...],
   "subtitle_layout": [...]}`), and merge it with
-  `scripts/signs.py <part> --set <file>`. It changes those fields alone, keeps
+  `scripts/media.py signs <part> --set <file>`. It changes those fields alone, keeps
   an edit to the lines saved at the same moment, and refuses a sign that could
   not be drawn (a box in pixels, a missing box, an unknown `place`), which would
-  otherwise stop assembly after the last render. `check.py` reports the same
+  otherwise stop assembly after the last render. `qa.py check` reports the same
   faults in a script's signs.

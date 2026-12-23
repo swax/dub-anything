@@ -1,10 +1,10 @@
 """On-screen text: find the signs, labels and title cards in a clip's picture.
 
-Usage: scripts/signs.py <clip> [--fps 2] [--from T0] [--to T1]   (after `dub.py prep`; subs.py's environment, see docs/setup/environments.md)
-       scripts/signs.py <clip> --video <part.mp4> --source ja --target en   (without audio prep)
-       scripts/signs.py <clip> --preview [SIGN ...]
-       scripts/signs.py <clip> [--video <part.mp4> --source ja --target en] --none "<reason>"
-       scripts/signs.py <clip> --set <signs.json>   (VoiceStudio's Python will do: the picture isn't read)
+Usage: scripts/media.py signs <clip> [--fps 2] [--from T0] [--to T1]   (after `dub.py prep`; the OCR environment, see docs/setup/environments.md)
+       scripts/media.py signs <clip> --video <part.mp4> --source ja --target en   (without audio prep)
+       scripts/media.py signs <clip> --preview [SIGN ...]
+       scripts/media.py signs <clip> [--video <part.mp4> --source ja --target en] --none "<reason>"
+       scripts/media.py signs <clip> --set <signs.json>   (VoiceStudio's Python will do: the picture isn't read)
 
 Candidates for the director to translate into a part's "signs" (see
 docs/directing/translate.md, "Translate the text in the picture"). Most text in a picture is clutter; the director
@@ -13,7 +13,7 @@ reads the sheets and keeps what the viewer needs.
 1. Shot cuts come from ffmpeg's scene detection: a sign usually shows for
    exactly its shot.
 2. Frames are sampled (2 a second) and text is detected and read anywhere in
-   them with subs.py's engine. Closed captions (light text on a broadcaster's
+   them with the same engine as media.py subs. Closed captions (light text on a broadcaster's
    semi-transparent box) and text that matches the dialogue in script.json or
    draft.json are left out; a title card on black stays in.
 3. Text close together in a frame is one block; a block followed across the

@@ -2,7 +2,7 @@
 
 [Rendering](render.md) · [Research findings](../research/quality.md#finding-23) · [QA](qa.md)
 
-`shorttakes.py` is an explicit actor/OmniVoice experiment; the normal runner
+`qa.py shorttakes` is an explicit actor/OmniVoice experiment; the normal runner
 does not invoke it. Choose zero-based line indices before looking at generated
 results. Eligibility is at most 1.5 seconds from the first to last detected
 source speech inside the directed window, not the window or WAV duration.
@@ -12,7 +12,7 @@ current client. Keep its wording, voices, reference bytes and render rules fixed
 For a controlled comparison, archive the first render before normal QA repairs:
 
 ```text
-python scripts/shorttakes.py example-01 --lines 1,3 --archive-baseline
+python scripts/qa.py shorttakes example-01 --lines 1,3 --archive-baseline
 ```
 
 Then complete normal isolated QA, its conditional fresh take and best-prior-take
@@ -21,7 +21,7 @@ accepts a JSON manifest of the generation and QA cost receipts. Restore the
 common first render with `--restore-baseline` before measuring the trial:
 
 ```text
-python scripts/shorttakes.py example-01 --lines 1,3 --candidates 3
+python scripts/qa.py shorttakes example-01 --lines 1,3 --candidates 3
 ```
 
 Three means the archived first take plus two extra seeded takes. Each extra uses
@@ -64,7 +64,7 @@ After installation, check actual fit, current-take transcription, handoffs and
 the finished mix as usual. If a later fill or repair changes a take, its archived
 selection is no longer proof of the current audio.
 
-For experiment costs, `dub.py generate` and `lineqa.py` accept `--metrics PATH`.
+For experiment costs, `dub.py generate` and `qa.py lines` accept `--metrics PATH`.
 Use distinct files per attempt, including failures. Report common first-render
 costs, control repairs, trial extras, QA, remixes and restoration separately;
 GPU reservation, backend-task and model timings overlap and must not be added

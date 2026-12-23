@@ -7,7 +7,7 @@
 
 **Burned-in captions are the best transcript, and a casting signal.** A
 fourth show, an animated series, was recorded with the broadcaster's closed
-captions burned into the picture. Read by OCR (`subs.py`), they were on
+captions burned into the picture. Read by OCR (`media.py subs`), they were on
 screen for nine dubbed lines in ten. Whisper's draft was more than a quarter
 wrong on about one line in eight: names swapped for other names, a key word
 heard as a similar-sounding one, slang it didn't know, and three stock
@@ -30,7 +30,7 @@ rounds after each part's render took 139 checks averaging 52 s (about two
 hours) and 92 rounds of fresh takes; most parts used all three rounds, and
 the lines still flagged at the end were names and near-misses. Two changes,
 tried on the next film of the same length:
-- `lineqa.py` keeps what Whisper heard in each take, keyed by the take's
+- `qa.py lines` keeps what Whisper heard in each take, keyed by the take's
   hash, and loads Whisper only when a take is new. A check after a round
   heard 1-5 takes instead of the part's 11-34, and one after a re-mix
   loaded nothing (5 s). The film's 56 checks took 32 s each on average (30
@@ -40,7 +40,7 @@ tried on the next film of the same length:
   Whisper.
 - A flagged line gets one fresh take; if that fails too, it is *settled*:
   listed for the report and the director, with no further rolls
-  (`SETTLE_TAKES` in `lineqa.py`). On the first parts rendered with three
+  (`SETTLE_TAKES` in `qa.py lines`). On the first parts rendered with three
   rounds, the first fresh take fixed 5 of the 7 lines it re-rolled, and
   rounds 2-3 fixed none of the other 2: one, a common noun, came out garbled
   differently on every take, a word the voice can't say, which a stricter
@@ -76,7 +76,7 @@ cost. Keep failed native requests in the trial rather than replacing them
 with extra attempts.
 
 Generating alternatives for every selected line required substantially more
-generation work than the control's conditional fresh takes. `shorttakes.py`
+generation work than the control's conditional fresh takes. `qa.py shorttakes`
 therefore remains an explicit optional workflow; the normal runner does not
 call it. It preserves immutable candidates and matching settings, reuses
 hearing caches, and supports separate measurement and application. Current
@@ -106,9 +106,9 @@ while measuring their decisions, costs and private listening outcomes.
 <a id="finding-24"></a>
 ## 24. Observing QA decisions
 
-**Observe QA before changing its repair policy.** `qa_triage.py` now archives
+**Observe QA before changing its repair policy.** `qa.py triage` now archives
 immutable first-check audio, contextual mixes, settings, raw hearings and
-ordinary repair actions through optional `lineqa.py` capture. Its frozen
+ordinary repair actions through optional `qa.py lines` capture. Its frozen
 sample includes both flagged and passing lines. Bounded, unprompted isolated
 and contextual readings produce a director review queue; they cannot queue
 synthesis, restore audio or approve delivery. Physical defects and possible
@@ -125,7 +125,7 @@ rather than overwritten.
 ## 28. Sharing separated stems
 
 **Separate each part once, and share it with the second voice.** VoiceStudio
-separated every upload with htdemucs, and `separate.py` then replaced those
+separated every upload with htdemucs, and `audio.py separate` then replaced those
 stems with Roformer's, so the htdemucs pass only spent GPU time; the
 American voice's job uploaded and extracted the part again. The pinned fork
 now uploads without separating, takes the client's stems, and forks a job

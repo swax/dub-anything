@@ -37,7 +37,7 @@ OCR = ("KOREAN", "MOBILE")
 
 
 def units(text):
-    """What second.py compares two transcripts by: their syllables (and any Latin
+    """What audio.py second compares two transcripts by: their syllables (and any Latin
     letters and digits), without spaces and punctuation, since recognisers space
     Korean differently ("할 수 있어", "할수있어")."""
     return "".join(c for c in unicodedata.normalize("NFC", text.lower()) if c.isalnum())
@@ -64,7 +64,7 @@ NEGATION = re.compile(r"않|못|없|아니|마세요|말아|지 ?마")
 
 
 def compare(want, got):
-    """lineqa.py's check of a take, syllable by syllable, spaces aside: (notes,
+    """Check a take for qa.py lines, syllable by syllable, spaces aside: (notes,
     similarity). Notes: leading junk, the syllable-level match, a changed count
     of negative forms, a number in digits heard as another, and English heard in
     a take whose text has none."""

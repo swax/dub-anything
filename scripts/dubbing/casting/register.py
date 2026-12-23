@@ -15,13 +15,13 @@ spec in voices.json has "register_of": "<character>" (and "register": "calm" or
 the reference nearest the actor's delivery on that line, except lines marked
 "keep_voice": true (a word one reference can't say, say).
 
-Usage: scripts/register.py report [clip ...]            each reference against the lines it serves
-       scripts/register.py build <voice> calm|raised    a reference in that register from the
+Usage: scripts/cast.py register report [clip ...]            each reference against the lines it serves
+       scripts/cast.py register build <voice> calm|raised    a reference in that register from the
                                                         character's own clean lines (-> voices.json)
-       scripts/register.py route <clip ...> [--apply]   give each line the nearest-register reference
-       scripts/register.py check [clip ...] [--review N] compare the takes' register with the original's
+       scripts/cast.py register route <clip ...> [--apply]   give each line the nearest-register reference
+       scripts/cast.py register check [clip ...] [--review N] compare the takes' register with the original's
                                                         and optionally list the largest changes
-       scripts/register.py drop <voice>                 retire an extra reference that doesn't
+       scripts/cast.py register drop <voice>                 retire an extra reference that doesn't
 report and check default to every directed part of the job (core.script_files).
 """
 
@@ -279,7 +279,7 @@ def cmd_build(args):
     print(
         f"{key}: {total:.1f} s from {len(picked)} lines at arousal {level:+.1f} (target {target:+.1f}; "
         f"the character's own reference is {refs[base]:+.1f}). Written to voices.json; "
-        f"check {voice_path(key)} with asr_words.py after the first render."
+        f"check {voice_path(key)} with audio.py words after the first render."
     )
 
 
@@ -393,7 +393,7 @@ def cmd_check(args):
             d_orig, d_take = orig[on].mean() - orig[~on].mean(), take[on].mean() - take[~on].mean()
             want = -1 if show.voices[v].get("register") == "calm" else 1
             verdict = (
-                "working" if want * d_take >= 0.5 else f"not delivering its register: scripts/register.py drop {v}"
+                "working" if want * d_take >= 0.5 else f"not delivering its register: scripts/cast.py register drop {v}"
             )
             print(
                 f"    {v}: its {on.sum()} lines stand {d_orig:+.2f} apart from the others in the original, "

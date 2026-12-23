@@ -27,7 +27,7 @@ they never decide. You drive the loop and use your judgement at every step:
 - **Translate for the screen, not the page.** Meaning, the character's voice and
   running jokes come first. Fit the translation to the lip timing. Avoid words a
   given clone can't say.
-- **Triage QA.** `lineqa.py` flags digit formatting and real failures alike.
+- **Triage QA.** `qa.py lines` flags digit formatting and real failures alike.
   Decide which is which, then pick the fix: reword, widen, re-roll the take,
   re-cut the voice clip, or keep the original.
 - **Know when to stop, and say so.** Some lines stay guesses. Put them in your
@@ -83,7 +83,7 @@ and on what may be cloned or shared are final.
 4. Direct from `draft.json` and the second recognizers' log. End each window
    in a pause with nobody else inside it. Give each guess a `listen` note.
    Use `text_us` for American-only wording, `lines: []` for original audio.
-   Translate needed signs and check `scripts/signs.py <part> --preview`.
+   Translate needed signs and check `scripts/media.py signs <part> --preview`.
 5. For Japanese to English in the actor's voice, set `line_ref: true` and
    `ref_prefix: false`. Keep `dips`, `cast_lines`, `fill` and `predict_speed` on.
    Route unsafe references through `fallback_voices` to a complete, ordinary
@@ -91,10 +91,10 @@ and on what may be cloned or shared are final.
    through the scene. [Audition](docs/directing/references.md) recurring
    fallbacks on translated lines. Save doubtful choices for a short A/B review.
    Reserve shared prefixes for explicit listening comparisons.
-6. Run `scripts/check.py <part>`. Re-read moved lines, inspect long skips,
+6. Run `scripts/qa.py check <part>`. Re-read moved lines, inspect long skips,
    snap fallback windows and fix every `!` including `OVER?`. Review each
    `SHORT?` for missed meaning, pauses or quiet references. Never add padding.
-   Run `scripts/check.py <part> --ready` once satisfied. Check the actual
+   Run `scripts/qa.py check <part> --ready` once satisfied. Check the actual
    [render](docs/directing/render.md), including laughter and nonverbal tails.
 7. Watch for `BLOCKED` even while other parts run. Fix causes before restarting
    `run --watch`. See [exit codes](docs/directing/README.md#when-the-runner-stops)
@@ -145,7 +145,7 @@ without asking again and record the freed space in the job notes.
   that scope; avoid repeated confirmation. Preserve unfinished jobs unless the
   user explicitly abandons them.
 - Keep the independent checks even when you can hear the audio. Use careful
-  ASR, VAD, speaker embeddings, frames, `fit.py`, `qa.py`, and per-line
+  ASR, VAD, speaker embeddings, frames, `qa.py fit`, `qa.py transcribe`, and per-line
   transcription of the rendered clips. Then tell the user what to listen for.
 - When you learn something general about dubbing, put it in the phase's page
   in `docs/directing/` (or `docs/directing/README.md` when every phase needs it), or in

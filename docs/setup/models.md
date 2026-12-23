@@ -71,7 +71,7 @@ IndexTTS 2.5 is optional (about 12 GB). Install it through the running backend:
 On a Windows Radeon, [switch the IndexTTS environment to ROCm](windows.md#optional-indextts-on-amd) before rendering.
 
 **The `"american"` voice** (optional) needs IndexTTS 2.5 (above) and Chatterbox's
-voice converter, which `vc.py` runs in its own uv environment. Clone its source
+voice converter, which `audio.py convert` runs in its own uv environment. Clone its source
 into the repo's `vendor` folder (git-ignored):
 
 ```powershell

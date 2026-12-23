@@ -1,8 +1,8 @@
 """Audition a directed background repair before rendering.
 
-    ambience.py sample-01
-    ambience.py sample-01 --context 1.5
-    ambience.py sample-01 --context 1.5 --scene
+    audio.py ambience sample-01
+    audio.py ambience sample-01 --context 1.5
+    audio.py ambience sample-01 --context 1.5 --scene
 
 Each render.ambience entry gives start/end in part seconds, an optional
 source start, stem (vocals or bed), gain, attack and release (seconds).

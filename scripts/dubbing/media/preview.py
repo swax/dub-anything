@@ -1,7 +1,7 @@
 """Prepare paired clips. Serve only these clips on loopback or, explicitly, through ngrok.
 
-    preview.py make film.mkv review --scene 12 32 "At the station" --scene 74 90 "On the bus"
-    preview.py serve review --minutes 60 --ngrok
+    media.py preview make film.mkv review --scene 12 32 "At the station" --scene 74 90 "On the bus"
+    media.py preview serve review --minutes 60 --ngrok
 
 Start and end are seconds in the input. Track numbers count audio streams from zero.
 For an unfinished dub use the rendered part and --original-video with the matching split.

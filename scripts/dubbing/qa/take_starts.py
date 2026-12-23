@@ -1,6 +1,6 @@
 """Make a short listening reel of isolated quiet sounds before the main speech.
 
-    scripts/take_starts.py episode-01 episode-02
+    scripts/qa.py starts episode-01 episode-02
 
 Run on final parts before cleanup. A breath or a hesitant word can look just
 like leaked reference speech. This tool never queues a retake or alters QA.
@@ -118,7 +118,3 @@ def main():
         make(ap.parse_args().names)
     except (ValueError, OSError, KeyError, TypeError, sf.LibsndfileError, job_state.ScriptError) as exc:
         ap.error(str(exc))
-
-
-if __name__ == "__main__":
-    main()

@@ -8,13 +8,23 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
-from dubbing.runtime import gpu
+from dubbing.runtime import backend, gpu
 
 
 class VoiceStudioTorchTests(unittest.TestCase):
+    def test_gpu_report_does_not_start_the_backend(self):
+        with (
+            patch.object(sys, "argv", ["backend.py", "gpu"]),
+            patch.object(gpu, "main") as report,
+            patch.object(backend, "start") as start,
+        ):
+            backend.main()
+        report.assert_called_once_with()
+        start.assert_not_called()
+
     def test_configured_separator_interpreter_is_one_command_argument(self):
         with patch.dict(gpu.os.environ, DUB_SEPARATOR_PYTHON="/tools/audio env/bin/python"):
-            self.assertEqual(gpu.separate_command(), ["/tools/audio env/bin/python", "scripts/separate.py"])
+            self.assertEqual(gpu.separate_command(), ["/tools/audio env/bin/python", "scripts/audio.py", "separate"])
 
     def site(self, *records):
         """A site-packages folder holding only these package records."""

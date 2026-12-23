@@ -39,7 +39,7 @@ something other than the line's `ja` (crosstalk), or if the voice is nearer
 another character. With `cast_lines` (the `render` block's fourth switch) that
 last test needs two votes: the line must be nearer another voice's reference
 *and* nearer another character's cast centroid (its clips plus up to 30 lines
-cast to it in the show's other parts, as `draft.py` scores them). A short
+cast to it in the show's other parts, as `audio.py draft` scores them). A short
 reference can miss most of a character's range: in one anime whose young voices
 all scored about 0.5 against each other, the references alone sent 45% of the
 lines to their fallback, a whole confession included ("nearer" a girl who had
@@ -52,7 +52,7 @@ to his fallback as "nearer" the girl he spoke to, whose centroid then came from
 one scene. Move the file aside and check the part again once the cast has
 grown. In a quiet room the embeddings can still hear the room more than the
 voice (his whispered lines "nearer" her, her lines "nearer" him); pitch settles
-a man against a girl or a woman (`pitch.py`, or the window's median f0). When
+a man against a girl or a woman (`audio.py pitch`, or the window's median f0). When
 pitch gives a window clearly to its own speaker and nothing else speaks in
 it, the reference is safe: set that line's entry in `clean.json` to `null`
 (keep a dip cut as `{"cut": t}`) before the part renders. The comparison reads katakana as hiragana, but a word
@@ -139,8 +139,8 @@ It deliberately disables per-line references and fill to let you hear the
 chosen reference on its own.
 
 ```sh
-python scripts/audition.py sample-01 --lines 0 4 7 --seed 23
-python scripts/audition.py sample-01 --phrases work/jobs/sample/scratch/trial.json --seed 23
+python scripts/cast.py audition sample-01 --lines 0 4 7 --seed 23
+python scripts/cast.py audition sample-01 --phrases work/jobs/sample/scratch/trial.json --seed 23
 ```
 
 For the second form, give exact voice keys and short target-language phrases.
@@ -181,7 +181,7 @@ line while ordinary dialogue keeps its conversational fallback.
 
 ### Rank clean samples
 
-`scripts/neutral_refs.py speaker_1 episode-01 episode-02 --out work/jobs/<slug>/scratch/neutral.json`
+`scripts/cast.py neutral speaker_1 episode-01 episode-02 --out work/jobs/<slug>/scratch/neutral.json`
 ranks complete, source-checked three-to-five-second phrases near four seconds.
 It needs at least eight clean phrases for a speaker-relative baseline. Pitch,
 pitch range, spectral balance, level, level range and a rough source-text rate
@@ -192,17 +192,17 @@ desired performance. The report is a shortlist, not an emotion verdict.
 
 A character with fewer than eight clean phrases so far (a new show's first
 parts) can't be ranked. Choose the utterance yourself, check its bounds with
-`voices.py spans` and its speaker in a frame, and add it with
-`scripts/voices.py add speaker_1_fb episode-02 '[[18.2, 22.3]]' '<its words>'
+`cast.py voices spans` and its speaker in a frame, and add it with
+`scripts/cast.py voices add speaker_1_fb episode-02 '[[18.2, 22.3]]' '<its words>'
 --fallback-of speaker_1`: the same kind of entry (`register_of`, `register:
-conversation`), written in one locked step. `voices.py check` then transcribes
-it. Prefer an utterance near the character's usual pace: `fit.py`'s pace
+conversation`), written in one locked step. `cast.py voices check` then transcribes
+it. Prefer an utterance near the character's usual pace: the `qa.py fit` pace
 warning compares a reference with the character's lines.
 That warning needs five directed lines of the character, so a fallback chosen
 while casting, before any script is written, goes unmeasured: an angry or
 excited line is easy to take for an ordinary one. Look for the warning in
-`check.py`'s output when the first directed parts come in, before you mark
-parts ready, and rebuild the fallback with `voices.py add <key> ... --replace
+the output of `qa.py check` when the first directed parts come in, before you mark
+parts ready, and rebuild the fallback with `cast.py voices add <key> ... --replace
 --fallback-of <voice>` from a complete line near the median pace (only its
 lines re-render). Never build one from a line heard through a telephone or a
 wall: the effect would come with every line that falls back to it.
@@ -215,14 +215,14 @@ adding the key. In the script, use
 {"speaker_1": "speaker_1_neutral4"}}` alongside the other render settings.
 Clean lines retain their own source audio and cache identity. Fallback takes
 include the selected reference's fingerprint, so changing that reference
-regenerates those takes and recomputes their pace. `fit.py --predict` likewise
+regenerates those takes and recomputes their pace. `qa.py fit --predict` likewise
 estimates from the new reference instead of measuring an incompatible old take.
 This fallback routing applies to the actor voice; the American voice keeps its
 existing IndexTTS reference path.
 
 ### Check routing and pace
 
-After rendering, run `scripts/register.py check episode-01 episode-02 --review 8`
+After rendering, run `scripts/cast.py register check episode-01 episode-02 --review 8`
 to find changes of delivery that can pass a word check. Use a batch with a
 range of performances. The tool compares each speaker's pitch, spectral
 balance and level relative to that speaker's usual delivery. It needs at least
@@ -263,7 +263,7 @@ laugh even after the reference window is corrected. Check the actual take's end
 and its audible tail against the original sound being protected.
 
 New source checks save recognized word margins in `refs/source-review.json` (in the part's bulk folder).
-`fit.py` and generation print a reference-review prompt when at least 0.8 seconds
+`qa.py fit` and generation print a reference-review prompt when at least 0.8 seconds
 and a quarter of the reference follow its last recognized word, with at least
 0.35 seconds of audible energy after a 0.25-second alignment allowance. Quiet
 window padding does not prompt a review. This adds no transcription pass and

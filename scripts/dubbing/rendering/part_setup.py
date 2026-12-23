@@ -23,7 +23,7 @@ NO_SPEECH = "produced no segments"
 def prep_subtitles(video, work, src, tgt):
     """A part to subtitle, not dub: no voices are cloned, so nothing needs VoiceStudio.
     Its job folder (<part>-local, beside VoiceStudio's own) holds the audio as
-    VoiceStudio would (audio_hq.wav); separate.py adds the stems and draft.py
+    VoiceStudio would (audio_hq.wav); audio.py separate adds the stems and audio.py draft
     transcribes, and every tool that reads a part's vocals finds them there."""
     for code in (src, tgt):
         if code not in LANGUAGES:
@@ -65,7 +65,7 @@ def cmd_prep(args):
             f"{client.API}/dub/upload",
             files={"video": (video.name, f, "video/mp4")},
             # Named for the part, so VoiceStudio's folder says whose it is. Not separated
-            # there: separate.py's Roformer stems replace htdemucs's, which only cost GPU time.
+            # there: the Roformer stems from audio.py separate replace htdemucs's, which only cost GPU time.
             data={
                 "source_lang": args.source,
                 "input_type": "video",
@@ -170,10 +170,10 @@ def require_shared_media():
 
 
 def separate(name, job_id):
-    """Separate a part's voices with separate.py (its own environment; this
+    """Separate a part's voices with audio.py separate (its own environment; this
     process's GPU hold covers it) and make its stems the job's voices and bed,
     which VoiceStudio transcribes, diarizes and mixes over."""
-    print("separate the voices (separate.py)")
+    print("separate the voices (audio.py separate)")
     try:
         subprocess.run(gpu.separate_command() + [name, "--job", job_id], cwd=ROOT, check=True)
     except OSError:

@@ -12,7 +12,7 @@ from unittest.mock import patch
 import numpy as np
 
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "scripts"))
-import split
+from dubbing.media import split
 from dubbing import core
 from dubbing.media.split_points import plan_cuts
 from dubbing.media.video_encoding import video_args
@@ -55,7 +55,7 @@ class CutPlanTests(unittest.TestCase):
 
     def test_dry_run_and_failed_encode_never_publish_a_manifest(self):
         out = Path(self.enterContext(tempfile.TemporaryDirectory())) / "split"
-        args = ["split.py", "sample.mp4", "--out", str(out), "--minutes", "0.2"]
+        args = ["media.py split", "sample.mp4", "--out", str(out), "--minutes", "0.2"]
         with (
             patch.object(split, "frame_duration", return_value=0.04),
             patch.object(split, "detect_pauses", return_value=(np.ones(20 * split.SR), [])),

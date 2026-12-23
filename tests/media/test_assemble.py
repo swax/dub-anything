@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import pathlib
+import runpy
 import shutil
 import statistics
 import subprocess
@@ -43,6 +44,16 @@ class DeliveryNameTests(unittest.TestCase):
         source = pathlib.Path("Film (4K Remaster).mp4")
         result = deliver.delivered_name(source, deliver.SUBTITLED)
         self.assertEqual(result.name, "Film (4K Remaster) (subtitled).mkv")
+
+    def test_subtitle_delivery_exits_successfully_when_packager_returns_a_path(self):
+        with (
+            patch.object(sys, "argv", ["media.py", "deliver", "source.mp4", "--subtitles", "part.mkv"]),
+            patch.object(deliver, "deliver_subtitles", return_value=pathlib.Path("output.mkv")) as package,
+            self.assertRaises(SystemExit) as stopped,
+        ):
+            runpy.run_path(str(core.HERE / "media.py"), run_name="__main__")
+        self.assertIsNone(stopped.exception.code)
+        package.assert_called_once_with("source.mp4", pathlib.Path("part.mkv"), ("ja", "en"))
 
 
 class RoomToneTests(unittest.TestCase):
@@ -173,7 +184,9 @@ class AssemblyLayoutTests(unittest.TestCase):
                             return_value={"streams": [{"codec_type": "video", "width": 1280, "height": 720}]},
                         ),
                         patch.object(
-                            sys, "argv", ["assemble.py", "sample", "--subtitles", "--voice", voice, "--out", str(out)]
+                            sys,
+                            "argv",
+                            ["media.py assemble", "sample", "--subtitles", "--voice", voice, "--out", str(out)],
                         ),
                         contextlib.redirect_stdout(io.StringIO()),
                     ):
@@ -209,12 +222,12 @@ class AssemblyLayoutTests(unittest.TestCase):
                 patch.object(
                     assemble, "probe", return_value={"streams": [{"codec_type": "video", "width": 1280, "height": 720}]}
                 ),
-                patch.object(sys, "argv", ["assemble.py", "sample", "--subtitles", "--out", str(out)]),
+                patch.object(sys, "argv", ["media.py assemble", "sample", "--subtitles", "--out", str(out)]),
                 patch.dict("os.environ", {"DUB_RESULT_FILE": str(root / "assemble.result.json")}),
                 contextlib.redirect_stdout(io.StringIO()),
             ):
                 assemble.main()
-                # The runner delivers the file assemble.py reports, not one read from its output.
+                # The runner delivers the file media.py assemble reports, not one read from its output.
                 reported = json.loads((root / "assemble.result.json").read_text(encoding="utf-8"))
                 self.assertEqual(reported, {"output": str(out)})
                 text = styled.read_text(encoding="utf-8-sig")

@@ -31,14 +31,14 @@ still need review. A review decision belongs to the current audio, wording,
 voice and occurrence window, and must be revisited when those inputs change.
 
 Set `DUB_QA_OBSERVATIONS` to an ignored study directory before the normal runner
-starts, or give `lineqa.py --observations DIR`. This archives the first checked
+starts, or give `qa.py lines --observations DIR`. This archives the first checked
 audio and contextual mix before ordinary repair or restoration, along with
 settings, raw readings, comparisons and control actions. It leaves the normal
 repair policy in charge. After primary QA finishes, freeze the declared sample
-with `scripts/qa_triage.py enroll DIR --freeze`; use `--allow-incomplete` only
+with `scripts/qa.py triage enroll DIR --freeze`; use `--allow-incomplete` only
 at the final freeze when a stratum is genuinely sparse. Then run
-`scripts/qa_triage.py hear DIR --reader sensevoice` in `second.py`'s environment
-and `scripts/qa_triage.py report DIR` with VoiceStudio's Python. Secondary
+`scripts/qa.py triage hear DIR --reader sensevoice` in the environment for `audio.py second`
+and `scripts/qa.py triage report DIR` with VoiceStudio's Python. Secondary
 hearings are unprompted, bounded and cached. The report is a review queue: it
 cannot queue synthesis, restore takes, mark readiness or approve delivery.
 
@@ -49,14 +49,14 @@ another changed re-mix blocks for a timing/reference review instead of cycling.
 Missing takes also block. New final receipts are checked again before delivery;
 older final jobs without these receipts stay unchanged until reopened or revised.
 
-- `scripts/qa.py episode-01` transcribes the finished MP4 in English and lines
+- `scripts/qa.py transcribe episode-01` transcribes the finished MP4 in English and lines
   it up with the script. Word timestamps drift by a line or so in quiet
   passages, so a word appearing in the neighbouring window is usually fine.
-  Whisper also invents words on background noise; check `energy.py` before
+  Whisper also invents words on background noise; check `audio.py energy` before
   worrying.
   A mix retaining source-language speech can make full-clip ASR omit whole
   stretches that pass the per-line checks. Extract a short stretch of the
-  assembled MP4 and check it with `asr_words.py <wav> <offset> --lang en`
+  assembled MP4 and check it with `audio.py words <wav> <offset> --lang en`
   (or the target language), without VAD. Narrowing the context helps distinguish
   a transcription miss from masked speech; check this before raising the gain
   or replacing a good take.
@@ -64,11 +64,11 @@ older final jobs without these receipts stay unchanged until reopened or revised
   mixed audio without voice detection, with 0.2 seconds before and 0.3
   after the window where available. The `crop` row is independent of
   `got`. A nearby voice may be included. Listen before drawing conclusions.
-  `--save` keeps the hearings with the mix's hash, for `hearings.py`.
-  `scripts/mix_watch.py sample --wait` does both for every part of a job as it
+  `--save` keeps the hearings with the mix's hash, for `qa.py hearings`.
+  `scripts/qa.py watch sample --wait` does both for every part of a job as it
   becomes final, beside the renders, and hears a part again when it is rendered
   again. Run it before the job's bulk files are deleted.
-- **Check each rendered line on its own too:** `scripts/lineqa.py episode-01`. The
+- **Check each rendered line on its own too:** `scripts/qa.py lines episode-01`. The
   full-mix QA hid these problems:
   - junk at the start of lines (reference leakage, in [gotchas](gotchas.md))
   - dropped words in fast lists
@@ -96,7 +96,7 @@ older final jobs without these receipts stay unchanged until reopened or revised
   another separate lead, then check the whole line and its actual timing again.
   Triage each flag. A random glitch (a dropped word, a
   mangled first word) usually clears with a fresh take:
-  `scripts/lineqa.py episode-01 --reroll` queues the flagged lines, and the next
+  `scripts/qa.py lines episode-01 --reroll` queues the flagged lines, and the next
   `generate` re-rolls them.
   A word the voice can't say needs rewording. Every take is a new roll of the
   dice, so re-check after each render. A fresh take can also come out worse
@@ -140,7 +140,7 @@ older final jobs without these receipts stay unchanged until reopened or revised
 
   A recognizer can omit stray syllables even with voice detection off.
   For a quick listening pass after rendering, run
-  `scripts/take_starts.py episode-01 episode-02` on final parts of one job.
+  `scripts/qa.py starts episode-01 episode-02` on final parts of one job.
   It checks the takes against their QA hashes, then collects short, quiet
   sounds separated from the main speech by a pause. Listen to `starts.wav`
   in the printed scratch folder. `cues.json` maps reel seconds to the part,
@@ -156,9 +156,9 @@ older final jobs without these receipts stay unchanged until reopened or revised
 
 ### Read the hearings beside the script
 
-`scripts/hearings.py episode-01 episode-02` prints only the lines that the
-recognizer heard differently from the script, in the take (`lineqa.py`), in the
-finished mix (`mix_watch.py`) or both, with a `*` on what line QA flags. It loads
+`scripts/qa.py hearings episode-01 episode-02` prints only the lines that the
+recognizer heard differently from the script, in the take (`qa.py lines`), in the
+finished mix (`qa.py watch`) or both, with a `*` on what line QA flags. It loads
 no model, so it is quick to run over a whole film. A hearing belongs to its audio:
 one of an older take or mix is reported as missing, not shown. Names,
 homophones and split compounds differ too, and most rows need nothing. Look for
@@ -169,13 +169,13 @@ thresholds of [the comparison below](#compare-levels-in-the-finished-mix),
 part by part and before the film is assembled. A one-word reply far softer than the
 original is often better kept as the actor said it, with a caption.
 
-`scripts/edges.py episode-01 episode-02 --outside` lists where the original
+`scripts/audio.py edges episode-01 episode-02 --outside` lists where the original
 voice goes on for 100 ms or more past a window's edge, up to the next window or
 caption. Those moments play in the original language. Some are laughs, crowds and
 breaths that belong there. Others are a phrase that needs its own line or a
-window that closes early. It differs from the edges `check.py` leaves alone: it
+window that closes early. It differs from the edges `qa.py check` leaves alone: it
 follows the voice further and also finds one that pauses for a moment at the
-edge. On one film it listed 80 places; 17 weren't among those `check.py` had
+edge. On one film it listed 80 places; 17 weren't among those `qa.py check` had
 printed. It needs the separated vocals, so run it before cleanup.
 
 Look at the vocals' loudness and pitch past the edge every 0.1 s to tell them
@@ -201,7 +201,7 @@ Run this optional check on the complete, aligned movie before discarding
 the split manifest. For a dub followed by the original, use
 
 ```sh
-python scripts/mix_review.py film.mkv work/jobs/sample --dub 0 --original 1
+python scripts/qa.py mix film.mkv work/jobs/sample --dub 0 --original 1
 ```
 
 The job supplies the dialogue windows and actual split offsets. For an
@@ -242,14 +242,14 @@ to speak and who is listening. Note the first hearing separately from any
 revision after checking the script, stems and other recognizers. In a quiet
 exchange a breath or a laugh may do the work of a spoken reply.
 
-Use `scripts/review_clip.py` with seconds in the input and a new output path
+Use `scripts/media.py clip` with seconds in the input and a new output path
 in the job's scratch folder. Check audio stream order with ffprobe first.
 Audio indices start at zero and count audio tracks only. For example, with
 one dub followed by the original, this plays the original first and repeats
 the picture with the dub.
 
 ```sh
-python scripts/review_clip.py film.mkv 25.5 33 work/jobs/sample/scratch/check.mp4 --audio 1 --then 0
+python scripts/media.py clip film.mkv 25.5 33 work/jobs/sample/scratch/check.mp4 --audio 1 --then 0
 ```
 
 Omit `--then` for a single pass on a source or part export. The copy omits soft
@@ -266,8 +266,8 @@ track order first. The two MP4s per scene are subtitle-free and keep their
 relative levels. Open `index.html` locally to switch tracks or jump to a scene.
 
 ```sh
-python scripts/preview.py make film.mkv work/jobs/sample/scratch/review --dub 0 --original 1 --scene 12 32 "At the station" --scene 74 90 "On the bus"
-python scripts/preview.py serve work/jobs/sample/scratch/review --minutes 60
+python scripts/media.py preview make film.mkv work/jobs/sample/scratch/review --dub 0 --original 1 --scene 12 32 "At the station" --scene 74 90 "On the bus"
+python scripts/media.py preview serve work/jobs/sample/scratch/review --minutes 60
 ```
 
 Before assembly, give the rendered MP4 as the input and use

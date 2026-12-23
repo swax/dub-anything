@@ -13,9 +13,9 @@ it for reading:
   - never past `until`, the video's end when it is known: a cue lengthened past
     it makes the subtitle track, and the file, longer than the picture.
 Cues that already overlap (two speakers at once, a caption under a line) stay
-as they are. assemble.py times every subtitle track this way, dubs' included.
+as they are. media.py assemble times every subtitle track this way, dubs' included.
 
-rows() is the director's check for a part to subtitle (fit.py runs it for
+rows() is the director's check for a part to subtitle (qa.py fit runs it for
 parts prepped with --subtitles-only): each line's reading speed once timed,
 flagged FAST over FAST_RATIO times the comfortable rate, LONG past two
 lines, and SPLIT? when the line is spoken for longer than MAX_SHOW.

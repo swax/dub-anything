@@ -8,10 +8,10 @@ Usage: as a module, kana.readings(["今日は3人", ...]) -> ["きょうはさ�
 
 The readings come from pykakasi's dictionary. It isn't in VoiceStudio's
 environment, so readings() starts this file once as a worker in a throwaway uv
-environment when it can't import it (uv on PATH, as for vc.py). Digits are read
+environment when it can't import it (uv on PATH, as for audio.py convert). Digits are read
 as kanji numerals first ("3人" as "三人"), as Whisper writes numbers either way.
 hiragana() reads a text as it is written, and needs pykakasi where it runs
-(second.py's environment has it).
+(the environment for audio.py second has it).
 """
 
 import json

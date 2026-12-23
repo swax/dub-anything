@@ -1,9 +1,9 @@
 """Careful transcription with word timings (beam 5, no VAD filter), in the source language.
 
-Usage: scripts/asr_words.py <wav> [offset_seconds]         a wav file (offset is added to printed times)
-       scripts/asr_words.py <clip> <t0> <t1>               a stretch of a prepped clip's separated vocals,
+Usage: scripts/audio.py words <wav> [offset_seconds]         a wav file (offset is added to printed times)
+       scripts/audio.py words <clip> <t0> <t1>               a stretch of a prepped clip's separated vocals,
                                                            plus where the VAD hears speech in it
-       scripts/asr_words.py <clip> <t0> <t1> <t0> <t1> ... [<clip> <t0> <t1> ...]
+       scripts/audio.py words <clip> <t0> <t1> <t0> <t1> ... [<clip> <t0> <t1> ...]
                                                            several stretches, of one clip or more, in one
                                                            turn on the GPU: the model loads once, and the
                                                            wait for the GPU lock (minutes while a job
@@ -26,7 +26,7 @@ from faster_whisper.audio import decode_audio  # noqa: E402
 from faster_whisper.vad import VadOptions, get_speech_timestamps  # noqa: E402
 from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper  # noqa: E402
 
-USAGE = "usage: scripts/asr_words.py <clip> <t0> <t1> [<t0> <t1> ...] [<clip> <t0> <t1> ...]"
+USAGE = "usage: scripts/audio.py words <clip> <t0> <t1> [<t0> <t1> ...] [<clip> <t0> <t1> ...]"
 
 
 def number(text):
@@ -97,7 +97,7 @@ def main():
             jobs.append((title + "speech: " + heard, audio, t0))
     else:
         if len(args.times) > 1 or (args.times and number(args.times[0]) is None):
-            raise SystemExit("usage: scripts/asr_words.py <wav> [offset_seconds]")
+            raise SystemExit("usage: scripts/audio.py words <wav> [offset_seconds]")
         jobs = [(None, args.source, number(args.times[0]) if args.times else 0.0)]
 
     hold_gpu_for_whisper()
@@ -116,7 +116,3 @@ def main():
         for s in segs:
             words = " ".join(f"{w.word}[{w.start + offset:.2f}]" for w in s.words)
             print(f"{s.start + offset:6.2f}-{s.end + offset:6.2f}  {s.text}\n        {words}")
-
-
-if __name__ == "__main__":
-    main()

@@ -10,7 +10,7 @@ language's notes ([ja.md](ja.md), [es.md](es.md), [yue.md](yue.md)). The code is
 - **The script.** A line keeps its original in `en`:
   `{"start": 4.3, "end": 5.9, "voice": "speaker_1", "en": "Hello.", "text": "こんにちは。"}`,
   and so do captions. The draft tags speech already in the target language
-  (`[Japanese]`, `[Spanish]`, `[Cantonese]`): keep it and caption it. `second.py` runs
+  (`[Japanese]`, `[Spanish]`, `[Cantonese]`): keep it and caption it. `audio.py second` runs
   Parakeet TDT 0.6B v2 and SenseVoice in English and compares them with the
   draft word by word.
 - **Casting** is as in [directing](../directing/prep-and-cast.md). English drafts come out with clean

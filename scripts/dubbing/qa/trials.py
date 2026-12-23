@@ -20,20 +20,21 @@ from dubbing.rendering import generation, lengths
 
 def implementation_hash():
     """Bind a trial to the code that renders, scores and restores its candidates."""
-    files = [PACKAGE / "core.py", PACKAGE / "fileops.py"]
+    files = [PACKAGE / "core.py", PACKAGE / "fileops.py", PACKAGE / "cli.py"]
     for domain in ("audio", "casting", "rendering", "runtime"):
         files.extend((PACKAGE / domain).glob("*.py"))
     files.extend(
         PACKAGE / "qa" / name
         for name in (
             "lineqa.py",
+            "shorttakes.py",
             "take_timing.py",
             "trials.py",
             "scoring.py",
             "trial_store.py",
         )
     )
-    files.extend(SCRIPTS / name for name in ("dub.py", "shorttakes.py"))
+    files.extend(SCRIPTS / name for name in ("dub.py", "qa.py"))
     return identity({p.relative_to(SCRIPTS).as_posix(): sha(p) for p in files})
 
 

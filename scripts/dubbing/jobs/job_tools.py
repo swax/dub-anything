@@ -28,13 +28,15 @@ SECOND = UV + [
     "--with",
     "huggingface_hub",
     "python",
-    "scripts/second.py",
+    "scripts/audio.py",
+    "second",
 ]
 # Keep OCR on the same CUDA major as separation. Newer wheels can pull CUDA 13
 # and silently run on CPU while holding the GPU lock on CUDA 12 hosts.
 OCR_RUNTIME = "onnxruntime" if sys.platform == "darwin" or ROCM_TORCH else "onnxruntime-gpu[cuda,cudnn]==1.23.2"
-SUBS = UV + ["--python", "3.12", "--with", "rapidocr", "--with", OCR_RUNTIME, "python", "scripts/subs.py"]
-SIGNS = SUBS[:-1] + ["scripts/signs.py"]
+OCR = UV + ["--python", "3.12", "--with", "rapidocr", "--with", OCR_RUNTIME, "python", "scripts/media.py"]
+SUBS = OCR + ["subs"]
+SIGNS = OCR + ["signs"]
 ENV = {**backend.full_env(), "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
 GPU_FULL = re.compile(r"out of memory|Generation failed", re.I)  # the backend's cache filled the card
 BACKEND_RESTART = [PY, "scripts/backend.py", "restart"]

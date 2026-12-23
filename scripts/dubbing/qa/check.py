@@ -1,15 +1,15 @@
 """Every check a directed part needs before it renders, in one pass and one short report.
 
-Usage: scripts/check.py <part> [<part> ...] [--ready] [--all] [--dry-run]
+Usage: scripts/qa.py check <part> [<part> ...] [--ready] [--all] [--dry-run]
 
-Run it after writing a part's script.json, instead of running edges.py --apply,
-tails.py and fit.py (in each of the job's voices) one at a time. For each part:
+Run it after writing a part's script.json, instead of running audio.py edges --apply,
+audio.py tails and qa.py fit (in each of the job's voices) one at a time. For each part:
 
   structure  what `dub_anything.py ready` would refuse; nothing else runs until it's fixed
-  edges      edges.py --apply: the windows it moved (script.json is rewritten, so
+  edges      audio.py edges --apply: the windows it moved (script.json is rewritten, so
              re-read the lines it names before editing them) and the edges it left alone
-  echo       tails.py's wet lines that have no "effect" yet
-  <voice>    fit.py in each of the job's voices: flagged lines, each with the reason
+  echo       wet lines found by audio.py tails that have no "effect" yet
+  <voice>    qa.py fit in each of the job's voices: flagged lines, each with the reason
              it falls back to the character's reference, and references whose pace is off
 
 A part to subtitle gets its structure and reading speed only.
@@ -242,10 +242,12 @@ def main():
             continue
         script = CHECKED.get(name)
         if must:
-            print(f"next: fix the {must} marked !, then scripts/check.py {name}" + (" --ready" if args.ready else ""))
+            print(
+                f"next: fix the {must} marked !, then scripts/qa.py check {name}" + (" --ready" if args.ready else "")
+            )
         elif args.ready and script is not None and script["lines"]:
             directed_script.mark_ready(name, script)  # not a script saved again while this ran
             print("ready: it renders when dub_anything.py run gets to it")
         elif script is not None and script["lines"] and not script.get("ready"):
-            print(f"next: nothing to fix; review the rest, then scripts/check.py {name} --ready")
+            print(f"next: nothing to fix; review the rest, then scripts/qa.py check {name} --ready")
     sys.exit(2 if blocked else 0)

@@ -25,7 +25,9 @@ class OriginalAudioSignsTests(unittest.TestCase):
                 patch.object(signs, "ROOT", root),
                 patch.object(core, "WORK", root / "work"),
                 patch.object(
-                    sys, "argv", ["signs.py", work.name, "--video", "opening.mp4", "--source", "en", "--target", "es"]
+                    sys,
+                    "argv",
+                    ["media.py signs", work.name, "--video", "opening.mp4", "--source", "en", "--target", "es"],
                 ),
                 patch.object(sys, "stdout", Mock()),
                 contextlib.redirect_stderr(io.StringIO()),
@@ -45,7 +47,7 @@ class OriginalAudioSignsTests(unittest.TestCase):
             with (
                 patch.object(signs, "ROOT", root),
                 patch.object(core, "WORK", root / "work"),
-                patch.object(sys, "argv", ["signs.py", work.name, "--preview"]),
+                patch.object(sys, "argv", ["media.py signs", work.name, "--preview"]),
                 patch.object(sys, "stdout", Mock()),
                 patch.object(signs.captions, "size", return_value=(1280, 720)),
                 patch.object(signs, "preview") as preview,
@@ -58,7 +60,7 @@ class OriginalAudioSignsTests(unittest.TestCase):
             with (
                 patch.object(signs, "ROOT", Path(tmp)),
                 patch.object(core, "WORK", Path(tmp) / "work"),
-                patch.object(sys, "argv", ["signs.py", "sample-01", "--video", "opening.mp4"]),
+                patch.object(sys, "argv", ["media.py signs", "sample-01", "--video", "opening.mp4"]),
                 patch.object(sys, "stdout", Mock()),
                 contextlib.redirect_stderr(io.StringIO()),
                 patch.object(signs.captions, "engine") as engine,
@@ -82,7 +84,7 @@ if __name__ == "__main__":
 
 class ReviewedWithoutSignsTests(unittest.TestCase):
     def run_none(self, root, *extra):
-        argv = ["signs.py", "sample-11", "--video", "promos.mp4", "--source", "ja", "--target", "en", *extra]
+        argv = ["media.py signs", "sample-11", "--video", "promos.mp4", "--source", "ja", "--target", "en", *extra]
         with (
             patch.object(signs, "ROOT", root),
             patch.object(core, "WORK", root / "work"),
@@ -164,7 +166,7 @@ class SetSignsTests(unittest.TestCase):
             new.write_text(json.dumps([self.SIGN]), encoding="utf-8")
             with (
                 patch.object(core, "WORK", root / "work"),
-                patch.object(sys, "argv", ["signs.py", work.name, "--set", str(new)]),
+                patch.object(sys, "argv", ["media.py signs", work.name, "--set", str(new)]),
                 patch.object(sys, "stdout", Mock()),
                 patch.object(signs.captions, "size", side_effect=AssertionError("the picture was read")),
                 self.assertRaises(SystemExit) as stopped,

@@ -10,7 +10,7 @@ hardware's are in [troubleshooting](troubleshooting.md).
 - **Takes can only be replaced in a job that has rendered.** On a job's first
   render VoiceStudio synthesizes every line, whatever files are already in the
   job folder; after that it re-mixes the takes it finds. So post-processing a
-  take (`vc.py`) happens after a successful render, and a take made elsewhere
+  take (`audio.py convert`) happens after a successful render, and a take made elsewhere
   can't be dropped into a fresh job.
 
 - **Voice-reference leakage (the big one).** If a clip in `voices.json` cuts a
@@ -19,7 +19,7 @@ hardware's are in [troubleshooting](troubleshooting.md).
   syllables into each take. Clips taken
   straight from Whisper timestamps are cut off because those run early. Snap
   clips to real speech boundaries, keep neighbours out, then check the joined
-  reference with `scripts/asr_words.py work\voices\<key>.wav`. Every phrase must be
+  reference with `scripts/audio.py words work\voices\<key>.wav`. Every phrase must be
   complete, and `ref_text` must match what is actually said. Per-line references
   must contain the rebuilt voice too: `references.line_refs` fingerprints its audio
   in the cached filename, so an old joined WAV cannot survive a voice correction
@@ -39,24 +39,24 @@ hardware's are in [troubleshooting](troubleshooting.md).
   attacks (a breath, a consonant) by 20–100 ms. If the actor is already
   sounding when the window opens, that sliver of Japanese plays and is then
   cut. It's rare enough to sound random ("sometimes the start is glitchy").
-  `scripts/edges.py <clip> --apply` finds these and starts the window 20 ms
+  `scripts/audio.py edges <clip> --apply` finds these and starts the window 20 ms
   before the true attack. It only moves clear cases: a voice within 16 dB of the
   line at the cut that began 20–130 ms before the window. Shorter fragments weren't
   heard, and longer ones are usually someone else's sound, except where the
   sound rises out of silence: the separated vocals hold zeros (or nearly)
   between phrases, so a sound that begins there and runs unbroken into the
-  window is the line's own start, and `edges.py` moves the window up to 400 ms
+  window is the line's own start, and `audio.py edges` moves the window up to 400 ms
   then. In one film the drafts started 150–400 ms late on many lines this way,
   the actor at full level at the cut. It's timing only, so
-  the re-render is a re-mix and approved takes stay. `draft.py` applies the same
-  rule to new drafts. Windows you set by hand bypass it, so run `edges.py`
+  the re-render is a re-mix and approved takes stay. `audio.py draft` applies the same
+  rule to new drafts. Windows you set by hand bypass it, so run `audio.py edges`
   after writing a script. A `skip` with a long shift (150–300 ms) and a voice
   near the line's level at the cut is often the same speaker starting early.
-  Confirm it with `asr_words.py` (Whisper's start plus ~0.35 s) and move it by
+  Confirm it with `audio.py words` (Whisper's start plus ~0.35 s) and move it by
   hand. Leave it when the sound could be someone else, such as a sigh louder
   than the line itself. The fix is best checked by ear on the flagged lines.
   Window ends are the mirror image: a voice still sounding when the window
-  closes plays a clipped tail of the original after the English. `edges.py`
+  closes plays a clipped tail of the original after the English. `audio.py edges`
   moves the end past short tails (same rule, so up to 400 ms into silence) and notes the rest for manual review.
   Where two windows touch, it moves their shared boundary onto the dip between
   the voices when there is one (see `dips` under [Render](render.md)).
@@ -73,13 +73,13 @@ hardware's are in [troubleshooting](troubleshooting.md).
 
 ## Effects and retained audio
 
-- **Match reverberation to the source.** `scripts/tails.py <clip>` compares the
+- **Match reverberation to the source.** `scripts/audio.py tails <clip>` compares the
   original voice tail with the rendered take. Music or a following sound can
   look like reverb, so review the scene before choosing an effect. `echo`
   provides heavy reverb with a 1 s tail; `pa` provides public-address tone
   and reverb with a 0.5 s tail. These are starting presets: compare them on
   your material. Extend the speech window over the original tail without
-  covering the next speaker. Effects lengthen the take, which `fit.py` does
+  covering the next speaker. Effects lengthen the take, which `qa.py fit` does
   not predict; leave room and check the rendered duration.
 - **Match a telephone conversation to the picture.** Give the caller heard through
   the receiver `"effect": "telephone"`. It filters the voice to a 300–3400 Hz
@@ -125,7 +125,7 @@ hardware's are in [troubleshooting](troubleshooting.md).
   fall back to the character's reference. When many of a character's lines
   fall back and they sound wrong, e.g. a character whose reference is projected
   but whose fallback lines are quiet asides, give them a reference in their
-  register with `register.py`:
+  register with `cast.py register`:
   1. `report` measures pitch, vocal effort and loudness relative to each
      speaker's own lines and flags mismatches.
   2. `build <voice> calm|raised` builds another reference from clean lines
@@ -133,7 +133,7 @@ hardware's are in [troubleshooting](troubleshooting.md).
      and a register difference of at least 0.8.
   3. `route <clip> --apply` selects a reference only when it is nearer by
      at least 0.5. Only moved lines need new takes.
-  4. Render and QA. `fit.py` learns each reference's pace. Use
+  4. Render and QA. `qa.py fit` learns each reference's pace. Use
      `"keep_voice": true` for lines that should keep a particular reference.
   5. `check` verifies that the takes deliver the intended register;
      `drop <voice>` retires a reference that fails this check.

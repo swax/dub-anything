@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Vast.ai offers that fit a dub, cheapest first, with where each host really is.
 
-    python scripts/cloud_offers.py                 # the spec in docs/cloud/provisioning.md
-    python scripts/cloud_offers.py --max-price 0.40 --top 20
+    python scripts/cloud.py offers                 # the spec in docs/cloud/provisioning.md
+    python scripts/cloud.py offers --max-price 0.40 --top 20
 
 A listing's location is the host's word. One listed in the United States had
 its address in mainland China and reached the internet through a proxy there:

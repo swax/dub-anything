@@ -1,6 +1,6 @@
 """Burned-in captions: read a clip's on-screen closed captions into timed text.
 
-Usage: scripts/subs.py <clip> [--open|--auto] [--fps 4] [--from T0] [--to T1]   (after `dub.py prep`; own environment, see docs/setup/environments.md)
+Usage: scripts/media.py subs <clip> [--open|--auto] [--fps 4] [--from T0] [--to T1]   (after `dub.py prep`; own environment, see docs/setup/environments.md)
 
 --auto checks closed-caption and outlined-bottom-subtitle appearances together,
 with one OCR inference per changed frame. Events keep their appearance kind so
@@ -33,7 +33,7 @@ read, 2 frames a second.
 Writes <part>/subs.json ({"events": [{start, end, text, color, x, y,
 name, off}]}; x/y are the caption's centre as fractions of the picture) and
 prints the events. `name` is a bracketed speaker label, `off` marks "≪".
-draft.py shows the captions beside each phrase when subs.json exists.
+audio.py draft shows the captions beside each phrase when subs.json exists.
 Caption times follow the broadcaster's display, not the speech: take windows
 from the VAD as usual.
 """
@@ -44,7 +44,6 @@ import sys
 
 from dubbing.core import ROOT, load_json, part_dir, save_json
 from dubbing.languages import pair_of
-from dubbing.subtitles import captions
 
 
 def main():
@@ -63,6 +62,8 @@ def main():
     args = ap.parse_args()
     if args.auto and args.open:
         ap.error("choose --auto or --open")
+    from dubbing.subtitles import captions
+
     args.fps = args.fps or (2 if args.open else 4)
     sys.stdout.reconfigure(encoding="utf-8")
     work = part_dir(args.clip)
@@ -111,7 +112,3 @@ def main():
     for e in events:
         who = ("≪" if e["off"] else "") + (f"({e['name']})" if e["name"] else "")
         print(f"{e['start']:7.2f}-{e['end']:7.2f}  {e['color']:7s} x{e['x']:.2f} y{e['y']:.2f}  {who}{e['text']}")
-
-
-if __name__ == "__main__":
-    main()

@@ -10,8 +10,8 @@ latin.py) have longer names, so they aren't taken for languages.
 
 Every module defines the names in REQUIRED; docs/languages/README.md says what
 each is for and how to add a language. A module imports only the standard
-library at its top, so every tool's environment can load it (second.py and
-signs.py run in their own); anything more (num2words, pykakasi) is imported
+library at its top, so every tool's environment can load it (audio.py second and
+media.py signs run in their own); anything more (num2words, pykakasi) is imported
 where it's used.
 """
 
@@ -26,12 +26,12 @@ REQUIRED = (
     "HALLUCINATIONS",
     "THANKS",
     "SECOND_OPINIONS",
-    "units",  # heard: draft.py, second.py
-    "OCR",  # read in the picture: subs.py, signs.py
+    "units",  # heard: audio.py draft, audio.py second
+    "OCR",  # read in the picture: media.py subs, media.py signs
     "VOICES",
     "JOIN",
     "compare",
-    "speakable",  # spoken by the dub: dub.py, lineqa.py
+    "speakable",  # spoken by the dub: dub.py, qa.py lines
     "TITLES",
     "FONT",
     "subtitle",  # written: track names, subtitles
@@ -82,7 +82,7 @@ for _pair in PAIRS:
     if not all(code in LANGUAGES for code in _pair):
         raise ImportError(f"PAIRS has {_pair}, but not every language in it has a module")
 
-# Languages a clip may also speak, left in the original and captioned (draft.py tags
+# Languages a clip may also speak, left in the original and captioned (audio.py draft tags
 # them), that have no module: their English name and ISO 639-2 code.
 OTHERS = {
     "fr": ("French", "fra"),

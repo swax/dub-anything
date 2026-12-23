@@ -1,4 +1,4 @@
-"""cloud_offers.py: an offer whose address isn't where its listing says is marked, not rented."""
+"""cloud.py offers: an offer whose address isn't where its listing says is marked, not rented."""
 
 import pathlib
 import sys

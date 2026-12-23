@@ -10,7 +10,7 @@ when the user requests it.
   the actor's accent. Timing is tightest and the sound cleanest, and per-line
   references give each take the actor's delivery.
 - `"american"`: IndexTTS 2.5 speaks native American English, following each
-  line's original as an emotion reference (below), and `vc.py` then converts
+  line's original as an emotion reference (below), and `audio.py convert` then converts
   every take to the actor's timbre with Chatterbox's voice converter.
   `generate` does both. Fill judges timing on IndexTTS's own takes (kept as
   `src_en_<id>.wav` in the job); once the timing has settled, the new takes

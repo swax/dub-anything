@@ -10,8 +10,8 @@
 - `sudo apt install git ffmpeg psmisc build-essential` and uv:
   `curl -LsSf https://astral.sh/uv/install.sh | sh`. psmisc has `fuser`,
   which `scripts/backend.py` uses when `lsof` is missing. The compiler builds
-  audio-separator's `diffq` for `separate.py` (see [isolated tools](environments.md)). Ubuntu's ffmpeg has
-  `h264_nvenc`, which `split.py` picks when the driver takes it.
+  audio-separator's `diffq` for `audio.py separate` (see [isolated tools](environments.md)). Ubuntu's ffmpeg has
+  `h264_nvenc`, which `media.py split` picks when the driver takes it.
 - For dubs into Japanese, Korean or Chinese, `sudo apt install fonts-noto-cjk`:
   subtitle styles name Windows fonts, and fontconfig substitutes one that has
   the characters (in signs previews, and in players on this machine).
@@ -31,7 +31,7 @@
 
 By default VoiceStudio keeps its data in `~/.omnivoice` (dub jobs in
 `~/.omnivoice/dub_jobs`) and its models in Hugging Face's own cache
-(`~/.cache/huggingface/hub`); the scripts' own models, like `separate.py`'s,
+(`~/.cache/huggingface/hub`); the scripts' own models, like the one for `audio.py separate`,
 go in `~/.cache/OmniVoice`. To put them elsewhere, add to your `~/.bashrc`:
 ```bash
 export OMNIVOICE_DATA_DIR="$HOME/VoiceStudioData/data"

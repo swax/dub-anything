@@ -5,8 +5,8 @@ import unittest
 import numpy as np
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
-from energy import levels
-from onsets import active_frames
+from dubbing.audio.energy import levels
+from dubbing.audio.onsets import active_frames
 
 
 class OnsetTests(unittest.TestCase):

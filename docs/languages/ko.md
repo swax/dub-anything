@@ -23,16 +23,16 @@ language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/ko.py`
   meeting as subtitle credits, and all ten of the draft's lines there came
   from its focused passes (`[recovered]`). Each uncovered stretch of the draft
   keeps only its own words, so one stock phrase can come back as several
-  pieces ("자막", "영상에서", "만나요"); `draft.py` flags a piece of a stock
+  pieces ("자막", "영상에서", "만나요"); `audio.py draft` flags a piece of a stock
   phrase as well. A lone "감사합니다" from the full pass isn't flagged, as
   real thanks are common: check it against a frame. Where Whisper
   hallucinates, both second opinions write a syllable or nothing, a sign worth
-  reading even where `second.py` flags nothing.
+  reading even where `audio.py second` flags nothing.
 - **Spacing.** Korean is written with spaces, but recognisers place them
   differently ("할 수 있어", "할수있어"), and the Korean Zipformer writes none
-  at all. So `second.py` compares transcripts by syllable, and the window check
+  at all. So `audio.py second` compares transcripts by syllable, and the window check
   (`references.bare`) drops spaces as it does for every language.
-- **Second opinions.** `second.py` runs k2's Korean Zipformer (trained on
+- **Second opinions.** `audio.py second` runs k2's Korean Zipformer (trained on
   spontaneous Korean speech) and SenseVoice (about 320 MB). SenseVoice is the
   stronger on drama dialogue; the Zipformer misreads more but independently.
   Over 165 draft lines of a drama they flagged 2 (one a "감사합니다" over
@@ -59,7 +59,7 @@ language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/ko.py`
   if the punchline turns on it.
 - **Translate concisely, and mind numbers.** OmniVoice's length rule weighs a
   Hangul syllable 2.5 and a Latin letter 1, so English follows how dense the
-  actor's Korean is. Over four parts of a drama, `fit.py` flagged 22 of 108
+  actor's Korean is. Over four parts of a drama, `qa.py fit` flagged 22 of 108
   first drafts `OVER?` or `risk`, 9 of 44 in one rapid-fire meeting, and
   numbers most of all: Korean writes them compactly ("15만", "0.5%") and
   English spells them out ("a hundred and fifty thousand"). Cut what the
@@ -84,20 +84,20 @@ language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/ko.py`
   shot, a fictional one spelled just as Whisper heard it. Korean dramas open
   with a product-placement notice and a disclaimer card, and show phone
   screens, search results and headlines: run with `--signs`.
-- **Captions and signs.** `subs.py` and `signs.py` read Hangul with
+- **Captions and signs.** `media.py subs` and `media.py signs` read Hangul with
   PP-OCRv5's Korean recogniser (`OCR` in `ko.py`; the Chinese one has none),
   which reads Latin letters and digits too. On a drama it read the disclaimer,
   the product-placement notice, the title card, a time card ("six months
   earlier"), an on-screen definition, a phone chat and a news headline
   exactly; read the sheets anyway. Burned-in Korean captions haven't been
-  tried: `subs.py` finds songs by the Chinese recogniser reading ♪ as 月, which
+  tried: `media.py subs` finds songs by the Chinese recogniser reading ♪ as 月, which
   the Korean one may read otherwise.
 - **Per-line references stay on.** Over 107 lines of a drama rendered both
   ways, the takes followed the actors' delivery far more closely with them
   (arousal rank correlation 0.40 against 0.01, pitch 0.47 against -0.01),
   and Whisper's confidence that they were English didn't move (0.58 against
   0.59); likeness, quality and timing were level ([finding 19](../research/languages.md#finding-19)).
-  `fit.py`'s estimates held as for Japanese → English: median error +0.00 s,
+  the estimates from `qa.py fit` held as for Japanese → English: median error +0.00 s,
   70% within 0.2 s, 93% within 0.4 s.
 - **QA** is the same as for Japanese → English. The accent shows on numbers
   ("thirty" heard as "thirteen") and on made-up names close to English words

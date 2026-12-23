@@ -9,9 +9,9 @@ Apple GPUs. Directing's own are in [gotchas.md](gotchas.md).
 
 - **VoiceStudio reuses separated stems by video content, but not for prep.**
   An upload it separates copies the stems of the newest job made from the
-  same video, including stems `separate.py` swapped in. `dub.py prep` uploads
+  same video, including stems `audio.py separate` swapped in. `dub.py prep` uploads
   without separation, which neither reuses nor offers stems: every part is
-  separated by `separate.py`, recorded in `separator.json`. An A/B copy of a
+  separated by `audio.py separate`, recorded in `separator.json`. An A/B copy of a
   part is a fork (`dub.py fork`), which shares the part's stems by hard link.
 
 ## Memory and slow renders
@@ -98,13 +98,13 @@ Apple GPUs. Directing's own are in [gotchas.md](gotchas.md).
   on ROCm. The directing scripts call faster-whisper directly. Check
   `ctranslate2.get_cuda_device_count()` in the Python environment that runs
   them. When it returns zero, their automatic device selection uses the CPU.
-  In that configuration the tools that only listen (`asr_words.py`,
-  `voices.py check`, `lineqa.py`, `qa.py`, the window check in `fit.py` and
-  `generate`, `draft.py` with its speaker embeddings) don't wait for the GPU
+  In that configuration the tools that only listen (`audio.py words`,
+  `cast.py voices check`, `qa.py lines`, `qa.py transcribe`, the window check in `qa.py fit` and
+  `generate`, `audio.py draft` with its speaker embeddings) don't wait for the GPU
   lock and run beside a render. They take the CPU instead: on a 12-core laptop
   a draft took about 10 minutes a 3-minute part, and two of them at once each
   ran at half speed. The OmniVoice renders and the separation stay on the GPU.
-  Running `lineqa.py` beside a render doesn't pay on an integrated GPU, which
+  Running `qa.py lines` beside a render doesn't pay on an integrated GPU, which
   shares the system's memory with the CPU. On a Radeon 890M, renders beside a
   check ran 1.9-2.4x slower and the check 1.7-2x slower, though the CPU was
   only half busy and the check ran below normal priority. A two-part test dub
@@ -112,7 +112,7 @@ Apple GPUs. Directing's own are in [gotchas.md](gotchas.md).
   in turn. An actor line also ran past VoiceStudio's 300 s batch limit
   ("Generation failed"), and IndexTTS then started in CPU mode until
   `scripts/backend.py restart`. So `dub_anything.py` runs each check in turn
-  there too. `lineqa.py` hears in int8 there instead: on the CPU CTranslate2
+  there too. `qa.py lines` hears in int8 there instead: on the CPU CTranslate2
   turns large-v3's float16 into float32, and int8 heard a part's 48 takes in
   280-290 s instead of 450 s (the American voice's in 315 s instead of 435 s),
   flagging the same lines in all 96; ten transcripts were a word or a comma

@@ -71,7 +71,7 @@ class PartRender(planning.RenderPlan):
     sends, run() sends it, and render() takes the passes in order."""
 
     def convert(self, ids):
-        """Give every take not converted yet the actor's timbre (vc.py, its own environment),
+        """Give every take not converted yet the actor's timbre (audio.py convert, its own environment),
         and convert the engine take of each line queued for it again."""
         from dubbing.rendering import vc
 
@@ -91,7 +91,7 @@ class PartRender(planning.RenderPlan):
         save_json(pairs, todo)
         try:
             subprocess.run(
-                vc.UV_RUN + ["python", str(HERE / "vc.py"), "--pairs", str(pairs)],
+                vc.UV_RUN + ["python", str(HERE / "audio.py"), "convert", "--pairs", str(pairs)],
                 check=True,
                 env={**os.environ, "HF_HUB_CACHE": HF_CACHE},
             )
@@ -430,7 +430,7 @@ class PartRender(planning.RenderPlan):
 
     def save_receipt(self, done, publication=None):
         """Record how the part was rendered (generate-result.json); the re-rolls
-        lineqa.py queued have had their fresh takes."""
+        qa.py lines queued have had their fresh takes."""
         args = self.args
         receipt = {
             **done,
