@@ -9,9 +9,12 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from dubbing import ROOT
+from dubbing.fileops import exclusive_lock
 from dubbing.languages import LANGUAGES
 from dubbing.runtime.gpulock import hold_gpu
 
+MODELS_LOCK = ROOT / "work" / "ocr-models.lock"
 W, H = 960, 540  # positions are kept in these units, whatever the video's size
 OFF_MARKS = "≪≤《«<"
 # A speaker label; OCR sometimes drops its opening bracket.
@@ -50,7 +53,15 @@ def engine(lang):
         # Leave CPU time for the renderer and other parts being directed.
         params["EngineConfig.onnxruntime.intra_op_num_threads"] = min(4, os.cpu_count() or 1)
         params["EngineConfig.onnxruntime.inter_op_num_threads"] = 1
-    return RapidOCR(params=params), cuda
+    # RapidOCR loads each model on first use, and downloads a missing one into the environment
+    # all readers share, straight to its final name. A second reader that starts meanwhile
+    # opens half a file (INVALID_PROTOBUF), so load the detector and recogniser under a lock.
+    blank = np.full((48, 160, 3), 255, np.uint8)
+    with exclusive_lock(MODELS_LOCK):
+        ocr = RapidOCR(params=params)
+        ocr(blank, use_det=True, use_cls=False, use_rec=False)
+        ocr(blank, use_det=False, use_cls=False, use_rec=True)
+    return ocr, cuda
 
 
 def size(video):

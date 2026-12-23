@@ -387,6 +387,8 @@ def suggest(name, work, audio, phrases, spans, cast, embed_once):
                 for k in ("score", "alt", "alt_score", "recovered", "suspect", "lang", "maybe", "cc", "song")
                 if k in p
             },
+            # Whisper's own word times (they run early), for aligning a corrected line within its phrase.
+            **({"words": [[round(a, 2), round(b, 2), w] for a, b, w in p["words"]]} if p.get("words") else {}),
         }
         for p in phrases
     ]

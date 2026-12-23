@@ -1,5 +1,6 @@
 """Read both subtitle styles with one OCR call, keeping their provenance."""
 
+import contextlib
 import pathlib
 import sys
 import types
@@ -43,6 +44,41 @@ class AutomaticTextTests(unittest.TestCase):
         readings = [(0, [row]), (0.25, [row]), (0.5, [])]
         events = captions.automatic_events([], readings, 0.25)
         self.assertEqual(events[0]["kind"], "subtitle")
+
+
+class EngineTests(unittest.TestCase):
+    def test_models_are_fetched_and_loaded_under_one_lock(self):
+        events = []
+
+        @contextlib.contextmanager
+        def lock(path):
+            events.append("lock")
+            yield
+            events.append("unlock")
+
+        class Reader:
+            def __init__(self, params):
+                events.append("reader")
+
+            def __call__(self, img, use_det, use_cls, use_rec):
+                events.append((use_det, use_cls, use_rec))
+
+        onnx = types.SimpleNamespace(
+            set_default_logger_severity=Mock(),
+            preload_dlls=Mock(),
+            get_available_providers=lambda: ["CPUExecutionProvider"],
+        )
+        names = types.SimpleNamespace(PPOCRV5="v5")
+        enum = type("Enum", (dict,), {"MOBILE": "mobile", "__missing__": lambda self, key: key})()
+        rapid = types.SimpleNamespace(LangRec=enum, ModelType=enum, OCRVersion=names, RapidOCR=Reader)
+        with (
+            patch.dict(sys.modules, {"onnxruntime": onnx, "rapidocr": rapid}),
+            patch.object(captions, "exclusive_lock", lock),
+        ):
+            reader, cuda = captions.engine("ja")
+        self.assertIsInstance(reader, Reader)
+        self.assertFalse(cuda)
+        self.assertEqual(events, ["lock", "reader", (True, False, False), (False, False, True), "unlock"])
 
 
 if __name__ == "__main__":
