@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "scripts"))
 
-import signs
+from dubbing.subtitles import signs
 from dubbing import core
 
 

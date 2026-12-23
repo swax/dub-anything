@@ -1,7 +1,7 @@
 # Spanish
 
 What differs when Spanish is the source or the target. Everything in
-[directing.md](../directing.md) applies; read this beside it, and the other
+[directing guide](../directing/README.md) applies; read this beside it, and the other
 language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/es.py`.
 
 ## As the source: Spanish → English
@@ -72,12 +72,12 @@ language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/es.py`
   ("Doña" or "Don" before a name). Spanish names stay as they are; the
   clones say them as the actors do.
 - **Per-line references stay on.** Into Japanese they carried the English
-  accent into the takes (research.md, finding 16). From Spanish they didn't:
+  accent into the takes ([finding 16](../research/languages.md#finding-16)). From Spanish they didn't:
   over 116 lines of a telenovela, Whisper's confidence that the takes were
   English was 0.78 with them and 0.80 without, and with them the takes
   followed the actors' delivery more closely (arousal rank correlation 0.46
   against 0.36), matched their voices a little better and fit their windows
-  more easily (research.md, finding 17). `fit.py`'s estimates held as for
+  more easily ([finding 17](../research/languages.md#finding-17)). `fit.py`'s estimates held as for
   Japanese → English: median error +0.02 s, 91% within 0.4 s.
 - **QA** is the same as for Japanese → English. Read the per-line
   transcripts (`lineqa.py <part> --all`) for a meaning QA lets pass: a
@@ -108,12 +108,12 @@ the target").
   nickname with a known Spanish form takes it. Latin American Spanish says
   `z` and `c` like `s`, so Whisper writing "casa" for "caza" is not a fault.
 - **Per-line references stay on.** Into Japanese the actor's English original
-  carried the accent into the takes (research.md, finding 16). Into Spanish it
+  carried the accent into the takes ([finding 16](../research/languages.md#finding-16)). Into Spanish it
   didn't: on a sketch rendered both ways (31 lines, four clones), Whisper's
   confidence that the takes were Spanish was 0.60 with them and 0.61 without,
   and with them the takes followed the actors' pitch far more closely, sounded
   cleaner and passed the first QA check without a flag, against two
-  (finding 18). That confidence is low for every take, as for any clone that
+  ([finding 18](../research/languages.md#finding-18)). That confidence is low for every take, as for any clone that
   keeps an English accent, so read the per-line transcripts
   (`lineqa.py <part> --all`) rather than trusting the pass count.
 - **Translate concisely.** OmniVoice's length rule counts Latin letters in both

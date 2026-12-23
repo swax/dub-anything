@@ -16,7 +16,7 @@ import soundfile as sf
 
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "scripts"))
 import audition
-import hearings
+from dubbing.qa import hearings
 import mix_watch
 import take_starts
 from dubbing import core

@@ -14,7 +14,7 @@ from unittest.mock import patch
 import numpy as np
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
-import neutral_refs
+from dubbing.casting import neutral_refs
 from dubbing import audio as audio_package
 from dubbing import core
 from dubbing.casting import references, voicecast

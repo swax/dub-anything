@@ -50,7 +50,7 @@ def main():
     adopt_job(args.names)
     embed = embeddings.embedder()
     if embed is None:
-        raise SystemExit("needs the pyannote models (docs/setup.md, step 5)")
+        raise SystemExit("needs the pyannote models (docs/setup/models.md)")
     cast = embeddings.cast_centroids(embed, set(args.cast.split(",")) if args.cast else None)
     items = []
     for name in args.names:

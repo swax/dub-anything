@@ -1,5 +1,6 @@
 """The runnable commands and their package must agree on paths in every environment."""
 
+import ast
 import subprocess
 import sys
 import tempfile
@@ -22,9 +23,29 @@ class PackageLayoutTests(unittest.TestCase):
         self.assertEqual(backend.ROOT, core.ROOT)
         self.assertEqual(gpulock.LOCK, core.ROOT / "work" / "gpu.lock")
 
+    def test_tools_import_package_modules_instead_of_other_commands(self):
+        commands = {path.stem for path in SCRIPTS.glob("*.py")}
+        for path in SCRIPTS.rglob("*.py"):
+            with self.subTest(path=path.relative_to(SCRIPTS)):
+                for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                    if isinstance(node, ast.Import):
+                        for name in node.names:
+                            self.assertNotIn(name.name, commands, f"line {node.lineno}")
+                    elif isinstance(node, ast.ImportFrom) and not node.level:
+                        self.assertNotIn(node.module, commands, f"line {node.lineno}")
+
     def test_lightweight_commands_work_outside_the_repo_without_site_packages(self):
         with tempfile.TemporaryDirectory() as cwd:
-            for script in ("setup.py", "transfer.py", "cloud_offers.py", "job_archive.py", "backend.py"):
+            for script in (
+                "setup.py",
+                "transfer.py",
+                "cloud_offers.py",
+                "job_archive.py",
+                "backend.py",
+                "review_clip.py",
+                "preview.py",
+                "neutral_refs.py",
+            ):
                 with self.subTest(script=script):
                     result = subprocess.run(
                         [sys.executable, "-S", str(SCRIPTS / script), "--help"],

@@ -1,6 +1,6 @@
 """Burned-in captions: read a clip's on-screen closed captions into timed text.
 
-Usage: scripts/subs.py <clip> [--open|--auto] [--fps 4] [--from T0] [--to T1]   (after `dub.py prep`; own environment, see AGENTS.md)
+Usage: scripts/subs.py <clip> [--open|--auto] [--fps 4] [--from T0] [--to T1]   (after `dub.py prep`; own environment, see docs/setup/environments.md)
 
 --auto checks closed-caption and outlined-bottom-subtitle appearances together,
 with one OCR inference per changed frame. Events keep their appearance kind so

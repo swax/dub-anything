@@ -1,17 +1,17 @@
 # Japanese
 
 What differs when Japanese is the source or the target. Everything in
-[directing.md](../directing.md) applies; read this beside it, and the other
+[directing guide](../directing/README.md) applies; read this beside it, and the other
 language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/ja.py`.
 
 ## As the source
 
-The workflow in [directing.md](../directing.md) was developed with Japanese →
+The workflow in [directing guide](../directing/README.md) was developed with Japanese →
 English dubs. A line keeps its original in `ja`,
 `second.py` runs ReazonSpeech k2 v2 and SenseVoice and compares them with the
 draft as kana, and `subs.py` reads burned-in Japanese captions. Into English
 there are both voices (the actor's and the American), and per-line references
-are on (research.md, findings 6 and 8).
+are on ([finding 6](../research/voice-cloning.md#finding-6) and [finding 8](../research/voice-cloning.md#finding-8)).
 
 The per-line reference check compares written numeric values before its normal
 character-error check: `三千六百円`, `3,600円` and full-width digits agree, as do
@@ -79,7 +79,7 @@ unclear acknowledgment rather than guessing its polarity.
   line's reference carried their accent into the Japanese: on one sketch, a
   strongly accented actor's takes went from 0.96 to 0.53 on Whisper's
   confidence that they were Japanese, and followed her delivery less closely,
-  not more (research.md, finding 16). So a part dubbed into Japanese renders
+  not more ([finding 16](../research/languages.md#finding-16)). So a part dubbed into Japanese renders
   each take from the character's clips alone (`"render": {"line_ref": false}`,
   written on its first render) and the window check doesn't run. That makes the
   character's reference the register of every line: build it from lines in

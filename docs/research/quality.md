@@ -1,0 +1,137 @@
+# Transcription, QA and controlled trials
+
+[Research index](README.md#findings) · [Comparison method](README.md#how-the-variants-were-compared)
+
+<a id="finding-12"></a>
+## 12. Burned-in captions
+
+**Burned-in captions are the best transcript, and a casting signal.** A
+fourth show, an animated series, was recorded with the broadcaster's closed
+captions burned into the picture. Read by OCR (`subs.py`), they were on
+screen for nine dubbed lines in ten. Whisper's draft was more than a quarter
+wrong on about one line in eight: names swapped for other names, a key word
+heard as a similar-sounding one, slang it didn't know, and three stock
+"thank you for watching" phrases over silence. The captions had most of
+those right. They also carried the cast: the lead's lines were in a colour
+of their own on most of them, bit parts too short for speaker embeddings
+had their name in brackets, and an off-screen or inner voice was marked.
+Where the embeddings' first choice and the final cast disagreed (under one
+line in ten), the captions usually decided. In one gag, the colour showed
+that a line the context gave to the lead was the other character's. The OCR
+misreads a character now and then, so captions and Whisper are read side by
+side, and window timing still comes from the VAD.
+
+<a id="finding-22"></a>
+## 22. When to stop rerolling
+
+**QA rounds cost more than they fix: hear each take once, and stop after
+one fresh take.** On a 90-minute film (28 parts, one voice) the three QA
+rounds after each part's render took 139 checks averaging 52 s (about two
+hours) and 92 rounds of fresh takes; most parts used all three rounds, and
+the lines still flagged at the end were names and near-misses. Two changes,
+tried on the next film of the same length:
+- `lineqa.py` keeps what Whisper heard in each take, keyed by the take's
+  hash, and loads Whisper only when a take is new. A check after a round
+  heard 1-5 takes instead of the part's 11-34, and one after a re-mix
+  loaded nothing (5 s). The film's 56 checks took 32 s each on average (30
+  minutes in all, against two hours); hearing itself was 136 s for 311
+  takes, and the rest was waiting for the GPU behind directors' tools and
+  loading the model, so what remains to win is in the queue, not in
+  Whisper.
+- A flagged line gets one fresh take; if that fails too, it is *settled*:
+  listed for the report and the director, with no further rolls
+  (`SETTLE_TAKES` in `lineqa.py`). On the first parts rendered with three
+  rounds, the first fresh take fixed 5 of the 7 lines it re-rolled, and
+  rounds 2-3 fixed none of the other 2: one, a common noun, came out garbled
+  differently on every take, a word the voice can't say, which a stricter
+  "heard the same way twice" rule would have kept re-rolling. Rewording such
+  a line fixes it; another roll doesn't. With the rule on, the film took 22
+  rounds (18 first rounds; the 4 later ones before or at the switch)
+  against the earlier film's 92, and 13 lines settled; the director
+  reworded the garbled ones after delivery (each re-render about 20 s, QA
+  about 10 s, once the GPU was free) and left names and fillers ("Aw"
+  heard as "Oh") to the listener.
+Two kinds of flag were the check's own: Whisper writes a letter grade
+"B-minus" as "B-" and "eighth" as "8th" (both now normalised,
+[languages/en.md](../languages/en.md)). A filler "nah" heard as "now", on the
+other hand, is a real flip worth rewording.
+
+<a id="finding-23"></a>
+## 23. Short-line candidates
+
+**Seeded short-line candidates can improve QA scores; keep them optional.** A
+prospective actor-voice trial compared the normal full render and its
+conditional fresh take against the same natural baseline plus fixed seeded
+alternatives. Wording, voice, references and render rules stayed fixed
+within each comparison. Actual speech timing, protected onsets, audible
+tails and cached transcription determined eligibility; endpoint gains alone
+could not excuse garbled words or an unsafe handoff.
+
+Some alternatives improved automatic validity or ended closer to the source.
+Others all failed, and ordinary production still needed rephrasing or source
+boundary review. A correctly aligned spoken phrase can also have an effect
+tail that prevents assembly. A baseline window repair is a separate protocol
+amendment, not a candidate benefit; preserve its original failed attempt and
+cost. Keep failed native requests in the trial rather than replacing them
+with extra attempts.
+
+Generating alternatives for every selected line required substantially more
+generation work than the control's conditional fresh takes. `shorttakes.py`
+therefore remains an explicit optional workflow; the normal runner does not
+call it. It preserves immutable candidates and matching settings, reuses
+hearing caches, and supports separate measurement and application. Current
+production audio must still pass ordinary QA after later fill or remix.
+
+Cost records distinguish action wall time from queue wait, held GPU
+reservations, backend task time and recognizer work. These layers overlap;
+reservation wall time is not active GPU compute. Source-specific counts,
+measurements, failed attempts and protocol strata stay in ignored `work/`
+files.
+
+A small blind follow-up favored the normal control whenever the listener
+expressed a preference. Identical pairs were judged ties. Improvements in
+automated validity or endpoint alignment did not predict preference. This
+does not prove a transcription alarm was false: overall preference and word
+correctness are different judgments. Acting, clarity and voice likeness were
+not rated separately, and the limited listener sample cannot establish a
+general ranking.
+
+Retain the usual pipeline. The next experiment is evidence-based QA triage:
+record why a line is flagged, compare unprompted isolated and contextual
+readings, and retain uncertainty when the evidence conflicts. Sample passing
+lines too, so fewer flags cannot conceal missed defects. The
+[QA pilot plan](../plans/qa-triage-pilot.md) keeps the new checks observational
+while measuring their decisions, costs and private listening outcomes.
+
+<a id="finding-24"></a>
+## 24. Observing QA decisions
+
+**Observe QA before changing its repair policy.** `qa_triage.py` now archives
+immutable first-check audio, contextual mixes, settings, raw hearings and
+ordinary repair actions through optional `lineqa.py` capture. Its frozen
+sample includes both flagged and passing lines. Bounded, unprompted isolated
+and contextual readings produce a director review queue; they cannot queue
+synthesis, restore audio or approve delivery. Physical defects and possible
+meaning changes remain visible even when another recognizer passes. A
+reviewed passing control records only that the bounded checks found no
+defect, not that its acting or likeness is approved. A prospective frozen
+sample has received bounded reviews, including passing controls; a cached
+resume reused all hearings without new inference or production changes.
+Unresolved words and timing stay visible, and listener outcomes remain
+pending. The default repair policy is unchanged. Retry logs are retained
+rather than overwritten.
+
+<a id="finding-28"></a>
+## 28. Sharing separated stems
+
+**Separate each part once, and share it with the second voice.** VoiceStudio
+separated every upload with htdemucs, and `separate.py` then replaced those
+stems with Roformer's, so the htdemucs pass only spent GPU time; the
+American voice's job uploaded and extracted the part again. The pinned fork
+now uploads without separating, takes the client's stems, and forks a job
+over the same hard-linked media. VoiceStudio's transcription and
+diarisation run on the Roformer vocals. On a 35-second test clip, prep took
+35 s with the Roformer pass at 3 s, and a fork took no GPU time. Prep's
+models no longer need a backend restart: unloading them leaves about
+0.8 GB reserved, unchanged after four preps in a row. A render over attached
+stems mixed their background in as before.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Vast.ai startup script for a dub-anything box (docs/cloud.md): starts
+# Vast.ai startup script for a dub-anything box (docs/cloud/recovery.md): starts
 # cloud_watchdog.sh at every boot. Rent with --onstart scripts/cloud_onstart.sh.
 # Vast caps a startup script at about 4 KB, so this one only finds the
 # watchdog: the repo's copy once cloud_setup.sh has cloned it, GitHub's before.

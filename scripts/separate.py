@@ -1,6 +1,6 @@
 """Re-separate prepped clips' vocals with a Roformer model instead of VoiceStudio's htdemucs.
 
-Usage (its own env, see AGENTS.md; gpu.separate_command() builds it):
+Usage (its own env, see docs/setup/environments.md; gpu.separate_command() builds it):
   scripts/separate.py <clip> [<clip> ...] [--model vocals_mel_band_roformer.ckpt]
   scripts/separate.py <clip> --job <VoiceStudio job id>   a part dub.py prep is still preparing
   scripts/separate.py <clip> --restore            put htdemucs's stems back

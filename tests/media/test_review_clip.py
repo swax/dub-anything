@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "scripts"))
-import review_clip
+from dubbing.media import review_clip
 
 
 class ReviewClipTests(unittest.TestCase):

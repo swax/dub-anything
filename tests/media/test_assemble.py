@@ -15,7 +15,7 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
 
-import assemble
+from dubbing.media import assemble
 from dubbing import core
 from dubbing.media import deliver, provenance
 from dubbing.subtitles import ass

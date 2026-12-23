@@ -1,7 +1,7 @@
 # Korean
 
 What differs when Korean is the source. Everything in
-[directing.md](../directing.md) applies; read this beside it, and the other
+[directing guide](../directing/README.md) applies; read this beside it, and the other
 language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/ko.py`.
 
 ## As the source: Korean → English
@@ -96,7 +96,7 @@ language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/ko.py`
   ways, the takes followed the actors' delivery far more closely with them
   (arousal rank correlation 0.40 against 0.01, pitch 0.47 against -0.01),
   and Whisper's confidence that they were English didn't move (0.58 against
-  0.59); likeness, quality and timing were level (research.md, finding 19).
+  0.59); likeness, quality and timing were level ([finding 19](../research/languages.md#finding-19)).
   `fit.py`'s estimates held as for Japanese → English: median error +0.00 s,
   70% within 0.2 s, 93% within 0.4 s.
 - **QA** is the same as for Japanese → English. The accent shows on numbers

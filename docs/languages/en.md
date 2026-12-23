@@ -1,7 +1,7 @@
 # English
 
 What differs when English is the source or the target. Everything in
-[directing.md](../directing.md) applies; read this beside it, and the other
+[directing guide](../directing/README.md) applies; read this beside it, and the other
 language's notes ([ja.md](ja.md), [es.md](es.md), [yue.md](yue.md)). The code is
 `scripts/dubbing/languages/en.py`.
 
@@ -25,7 +25,7 @@ language's notes ([ja.md](ja.md), [es.md](es.md), [yue.md](yue.md)). The code is
 
 ## As the target
 
-[directing.md](../directing.md) was written for dubs into English, from
+[directing guide](../directing/README.md) was written for dubs into English, from
 Japanese: the actor's voice and the American one, per-line references,
 `"text_us"` for a line the American voice needs worded differently. QA
 compares takes word by word: numbers spelled out in any reading ("1979" as

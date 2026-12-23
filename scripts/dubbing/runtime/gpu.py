@@ -1,7 +1,7 @@
 """Which PyTorch build runs the models, and what an AMD GPU needs from it.
 
 VoiceStudio's virtualenv decides: a CUDA build (NVIDIA), a ROCm build (AMD; on
-Windows AMD's own wheels, docs/setup.md) or a CPU/MPS one. Tools in their own
+Windows AMD's own wheels, docs/setup/windows.md) or a CPU/MPS one. Tools in their own
 uv environments (separate.py) install the same ROCm build, read from that venv
 without importing it.
 
@@ -83,7 +83,7 @@ def uv_torch_args(audio=False):
     which would otherwise resolve to one built for a newer torch) in a tool's own
     environment, or None when VoiceStudio's torch isn't a ROCm build. With `audio`,
     AMD's torchaudio for that torch too (X.Y.0 for torch X.Y.*, as AMD's index has
-    it up to 2.11; VoiceStudio itself keeps torchaudio 2.8, docs/setup.md)."""
+    it up to 2.11; VoiceStudio itself keeps torchaudio 2.8, docs/setup/windows.md)."""
     t = rocm_torch()
     if not t:
         return None

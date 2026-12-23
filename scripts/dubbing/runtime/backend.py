@@ -236,7 +236,7 @@ def launch_cmd(env):
         if bundled_uv.is_file():
             uv = str(bundled_uv)
     if not uv:
-        raise SystemExit("backend: uv not found on PATH (see docs/setup.md)")
+        raise SystemExit("backend: uv not found on PATH (see docs/setup/README.md)")
     return [uv, "run", "--no-sync"] + app
 
 
@@ -332,7 +332,7 @@ def unload(timeout=300):
 
 
 def restart():
-    """A fresh backend: frees the GPU memory its PyTorch cache holds (docs/directing/machine.md)."""
+    """A fresh backend: frees the GPU memory its PyTorch cache holds (docs/directing/troubleshooting.md)."""
     stop()
     return start()
 

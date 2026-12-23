@@ -74,7 +74,7 @@ class ChineseSourceTests(unittest.TestCase):
 
 class ChineseRecognizerTests(unittest.TestCase):
     def test_zipformer_ctc_loads_its_single_model_not_transducer_files(self):
-        import second
+        from dubbing.audio import second
 
         with (
             patch.object(second, "snapshot_download", return_value="model-cache") as download,

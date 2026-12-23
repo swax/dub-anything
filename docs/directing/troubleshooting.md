@@ -1,9 +1,11 @@
-# Machine gotchas
+# Troubleshooting
 
-Part of [directing a dub](../directing.md): read its file formats and workflow overview first.
+Part of [directing a dub](README.md): read its file formats and workflow overview first.
 
 The backend's and the hardware's traps: stems, GPU memory, drivers, OCR pools, AMD and
 Apple GPUs. Directing's own are in [gotchas.md](gotchas.md).
+
+## Shared stems
 
 - **VoiceStudio reuses separated stems by video content, but not for prep.**
   An upload it separates copies the stems of the newest job made from the
@@ -11,6 +13,9 @@ Apple GPUs. Directing's own are in [gotchas.md](gotchas.md).
   without separation, which neither reuses nor offers stems: every part is
   separated by `separate.py`, recorded in `separator.json`. An A/B copy of a
   part is a fork (`dub.py fork`), which shares the part's stems by hard link.
+
+## Memory and slow renders
+
 - **A long-running backend can fill the GPU.** After many renders (other engines
   included), PyTorch's cache can hold almost all the VRAM while only OmniVoice
   is loaded (`GET /model/loaded` shows the free memory). Renders then slow to
@@ -44,6 +49,9 @@ Apple GPUs. Directing's own are in [gotchas.md](gotchas.md).
   checks. Run broad test suites with GPU access disabled while a dub is active.
   In PowerShell, use `$env:CUDA_VISIBLE_DEVICES='-1'`; assigning an empty string
   can remove the variable and leave the GPU available.
+
+## Cold starts
+
 - **Time cold starts separately from warm synthesis.** On Linux, if the first
   couple of lines take far longer than subsequent lines after each prep,
   check the backend log for `torch.compile` and `bench[generate]`. Compare
@@ -57,6 +65,9 @@ Apple GPUs. Directing's own are in [gotchas.md](gotchas.md).
   This is a backend-wide preference. Send `{"enabled":false}` to restore
   compilation eligibility. Both changes apply on the next model load.
   Keep a warm backend for consecutive renders when possible.
+
+## Driver updates and OCR
+
 - **After an NVIDIA driver update, restart the backend.** A backend that was
   running during the update keeps "CUDA out of memory" errors on an empty GPU
   and silently runs Whisper on the CPU.
@@ -80,6 +91,9 @@ Apple GPUs. Directing's own are in [gotchas.md](gotchas.md).
   RapidOCR creates its first session. This can speed up models that calculate
   extremely small floating-point values. Compare the text and boxes on the
   same frames with a known-good scan before using that process for a whole part.
+
+## Transcription runtime
+
 - **Check which runtime will transcribe.** VoiceStudio can use PyTorch Whisper
   on ROCm. The directing scripts call faster-whisper directly. Check
   `ctranslate2.get_cuda_device_count()` in the Python environment that runs
@@ -103,6 +117,9 @@ Apple GPUs. Directing's own are in [gotchas.md](gotchas.md).
   280-290 s instead of 450 s (the American voice's in 315 s instead of 435 s),
   flagging the same lines in all 96; ten transcripts were a word or a comma
   apart. Takes heard in float32 before are heard again once.
+
+## Speaker detection and integration
+
 - **Speaker detection.** Automatic diarisation can merge similar voices or
   split one speaker. Confirm casting with multiple signals. Sortformer can't
   handle clips over 120 s or more than 4 speakers, ignores
@@ -115,6 +132,9 @@ Apple GPUs. Directing's own are in [gotchas.md](gotchas.md).
   external-stems upload and job forking, and its atomic publication rules keep
   failed or cancelled renders from replacing published takes. See the fork's
   maintenance notes before changing that policy.
+
+## IndexTTS on AMD
+
 - **On an AMD GPU, check that IndexTTS is on it.** "CPU mode" in `backend.log`
-  after the sidecar spawns means it is not (setup.md); a line then takes about
+  after the sidecar spawns means it is running on CPU (see [Windows setup](../setup/windows.md)); a line then takes about
   a minute.

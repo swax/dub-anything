@@ -1,9 +1,11 @@
 # Gotchas
 
-Part of [directing a dub](../directing.md): read its file formats and workflow overview first.
+Part of [directing a dub](README.md): read its file formats and workflow overview first.
 
 The traps of directing: references, windows, takes and delivery. The backend's and the
-hardware's are in [machine.md](machine.md).
+hardware's are in [troubleshooting](troubleshooting.md).
+
+## Reference leakage and take reuse
 
 - **Takes can only be replaced in a job that has rendered.** On a job's first
   render VoiceStudio synthesizes every line, whatever files are already in the
@@ -28,6 +30,9 @@ hardware's are in [machine.md](machine.md).
   embedding: other characters' lines, even of the other sex, then score nearer
   it, and the per-line reference check sends them to their fallback. Build
   references from spoken lines, even for a character who mostly shouts.
+
+## Clipped speech and audible seams
+
 - **A click just before the English starts = the actor chopped mid-sound.** At
   each window start VoiceStudio crossfades from the original mix, voice
   included, to the voice-free bed in only 10 ms. Speech detection misses soft
@@ -65,6 +70,9 @@ hardware's are in [machine.md](machine.md).
   cut off a short original reply. In a noisy room (a
   bar, a crowd) the separated vocals keep some background chatter: long `skip`s
   with a voice at or above the line's level there are the room, not the actor.
+
+## Effects and retained audio
+
 - **Match reverberation to the source.** `scripts/tails.py <clip>` compares the
   original voice tail with the rendered take. Music or a following sound can
   look like reverb, so review the scene before choosing an effect. `echo`
@@ -86,6 +94,9 @@ hardware's are in [machine.md](machine.md).
   calling a mono window near-silent: phase cancellation can hide stereo energy.
   Report verified near-silent intervals separately from measured correlation and
   lag; neither measurement is meaningful without a signal.
+
+## Timing and difficult words
+
 - **Timing strategy.** Use `concise`, dub.py's default: natural pace, placed at the
   window start, and it fails loudly on overflow. `strict_slot` (the VoiceStudio UI
   default) stretches every line to fill its window, which gives slowed or rushed
@@ -102,6 +113,9 @@ hardware's are in [machine.md](machine.md).
 - **Short replies need care.** Allow room after short lines where possible.
   If a very short acknowledgement has no room and repeated takes fail,
   retain the original audio and add a caption.
+
+## Acting and vocal register
+
 - **No acting direction with OmniVoice.** VoiceStudio's `direction` field and
   free-text `instruct` values (such as "excited") crash the dub. Its only style
   tag is `whisper`. Delivery comes from the reference, which is why each line's

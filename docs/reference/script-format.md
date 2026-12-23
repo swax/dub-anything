@@ -1,0 +1,172 @@
+# Script format
+
+[Job files](job-layout.md) · [Voice format](voice-format.md) · [Translate and time](../directing/translate.md)
+
+## script.json
+
+```json
+{"lines": [
+  {"start": 4.30, "end": 5.90, "voice": "speaker_1", "ja": "こんにちは", "text": "Hello."}
+]}
+```
+
+## Spoken lines
+
+- `start`/`end`: the window the English line may occupy.
+- `voice`: a key in `voices.json`.
+- `ja`: the corrected original. The field is named for the source language:
+  `en` when dubbing from English, `es` from Spanish, `ko` from Korean, `zh` from Chinese (see the
+  [language notes](../languages/README.md)).
+- `text`: the English that is spoken (the dub's language: Japanese, Spanish or Cantonese
+  when dubbing into it).
+- `instruct` (optional): OmniVoice tags, comma-separated, from a fixed
+  vocabulary only. The useful one is `whisper`; the others cover gender, age,
+  pitch and accent. `dub.py` rejects anything else, because free text aborts the
+  whole render inside VoiceStudio. There is no emotion control.
+- `effect` (optional): VoiceStudio's voice processing for this line, overriding
+  `--effect`. The options are `broadcast` (default), `raw`, `cinematic`, `warm`,
+  `bright`, `podcast`, and from the pinned fork `echo` for flashbacks, `pa`
+  for public-address announcements and `telephone` for a narrow-band handset.
+  See [gotchas](../directing/gotchas.md).
+
+### Identity and references
+
+- `take` (optional): a number that gives a line repeated word for word its own
+  take. VoiceStudio keys takes by the line's voice and text, so two identical
+  lines in one part would collide. Repeated English replies with different
+  original references need distinct take values; generation rejects a shared
+  ID when it would make one line borrow the other's original audio.
+  Check these identities again after shortening dialogue: two previously
+  different sentences can become identical while retaining the same `take`
+  value. Give the later occurrence an unused value before rendering.
+- `keep_voice` (optional): `true` stops `scripts/register.py route` from moving
+  the line to another of the character's references, e.g. when one of them can't
+  say a word in it.
+- `line_ref` (optional): `false` keeps the character's reference for this line
+  instead of its own original (see [Render](../directing/render.md)).
+- `fallback_voice` (optional): a separate reference key in the assigned
+  speaker's `register_of` family, used only when the line has no usable own
+  reference. Overrides `render.fallback_voices`; it does not change casting.
+- `ref_prefix` (optional): `false` uses only this line's original audio and
+  transcript when its reference passes the source checks. It overrides the
+  render block's choice; `true` adds the character's clips before the original.
+  Rejected references still fall back to the character's clean reference.
+
+### Timing and variants
+
+- `actor_end` (optional): the checked time of the source actor's last sound,
+  in seconds within the part, inside this line's window. Use only after inspecting
+  the source when speech detection misses a shout or filtered announcement.
+  It overrides the detected endpoint for `fit.py`, fill and timing reports;
+  it does not move the window or prove that a reference is clean.
+- `speed` (optional): a directed pace from 0.8 to 1.25, overriding automatic
+  fill for this line. Use the recorded pace of a published take after checking
+  its actual fit and handoffs when further automatic slowing overshoots. `1.0`
+  keeps natural pace. Changed text or references still need fresh take QA;
+  with both voices, check the override in each voice.
+- `text_us` (optional): the English for the American voice when it needs to
+  differ, usually fuller text for a line `scripts/fit.py --voice american` calls
+  `SHORT?`. `dub_anything.py` renders that voice from a copy of the script in
+  `<part>.us`.
+
+### Listening notes
+
+- `listen` (optional): why the user should check this line (a casting guess, a
+  misheard word); `dub_anything.py` puts it in the report with the film time.
+- `note` (optional): a remark for the record (why a window moved, what was
+  tried).
+
+`listen`, `note` and `notes` are remarks wherever they appear (a line, a
+caption, a sign, the script, a voice): nothing renders from them. Adding or
+changing one on a final part updates the report and leaves the part final and
+the delivered file as it is. `text_us` renders the American voice only. Any
+other change to a line renders its part again in each voice, re-using the takes
+of the lines whose voice and words stayed.
+
+## Ready and render settings
+
+A top-level `"ready": true` tells `dub_anything.py` the part is directed
+(`scripts/dub_anything.py ready <slug> <NN>`); it renders nothing before that.
+
+A top-level `"render": {"line_ref": true, "fill": true, "dips": true, "cast_lines": true}`
+records how the part is rendered (see [Render](../directing/render.md)). `scripts/dub.py generate`
+writes it on the first run: new actor parts follow the [language pair](../languages/README.md). Older parts retain their previous settings to protect approved takes.
+For a new part with tight windows, also set `"predict_speed": true` so its first
+pass uses the estimated pace; failed first passes cannot supply takes to fill.
+
+For a new Japanese to English actor dub set `"ref_prefix": false` explicitly. See [reference settings](../directing/references.md).
+
+With `concise` timing (the default), each line starts at the window start. With
+`fill` on, its pace is then adjusted so it ends where the actor stops (see
+[Render](../directing/render.md)); otherwise it's spoken at its natural pace. It may run up to 0.3 s past
+the end (`--overflow`). That allowance can reach a neighboring reply, so check
+actual generated handoffs against the source. Outside all windows the original
+soundtrack plays.
+
+## Original audio and empty parts
+
+A part with no lines at all (a commercial break recorded with the show, the
+closing credits) gets a `script.json` with an empty `"lines"` list, and
+`assemble.py` uses its original audio. Such a part needs no `prep`; a part
+without any speech (a silent channel card) gets one from `dub_anything.py` itself
+when VoiceStudio finds nothing to transcribe. A scene
+entirely in a third language is the same, with its `captions` (below) still in
+the subtitles.
+Keeping original audio is independent of translating visual text. With
+`--signs` or `--auto-text`, every part still gets a text scan, including empty-line
+parts, and delivery waits for those scans. Review film titles, credits,
+introductory cards and other meaningful text even over music or silence.
+Exclude unrelated commercial clutter only after reviewing the picture. When a
+part's picture has nothing to translate (promos for other programmes after the
+show, a staff roll), record that instead of scanning it:
+`scripts/signs.py <part> --video <part.mp4> --source ja --target en --none
+"<what it shows and why none of it is translated>"`. It writes the same
+`signs.json` a scan would, with no candidates and the reason, so the runner
+skips the scan (several GPU minutes for a block of promos) and delivery doesn't
+wait for it. Look at frames across the whole part first: a title card or a
+next-episode notice can sit between two commercials.
+An unprepped part can be scanned with
+`scripts/signs.py <part> --video <part.mp4> --source ja --target en` in the OCR
+environment; it needs no voice job or audio preparation. The scan saves its
+video and language metadata for later previews and assembly. Put translations
+in that part's `signs` while leaving `lines` empty to preserve all its audio.
+A trailer for the next film or episode, recorded with the show, is different: its
+dialogue is the same cast, so dub it like the show with the same voices. Its title
+cards and on-screen text need their own review too.
+
+## Captions
+
+A top-level `"captions": [{start, end, ja, text}]` list (`en` for `ja` dubbing
+from English, `es` from Spanish, `ko` from Korean, `zh` from Chinese) holds speech that stays in the original audio but still belongs in
+the subtitles. Examples: dialogue already in
+English, names, whispers, and bit parts too short to clone. `assemble.py` adds the
+list to both subtitle tracks.
+
+## Signs
+
+A top-level `"signs": [{start, end, text, box}]` list translates text in the
+picture: a title card, a diagram's labels, a page shown to be read. `box` is
+where the original is, `[x0, y0, x1, y1]` as fractions of the picture (from
+`signs.py`). The English goes over it, or `place` puts it `above`, `below`,
+`left` or `right` of the box, or `page`: from the box's top left corner,
+left-aligned and wrapped in the box. Optional: `box_end` (the box at the end,
+when the camera pans: the English moves with it, during `seen`, `[t0, t1]`, if
+given; the candidate's `seen` holds the times of its two boxes, but a pan is
+often shorter, so find it in the frames), `size` (relative font size),
+`width` (the width it wraps in, as a fraction of the picture), `boxed` (a dark
+box behind it, over busy writing), and `ja` and `note` for the record. Signs
+render nothing and don't make a part render again; they change the delivery
+(see [Package](../directing/package.md)).
+
+## Subtitle placement
+
+When subtitles would cover original graphics that stay in the picture, use
+`"subtitle_layout": [{"start": 10, "end": 18, "top": 0.19}]` at the top level.
+Times are within the part; `top` is a fraction of the picture's height, where
+the top-centre of the subtitle sits. For a clear column beside scrolling
+credits, add `"left": 0.68, "right": 0.97`. The cue wraps between those
+picture-width fractions and sits halfway across the column. Preview the actual frames to find clear
+space. Include the final cue's reading linger in the interval. An intersecting
+cue uses this placement for its whole display; the last matching entry wins,
+overriding automatic sign avoidance. This affects the styled translation track,
+leaves plain SRT files plain, and does not render the voices again.

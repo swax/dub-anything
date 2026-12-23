@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "scripts"))
-import preview
+from dubbing.media import preview
 
 
 class Screening(unittest.TestCase):

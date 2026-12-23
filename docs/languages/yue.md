@@ -1,7 +1,7 @@
 # Cantonese
 
 What differs when Cantonese is the target. Read beside
-[directing.md](../directing.md) and [zh.md](zh.md). The code is
+[directing guide](../directing/README.md) and [zh.md](zh.md). The code is
 `scripts/dubbing/languages/yue.py`.
 
 ## As the target: English → Cantonese
@@ -22,7 +22,7 @@ What differs when Cantonese is the target. Read beside
   with them, with slightly better measured voice likeness and similar timing.
   Without them, estimated audio quality was better. Neither mode solved the
   pronunciation problems, so retain this starting default pending a listener's
-  comparison ([research.md](../research.md), finding 21).
+  comparison ([finding 21](../research/languages.md#finding-21)).
 - **Translate and fit.** Spoken Cantonese is concise and rhythmic. Han characters are weighted
   3 units each by OmniVoice (comparable to ~1 Latin syllable). Use `fit.py` before rendering
   for a length estimate, then check the rendered takes too: a later QA reroll

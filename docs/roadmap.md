@@ -2,7 +2,7 @@
 
 Remaining work, in priority order. Current capabilities are in the
 [README](../README.md); findings and completed experiments are in
-[research.md](research.md).
+[research notes](research/README.md).
 
 ## QA triage evaluation
 
@@ -37,7 +37,7 @@ listening outcomes are pending; the default repair policy remains unchanged.
 
 Short-line candidates are implemented and remain optional. The listening trial
 did not establish a benefit worth broader use. Revisit only for specific failures
-that normal QA and rewording cannot resolve; see [research finding 23](research.md).
+that normal QA and rewording cannot resolve; see [research finding 23](research/quality.md#finding-23).
 
 ## Later
 

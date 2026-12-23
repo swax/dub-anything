@@ -1,7 +1,7 @@
 # Chinese
 
 What differs when Chinese is the source. Read beside
-[directing.md](../directing.md) and [en.md](en.md). The code is
+[directing guide](../directing/README.md) and [en.md](en.md). The code is
 `scripts/dubbing/languages/zh.py`.
 
 ## As the source: Chinese → English
@@ -46,7 +46,7 @@ What differs when Chinese is the source. Read beside
 - **Per-line references stay on.** In the checked Mandarin sample, both
   versions passed per-line English QA. Keeping the actor's own line in the
   reference improved measured voice likeness and timing without weakening
-  the English (research.md, finding 20). The length estimates held as well.
+  the English ([finding 20](../research/languages.md#finding-20)). The length estimates held as well.
   There was too little speech per character to measure acting correlations;
   the listener still judges delivery and likeness. Detailed sample results
   stay in the ignored test report and work files.

@@ -1,6 +1,6 @@
 # Subtitles only
 
-Part of [directing a dub](../directing.md): read its file formats and workflow overview first.
+Part of [directing a dub](README.md): read its file formats and workflow overview first.
 
 `scripts/dub_anything.py new <video> --voices none [--source .. --target ..]
 [--signs ...]` makes a job that subtitles the video instead of dubbing it. Any

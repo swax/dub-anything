@@ -2,12 +2,27 @@
 
 The directing notes for each language, on what differs with it as the source
 and as the target, are beside this file: [ja.md](ja.md), [en.md](en.md),
-[es.md](es.md), [ko.md](ko.md), [zh.md](zh.md), [yue.md](yue.md). Read the job's two beside
-[directing.md](../directing.md).
+[es.md](es.md), [ko.md](ko.md), [zh.md](zh.md), [yue.md](yue.md). Read the job's two alongside the
+[directing guide](../directing/README.md).
 
-The scripts dub the pairs listed in `PAIRS` (`scripts/dubbing/languages/__init__.py`):
-Japanese → English, Spanish → English, Korean → English, Chinese (Mandarin) →
-English, English → Japanese, English → Spanish, and English → Cantonese.
+## Supported dubs
+
+The [language registry](../../scripts/dubbing/languages/__init__.py) records
+the tested pairs in `PAIRS`. The last column says whether each line normally
+uses the original performance as a voice reference.
+
+| Source | Target | Direction | `line_ref` |
+|---|---|---|---|
+| `ja` | `en` | Japanese → English | yes |
+| `es` | `en` | Spanish → English | yes |
+| `ko` | `en` | Korean → English | yes |
+| `zh` | `en` | Chinese (Mandarin) → English | yes |
+| `en` | `ja` | English → Japanese | no |
+| `en` | `es` | English → Spanish | yes |
+| `en` | `yue` | English → Cantonese | yes |
+
+For [subtitles only](../directing/subtitles.md), choose any two languages with modules.
+
 What they know about a language is in one module, `scripts/dubbing/languages/<code>.py`,
 named for its ISO 639-1 code, or its ISO 639-3 code when it has no two-letter
 one (`yue`). A file with a longer name there is a helper, not a language. What
@@ -70,14 +85,13 @@ needs no module: its English name and ISO 639-2 code go in `OTHERS`.
 ## A pair's entry
 
 `PAIRS[(source, target)]` records what was measured for the pair
-([research.md](../research.md)):
+([research notes](../research/README.md)):
 
-- `line_ref`: whether the pair's lines render with per-line references (the
-  voice's clips, then the actor's own original of the line) unless the script
-  says otherwise. They help where the original doesn't carry its accent into
-  the dub, so they're on into English from Japanese, Spanish, Korean and Chinese and
-  from English into Spanish, and off from English into Japanese (findings 16
-  to 20).
+The [pair table](#supported-dubs) shows the default for `line_ref`.
+The script can override it. [Per-line references](../directing/references.md)
+help where the original performance carries over without an unwanted accent.
+The `ref_prefix` setting controls whether the speaker's clips precede the
+original. See [findings 16–21](../research/languages.md) for the comparisons.
 
 A pair goes into `PAIRS` once a video has been dubbed in it end to end and
 checked. `dub.py prep`, `dub_anything.py new` and `deliver.py` refuse any pair that
@@ -110,7 +124,8 @@ isn't there.
    with per-line references, once without. Measure both as findings 16 to 19
    did (`eval/score.py`, `eval/timing.py`): Whisper's confidence that the takes are in the target language, how
    closely they follow the actors' delivery, voice likeness, and timing.
-   Record the result as a finding and add the pair to `PAIRS`. Check that
+   Record a [research finding](../research/languages.md), link it from the
+   [index](../research/README.md) and update `PAIRS` and the [table](#supported-dubs). Check that
    OmniVoice's length rule holds for the pair too (`fit.py` against the rendered
    takes).
 3. **What the tools can't do yet.** The OCR for burned-in captions and signs

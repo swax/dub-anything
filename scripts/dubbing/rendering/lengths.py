@@ -183,7 +183,7 @@ def _ref_frames(path, mtime, gain=False):
     the edges trimmed. OmniVoice first raises a clip quieter than QUIET_RMS to it,
     which only `gain` does here: on a quiet clip more of it then survives the
     trim, and its takes come out longer. Leaving that out predicts most takes
-    better (docs/research.md, 27), but a quiet clip's take can then run a second
+    better (docs/research/timing.md#finding-27), but a quiet clip's take can then run a second
     past the estimate, so the first take's guard covers both (first_take_bound)."""
     import soundfile as sf
     import torch

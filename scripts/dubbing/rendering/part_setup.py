@@ -177,7 +177,7 @@ def separate(name, job_id):
     try:
         subprocess.run(gpu.separate_command() + [name, "--job", job_id], cwd=ROOT, check=True)
     except OSError:
-        raise SystemExit("separating the voices needs uv on PATH (see AGENTS.md)") from None
+        raise SystemExit("separating the voices needs uv on PATH (see docs/setup/environments.md)") from None
     r = requests.post(
         f"{client.API}/dub/stems/{job_id}", json={"vocals": "vocals.wav", "no_vocals": "no_vocals.wav"}, timeout=120
     )

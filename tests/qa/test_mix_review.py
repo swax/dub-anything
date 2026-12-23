@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "scripts"))
-import mix_review as mix
+from dubbing.qa import mix_review as mix
 
 
 class MixReviewTests(unittest.TestCase):

@@ -13,7 +13,7 @@ import numpy as np
 import soundfile as sf
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
-import check
+from dubbing.qa import check
 from dubbing import core
 from dubbing.casting import references
 

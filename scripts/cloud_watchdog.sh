@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Dead man's switch for a rented Vast.ai box (docs/cloud.md). It stops the box,
+# Dead man's switch for a rented Vast.ai box (docs/cloud/recovery.md). It stops the box,
 # keeping its disk, when nobody has been connected and nothing has run for a
 # while: a box whose director went away (a PC shut down or asleep, a session
 # that ended) stops billing for its GPU, and the job on it survives.

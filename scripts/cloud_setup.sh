@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Set up a rented Linux NVIDIA box (an Ubuntu image, running as root) for Dub
-# Anything, following docs/setup.md's Linux path. docs/cloud.md says how to rent
-# the box and what comes after. Safe to re-run: each step skips what is done.
+# Anything, following docs/setup/linux.md. See docs/cloud/README.md for rental
+# and handover. Safe to re-run: each step skips what is done.
 #
 #   bash cloud_setup.sh              # actor's voice only
 #   bash cloud_setup.sh --american   # also IndexTTS 2.5 + Chatterbox (~15 GB more)
@@ -9,11 +9,11 @@
 #   bash cloud_setup.sh --accept-terms k2-fsa/OmniVoice=v2:<fingerprint>
 #     records the user's acceptance of a model's terms, only if the box shows
 #     those exact terms (that fingerprint); pass it only when the user has said
-#     yes to them for this box (docs/cloud.md, "What the user does").
+#     yes to them for this box (docs/cloud/README.md, "What the user does").
 #
-# pyannote (speaker diarisation) needs a Hugging Face read token on the box, at
-# ~/.cache/huggingface/token: copy the user's token file there before running
-# this (docs/cloud.md), or have the user type one in:
+# A complete pyannote model cache needs no token. For a gated download, see
+# docs/cloud/provisioning.md. With permission, copy the read token file to
+# ~/.cache/huggingface/token or have the user sign in:
 #   /workspace/dub-anything/vendor/VoiceStudio/.venv/bin/hf auth login
 # then run this script again to install and select it.
 #
@@ -21,7 +21,7 @@
 # and nothing runs, if the rental's startup script has not started it already.
 #
 # A user may save acceptance for subsequent rentals by copying their own
-# model-terms.txt beside this script. See docs/cloud.md for its format.
+# model-terms.txt beside this script. See docs/cloud/README.md for its format.
 set -euo pipefail
 
 # Resolve the optional file beside the uploaded script before changing into
@@ -85,7 +85,7 @@ git pull --ff-only
 git config core.hooksPath .githooks
 git config blame.ignoreRevsFile .git-blame-ignore-revs
 
-say "Watchdog: stops this box when it is left alone (docs/cloud.md)"
+say "Watchdog: stops this box when it is left alone (docs/cloud/README.md)"
 bash scripts/cloud_watchdog.sh
 
 say "Python environments"
@@ -146,7 +146,7 @@ if pyannote_installed; then
     -d '{"tier":"quality","family":"asr"}' > /dev/null && echo "ASR profile: quality"
 else
   echo "The pyannote bundle is incomplete. Restore the installed model caches or use"
-  echo "a Hugging Face login with access to pyannote (docs/cloud.md), then rerun setup."
+  echo "a Hugging Face login with access to pyannote (docs/cloud/README.md), then rerun setup."
 fi
 
 if (( AMERICAN )); then
@@ -188,7 +188,7 @@ done
 RENDERS_WITH=(k2-fsa/OmniVoice)  # the actor's voice
 for repo in "${RENDERS_WITH[@]}"; do
   curl -fsS "$API/models/licenses/acceptance/$repo" | grep -q '"state":"accepted"\|"state":"not_required"' ||
-    echo "$repo still needs the user's acceptance before anything renders (docs/cloud.md)"
+    echo "$repo still needs the user's acceptance before anything renders (docs/cloud/README.md)"
 done
 
 say "Done"

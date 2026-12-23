@@ -1,6 +1,6 @@
 # QA
 
-Part of [directing a dub](../directing.md): read its file formats and workflow overview first.
+Part of [directing a dub](README.md): read its file formats and workflow overview first.
 
 ## 5. QA
 
@@ -109,7 +109,7 @@ older final jobs without these receipts stay unchanged until reopened or revised
   first parts a 34-line check after a round heard one take, and one after a
   re-mix took 5 s instead of about 50-200 s per check before. A line that
   fails on its fresh take too is *settled*: it gets no more rolls (later
-  rounds almost never fixed one, [research.md](../research.md), finding 22) and
+  rounds almost never fixed one, [finding 22](../research/quality.md#finding-22)) and
   goes to the report for rewording or the listener. In the
   `"american"` voice most flags come from the conversion rather than from
   IndexTTS, so when IndexTTS's own take of a flagged line says it right,

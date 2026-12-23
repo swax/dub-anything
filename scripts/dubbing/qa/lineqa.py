@@ -315,7 +315,7 @@ def check(name, ear, show_all, reroll, only=None, observations=None):
 RECONVERTS = 2  # conversions of one IndexTTS take tried again before it gets a fresh take
 # Takes of a flagged line that fail QA before it stops being re-rolled (0: re-roll
 # every round). On two films the first fresh take cleared most real glitches and
-# later rounds almost none (docs/research.md, "Settling QA flags").
+# later rounds almost none (docs/research/quality.md#finding-22).
 SETTLE_TAKES = 2
 
 

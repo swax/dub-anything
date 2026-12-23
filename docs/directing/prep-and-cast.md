@@ -1,6 +1,6 @@
 # Prep, draft and cast
 
-Part of [directing a dub](../directing.md): read its file formats and workflow overview first.
+Part of [directing a dub](README.md): read its file formats and workflow overview first.
 
 ## 1. Prep and draft
 
@@ -75,6 +75,8 @@ voices with `separate.py` (Mel-Band Roformer), attaches those stems to the job,
 and only then has VoiceStudio transcribe and diarize them. It prints Whisper's
 rough transcript and switches VoiceStudio to pyannote when it's installed.
 
+### Frame extraction and separation
+
 In a sandbox, FFmpeg may be unable to write to Python's temporary directory even
 when Python can create it. If frame extraction reports a permission error, set
 `TEMP` and `TMP` to an existing, writable folder inside `work/` before running
@@ -84,7 +86,7 @@ is different from a timestamp past the video's end.
 Residual music in the vocals can affect clones, transcripts, register
 measurements and level matching. To compare another separator model, run
 `scripts/separate.py episode-01 --model <model>` (its own environment; see
-AGENTS.md) before drafting and building voices. Parts prepped before prep
+[tool environments](../setup/environments.md)) before drafting and building voices. Parts prepped before prep
 separated them may still have VoiceStudio's htdemucs stems; `--restore` puts
 those back. Changing stems under approved takes also changes their background
 and level measurements. An American-voice copy shares its part's stems by hard
@@ -121,11 +123,13 @@ Keep source excerpts in the job's `NOTES.md`.
 faster-whisper models. Compare recognisers on your own corrected samples;
 confidence alone does not prove that a transcription is right.
 
+### Second opinions and captions
+
 `scripts/second.py <clip>` compares ReazonSpeech and SenseVoice with the draft and
 flags lines where both disagree with Whisper (for English speech, Parakeet and
 SenseVoice; for Spanish, Parakeet v3 and Canary; for Korean, k2's Korean Zipformer
 and SenseVoice; for Chinese, Zipformer CTC and SenseVoice). Re-listen with `asr_words.py`
-and decide from context. It needs its own environment (see AGENTS.md).
+and decide from context. It needs its own environment (see [tool environments](../setup/environments.md)).
 
 Some recordings have the broadcaster's closed captions burned into the
 picture. They are the best transcript there is: the exact words, the names

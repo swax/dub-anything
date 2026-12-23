@@ -96,7 +96,7 @@ class PartRender(planning.RenderPlan):
                 env={**os.environ, "HF_HUB_CACHE": HF_CACHE},
             )
         except OSError:  # not found; in WSL, whose PATH has Windows folders it can't search, permission denied
-            raise SystemExit("voice conversion needs uv on PATH (see AGENTS.md)")
+            raise SystemExit("voice conversion needs uv on PATH (see docs/setup/environments.md)")
         for p in todo:
             self.converted[p["id"]] = take_fingerprint(p["out"])
         save_json(self.converted_path, self.converted)

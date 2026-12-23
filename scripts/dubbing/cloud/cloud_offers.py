@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Vast.ai offers that fit a dub, cheapest first, with where each host really is.
 
-    python scripts/cloud_offers.py                 # the spec in docs/cloud.md
+    python scripts/cloud_offers.py                 # the spec in docs/cloud/provisioning.md
     python scripts/cloud_offers.py --max-price 0.40 --top 20
 
 A listing's location is the host's word. One listed in the United States had
@@ -11,7 +11,7 @@ a fifth of the advertised speed. So this looks up each offer's public address
 (ipinfo.io, no account needed) and marks the offers whose address is in another
 country than the listing, or in one where Hugging Face is blocked. Rent only
 from the rest, and still time a download on the box before uploading to it
-(docs/cloud.md, "Choose and rent").
+(docs/cloud/provisioning.md, "Choose and rent").
 
 Needs the `vastai` CLI (`uv tool install vastai`). Searching works without the
 API key. Standard library only, so any Python 3.9 or later runs it.

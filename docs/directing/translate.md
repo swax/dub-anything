@@ -1,8 +1,10 @@
 # Translate and time
 
-Part of [directing a dub](../directing.md): read its file formats and workflow overview first.
+Part of [directing a dub](README.md): read its file formats and workflow overview first.
 
 ## 3. Translate and time
+
+### Meaning and windows
 
 - **Translate for meaning, in the character's voice**, not word for word. Keep
   running jokes and motifs consistent across a show, and record the choices in
@@ -32,6 +34,9 @@ Part of [directing a dub](../directing.md): read its file formats and workflow o
   clean however they are bounded, and their reference clips have to be cut by
   loudness too. Dialogue heard from a distance, 15-20 dB below the scene's
   other voices, is better kept original with captions.
+
+### Pauses and handoffs
+
 - **Split long lines at the actor's pauses** so the English lands where the lips
   move. Write each piece so it stands on its own. A take whose text starts
   mid-sentence ("goes well with the rice") can come out with a subject added
@@ -67,6 +72,9 @@ Part of [directing a dub](../directing.md): read its file formats and workflow o
   the foreground may be listening to someone behind them. If the disputed
   phrase also supplied a voice reference, check its clip list when correcting
   the assignment. The draft scores reflect the cast when the draft was made.
+
+### Estimate pace and length
+
 - **Size the text:** each clone follows its actor's pace, from about 8 to 16
   letters per second. Short lines cost more than their length suggests: even
   "Really?" takes 0.8–1.2 s. `scripts/fit.py <clip>` computes the length
@@ -128,6 +136,9 @@ Part of [directing a dub](../directing.md): read its file formats and workflow o
   original, so a line the actor says quickly, dense in kanji, comes out fast in
   English, and one said slowly comes out slow. The same English can take very
   different times on two lines of one character; `fit.py` accounts for this.
+
+### Language switches, narration and names
+
 - **Keep what's already in the target language.** If characters speak English in
   the original, leave it and caption it. `draft.py` tags such lines
   `[English]`; `scripts/asr_words.py <clip> t0 t1 --lang en` re-listens to them.
@@ -148,6 +159,9 @@ Part of [directing a dub](../directing.md): read its file formats and workflow o
   per-take QA use the spoken text. Previews and delivered subtitles use the
   display spelling. A separate `text_us` replaces both for the American voice.
   A subtitle-only edit changes delivery without regenerating speech.
+
+### Text in the picture
+
 - **Translate the text in the picture the viewer needs** (`"signs"`, with
   `scripts/dub_anything.py new --signs` or by hand): title cards and disclaimers, the
   labels of a diagram the narration explains, a letter or a screen a character
