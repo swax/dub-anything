@@ -146,7 +146,16 @@ def preview(work, video, w, h, which=None, target=None):
     ]
     out = bulk_of(work) / "signs"
     out.mkdir(parents=True, exist_ok=True)
-    ass.write(out / "preview.ass", w, h, dialogue, signs, lang=tgt, subtitle_layout=script.get("subtitle_layout", []))
+    ass.write(
+        out / "preview.ass",
+        w,
+        h,
+        dialogue,
+        signs,
+        lang=tgt,
+        subtitle_layout=script.get("subtitle_layout", []),
+        burned=load_json(work / "subs.json", {}).get("events", []),
+    )
     tiles = []
     for k, s in pick:
         t = (s["start"] + s["end"]) / 2

@@ -12,8 +12,8 @@ single prepped clip. --voice american assembles the parts' American renders
     any text subtitle tracks already in the source, and any --sub files
     (timed to the source video)
 plus sidecar .srt files named for their language (.en.srt, .ja.srt), and when
-any part has "signs" (translations of text in the picture) or "subtitle_layout",
-the styled track of the dub's language (.en.ass, or .ja.ass). With signs, it
+any part has "signs" (translations of text in the picture), "subtitle_layout" or
+burned-in captions that subs.py read, the styled track of the dub's language (.en.ass, or .ja.ass). With signs, it
 also writes the signs alone, .signs.ass (see ass.py). The languages are the
 parts' audio-prep or text-scan metadata, and the track names theirs (TITLES in languages/<code>.py).
 Output defaults to the parts' `dubbed` folder.
@@ -152,12 +152,13 @@ class Tracks:
     original: list
     signs: list
     layout: list
+    burned: list
 
 
 def collect_tracks(source, parts, src, tgt, subtitles_only):
     """Translate part-local times to the selected range before computing reading linger."""
     t0, t1 = parts[0]["start"], parts[-1]["end"]
-    dubs, dubbed, original, signs, subtitle_layout = [], [], [], [], []
+    dubs, dubbed, original, signs, subtitle_layout, burned = [], [], [], [], [], []
     audio_chains = []
     for p in parts:
         # A part left as it is needs no prep: its own file stands in for the job's.
@@ -181,9 +182,12 @@ def collect_tracks(source, parts, src, tgt, subtitles_only):
         subtitle_layout += [
             {**s, "start": s["start"] + off, "end": s["end"] + off} for s in script.get("subtitle_layout", [])
         ]
+        # Captions burned into the picture, which the subtitles keep clear of.
+        shown = load_json(part_dir(p["name"]) / "subs.json", {}).get("events", [])
+        burned += [{**e, "start": e["start"] + off, "end": e["end"] + off} for e in shown]
 
     dubbed, original = subtitles.timed(dubbed, tgt, t1 - t0), subtitles.timed(original, src, t1 - t0)
-    return Tracks(dubs, audio_chains, dubbed, original, signs, subtitle_layout)
+    return Tracks(dubs, audio_chains, dubbed, original, signs, subtitle_layout, burned)
 
 
 def write_subtitles(source, out, src, tgt, tracks, subtitles_only):
@@ -200,9 +204,18 @@ def write_subtitles(source, out, src, tgt, tracks, subtitles_only):
             write_srt(srt, cues)
             subs.append((srt, ISO3[lang], LANGUAGES[lang].NATIVE, 0.0))
     styled = [out.with_suffix(f".{tgt}.ass"), out.with_suffix(".signs.ass")]
-    if signs or subtitle_layout:
+    if signs or subtitle_layout or tracks.burned:
         video = next(s for s in probe(source)["streams"] if s["codec_type"] == "video")
-        ass.write(styled[0], video["width"], video["height"], dubbed, signs, lang=tgt, subtitle_layout=subtitle_layout)
+        ass.write(
+            styled[0],
+            video["width"],
+            video["height"],
+            dubbed,
+            signs,
+            lang=tgt,
+            subtitle_layout=subtitle_layout,
+            burned=tracks.burned,
+        )
         if signs and not subtitles_only:  # the signs alone are for watching a dub with subtitles off
             ass.write(styled[1], video["width"], video["height"], (), signs, lang=tgt)
         else:

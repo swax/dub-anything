@@ -24,7 +24,10 @@ optionally
            the picture's), for a long text over a page or a panel
   "boxed": true puts the text on a dark box, for text over busy writing
 A line of dialogue that would cover a sign shown with it moves to the top,
-if the top is clear. Explicit subtitle_layout entries {start, end, top} override
+if the top is clear. Captions burned into the picture (subs.py's subs.json) count
+too: when they fill the usual place under most lines, the subtitles live at the
+top and leave it where a caption or a sign is, so they don't jump from line to
+line. Explicit subtitle_layout entries {start, end, top} override
 that choice: top is the top-centre anchor as a fraction of the picture's height.
 Optional left and right picture-width fractions centre and wrap the cue between them.
 """
@@ -37,6 +40,8 @@ from dubbing.languages import LANGUAGES
 
 DIALOGUE_SIZE = 0.054  # of the picture's height
 SIGN_SIZE = 0.042
+BURNED_LINE = 0.05  # half the height of a burned-in caption's line, with its box
+BURNED_SLOTS = (0.17, 0.6, 0.45, 0.3)  # tops to try when captions or signs fill the top and the bottom
 PLACES = {"over": 5, "above": 2, "below": 8, "left": 6, "right": 4, "page": 7}
 
 
@@ -262,20 +267,56 @@ def sign_event(sign, w, h):
     return f"Dialogue: 1,{ass_time(sign['start'])},{ass_time(sign['end'])},{style},,{ml},{mr},0,,{{{tags}}}{text}"
 
 
-def write(path, w, h, dialogue=(), signs=(), lang="en", subtitle_layout=()):
+def burned_rects(events, w, h):
+    """[(start, end, [rect])] of subs.json's caption events: a band across the
+    picture, since only a caption's centre is recorded."""
+    return [
+        (e["start"], e["end"], [(0, (e["y"] - BURNED_LINE) * h, w, (e["y"] + BURNED_LINE) * h)])
+        for e in events
+        if finite(e.get("y"))
+    ]
+
+
+def placements(dialogue, w, h, signs, burned):
+    """The tag that places each line of dialogue clear of the signs and burned-in captions shown with it."""
+    near = [[r for y, z, rs in signs + burned if min(b, z) - max(a, y) > 0.05 for r in rs] for a, b, _ in dialogue]
+
+    def clear(text, rects, top):
+        return not any(meets(dialogue_rect(text, w, h, top=top), r) for r in rects)
+
+    def slot(text, rects):
+        x0, y0, x1, y1 = dialogue_rect(text, w, h, top=True)
+        for top in BURNED_SLOTS:
+            if not any(meets((x0, top * h, x1, top * h + y1 - y0), r) for r in rects):
+                return f"{{\\an8\\pos({w / 2:.0f},{top * h:.0f})}}"
+        return ""
+
+    captioned = [any(min(b, z) - max(a, y) > 0.05 for y, z, _ in burned) for a, b, _ in dialogue]
+    covered = sum(c and not clear(t, rects, False) for c, (_, _, t), rects in zip(captioned, dialogue, near))
+    home_top = covered * 2 > len(dialogue)
+    tags = []
+    for (_, _, text), rects, captions in zip(dialogue, near, captioned):
+        bottom, top = clear(text, rects, False), clear(text, rects, True)
+        if top and (home_top or not bottom):
+            tags.append("{\\an8}")
+        elif bottom or not captions:
+            tags.append("")
+        else:
+            tags.append(slot(text, rects))
+    return tags
+
+
+def write(path, w, h, dialogue=(), signs=(), lang="en", subtitle_layout=(), burned=()):
     """dialogue: [(start, end, text)]; signs: sign dicts in the file's time; lang:
-    the language they're in. A line of dialogue that would cover a sign shown with
-    it moves to the top, if the top is clear. Timed subtitle_layout entries
+    the language they're in; burned: subs.json events in the file's time. A line of
+    dialogue that would cover a sign or a burned-in caption shown with it moves
+    where it is clear (placements). Timed subtitle_layout entries
     override that placement for intersecting cues; the last matching entry wins.
     Apply these to the cues after their reading time has been extended."""
+    dialogue = list(dialogue)
     rects = [(s["start"], s["end"], sign_rects(s, w, h)) for s in signs]
     events = []
-    for a, b, t in dialogue:
-        near = [r for y, z, rs in rects if min(b, z) - max(a, y) > 0.05 for r in rs]
-        up = any(meets(dialogue_rect(t, w, h), r) for r in near) and not any(
-            meets(dialogue_rect(t, w, h, top=True), r) for r in near
-        )
-        tags = "{\\an8}" if up else ""
+    for (a, b, t), tags in zip(dialogue, placements(dialogue, w, h, rects, burned_rects(burned, w, h))):
         ml, mr = 0, 0
         explicit = next((s for s in reversed(subtitle_layout) if min(b, s["end"]) > max(a, s["start"])), None)
         if explicit is not None:

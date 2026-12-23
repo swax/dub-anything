@@ -10,10 +10,10 @@ from dubbing.subtitles import ass
 
 
 class DialogueLayoutTests(unittest.TestCase):
-    def events(self, dialogue, signs=(), layout=()):
+    def events(self, dialogue, signs=(), layout=(), burned=()):
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "subtitles.ass"
-            ass.write(path, 1000, 1000, dialogue, signs, subtitle_layout=layout)
+            ass.write(path, 1000, 1000, dialogue, signs, subtitle_layout=layout, burned=burned)
             return [l for l in path.read_text(encoding="utf-8-sig").splitlines() if l.startswith("Dialogue: 0,")]
 
     def test_defaults_and_automatic_sign_avoidance_are_unchanged(self):
@@ -41,6 +41,27 @@ class DialogueLayoutTests(unittest.TestCase):
         layout = [{"start": 0, "end": 1, "top": 0.6, "left": 0.65, "right": 0.95}]
         (event,) = self.events([(0, 1, "A lyric beside the credits.")], layout=layout)
         self.assertIn(",Dialogue,,650,50,0,,{\\an8\\pos(800,600)}", event)
+
+    def test_burned_captions_move_the_lines_they_would_cover(self):
+        cues = [(0, 2, "Before."), (2, 4, "With it."), (4, 6, "After."), (6, 8, "Later.")]
+        events = self.events(cues, burned=[{"start": 2, "end": 4, "y": 0.89}])
+        self.assertEqual([e.split(",,0,,")[-1].split(",,")[-1] for e in events][1], "{\\an8}With it.")
+        self.assertTrue(all("{" not in event for i, event in enumerate(events) if i != 1))
+
+    def test_a_captioned_film_keeps_its_subtitles_at_the_top(self):
+        spans = [(0, 4, 0.89), (6, 8, 0.08), (8, 10, 0.9), (8, 10, 0.08)]
+        burned = [{"start": a, "end": b, "y": y} for a, b, y in spans]
+        cues = [(0, 2, "One."), (2, 4, "Two."), (4, 6, "Uncaptioned."), (6, 8, "Captioned above."), (8, 10, "Both.")]
+        *home, above, both = self.events(cues, burned=burned)
+        for event in home:
+            self.assertIn("{\\an8}", event)
+        self.assertTrue(above.endswith(",,Captioned above."))
+        self.assertTrue(both.endswith("{\\an8\\pos(500,170)}Both."))
+
+    def test_explicit_layout_overrides_burned_captions(self):
+        layout, burned = [{"start": 0, "end": 2, "top": 0.5}], [{"start": 0, "end": 2, "y": 0.9}]
+        (event,) = self.events([(0, 2, "Hello.")], layout=layout, burned=burned)
+        self.assertTrue(event.endswith("{\\an8\\pos(500,500)}Hello."))
 
 
 class SignMotionTests(unittest.TestCase):
