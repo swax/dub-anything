@@ -58,6 +58,11 @@ class DialogueLayoutTests(unittest.TestCase):
         self.assertTrue(above.endswith(",,Captioned above."))
         self.assertTrue(both.endswith("{\\an8\\pos(500,170)}Both."))
 
+    def test_a_crowded_picture_takes_the_place_covered_for_the_shortest_time(self):
+        rows = [{"start": 0, "end": 4, "y": y / 100} for y in range(15, 100, 5)]
+        (event,) = self.events([(0, 4, "Hello.")], burned=[*rows, {"start": 0, "end": 1, "y": 0.06}])
+        self.assertTrue(event.endswith("{\\an8}Hello."))
+
     def test_explicit_layout_overrides_burned_captions(self):
         layout, burned = [{"start": 0, "end": 2, "top": 0.5}], [{"start": 0, "end": 2, "y": 0.9}]
         (event,) = self.events([(0, 2, "Hello.")], layout=layout, burned=burned)

@@ -278,31 +278,34 @@ def burned_rects(events, w, h):
 
 
 def placements(dialogue, w, h, signs, burned):
-    """The tag that places each line of dialogue clear of the signs and burned-in captions shown with it."""
-    near = [[r for y, z, rs in signs + burned if min(b, z) - max(a, y) > 0.05 for r in rs] for a, b, _ in dialogue]
-
-    def clear(text, rects, top):
-        return not any(meets(dialogue_rect(text, w, h, top=top), r) for r in rects)
-
-    def slot(text, rects):
-        x0, y0, x1, y1 = dialogue_rect(text, w, h, top=True)
-        for top in BURNED_SLOTS:
-            if not any(meets((x0, top * h, x1, top * h + y1 - y0), r) for r in rects):
-                return f"{{\\an8\\pos({w / 2:.0f},{top * h:.0f})}}"
-        return ""
-
+    """The tag that places each line of dialogue clear of the signs and burned-in
+    captions shown with it, or where it covers them for the shortest time."""
+    near = [
+        [(min(b, z) - max(a, y), r) for y, z, rs in signs + burned if min(b, z) - max(a, y) > 0.05 for r in rs]
+        for a, b, _ in dialogue
+    ]
     captioned = [any(min(b, z) - max(a, y) > 0.05 for y, z, _ in burned) for a, b, _ in dialogue]
-    covered = sum(c and not clear(t, rects, False) for c, (_, _, t), rects in zip(captioned, dialogue, near))
-    home_top = covered * 2 > len(dialogue)
+
+    def covered(rect, rects):
+        return sum(shown for shown, r in rects if meets(rect, r))
+
+    def places(text, slots):
+        """{tag: rect}: the bottom, the top and, beside a burned-in caption, the places between."""
+        x0, y0, x1, y1 = top = dialogue_rect(text, w, h, top=True)
+        out = {"": dialogue_rect(text, w, h), "{\\an8}": top}
+        for y in slots:
+            out[f"{{\\an8\\pos({w / 2:.0f},{y * h:.0f})}}"] = (x0, y * h, x1, y * h + y1 - y0)
+        return out
+
+    under = sum(
+        c and covered(dialogue_rect(t, w, h), rects) > 0 for c, (_, _, t), rects in zip(captioned, dialogue, near)
+    )
+    home = "{\\an8}" if under * 2 > len(dialogue) else ""
     tags = []
     for (_, _, text), rects, captions in zip(dialogue, near, captioned):
-        bottom, top = clear(text, rects, False), clear(text, rects, True)
-        if top and (home_top or not bottom):
-            tags.append("{\\an8}")
-        elif bottom or not captions:
-            tags.append("")
-        else:
-            tags.append(slot(text, rects))
+        cost = {tag: covered(rect, rects) for tag, rect in places(text, BURNED_SLOTS if captions else ()).items()}
+        # The first of the best, in this order: the usual place, the other one, those between.
+        tags.append(min(cost, key=lambda tag: (cost[tag], tag != home)))
     return tags
 
 
