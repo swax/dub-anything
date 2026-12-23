@@ -153,8 +153,48 @@ def snap(p, spans, duration):
     return p
 
 
+def without_repeated_words(phrases):
+    """Drop single-word recoveries already heard at the same time in another pass.
+
+    Adjacent gap searches include context. A repeated fragment can snap onto
+    the next onset or cut a whole sentence down to its first syllable. Compare
+    the original word times before trimming any windows to their neighbours.
+    """
+
+    def fragment(p):
+        return p.get("recovered") and len(p.get("words", ())) == 1
+
+    def key(p, word):
+        return p.get("lang"), word.strip().rstrip(".,!?。、！？")
+
+    # Prefer full-pass evidence and complete phrases over an isolated recovery.
+    seen = {}
+    for p in phrases:
+        if not fragment(p):
+            for a, b, word in p.get("words", ()):
+                seen.setdefault(key(p, word), []).append((a, b))
+
+    keep = []
+    for p in phrases:
+        if fragment(p):
+            ((start, end, word),) = p["words"]
+            times = seen.setdefault(key(p, word), [])
+            # Require at least half of both words to coincide. A real repeat
+            # can have the same text and even snap to the same VAD onset.
+            if (
+                key(p, word)[1]
+                and end > start
+                and any(2 * (min(end, b) - max(start, a)) >= max(end - start, b - a) for a, b in times)
+            ):
+                continue
+            times.append((start, end))
+        keep.append(p)
+    return keep
+
+
 def settle(phrases):
     """Time order, no overlaps."""
+    phrases = without_repeated_words(phrases)
     phrases.sort(key=lambda p: p["start"])
     for a, b in zip(phrases, phrases[1:]):
         a["end"] = min(a["end"], b["start"])

@@ -119,6 +119,12 @@ focused pass often gets what the full pass missed. Correct remaining errors
 using surrounding dialogue, on-screen text and consistent terminology.
 Keep source excerpts in the job's `NOTES.md`.
 
+If a draft gives a whole sentence only a fraction of a second, compare its
+`words` with the neighbouring phrases. A focused pass can recover a word
+already present in the sentence. The draft filters single-word recoveries
+that match the same word at the same time. Two calls with distinct word
+times can still snap to one onset. Listen for both before timing them.
+
 `scripts/draft.py --model` and `scripts/asr_words.py --model` accept
 faster-whisper models. Compare recognisers on your own corrected samples;
 confidence alone does not prove that a transcription is right.
