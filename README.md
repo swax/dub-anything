@@ -5,7 +5,9 @@ the original music and sound effects intact. An AI coding agent directs the dub 
 line. Processing can run on your computer or on a rented GPU.
 
 You give it a video file and target language. The verified dub replaces that
-file in your library as `my-video.mkv`. Every dub uses Matroska so subtitles
+file in your library as `my-video (dubbed).mkv`. The filename keeps the title
+and year and drops trailing labels such as `(4K Remaster)`.
+Every dub uses Matroska so subtitles
 can be positioned on screen. The dub plays by default, the original audio is
 one track away, and subtitles in both languages are included. The file's
 [metadata](docs/directing/package.md#deliver-the-assembled-tracks) identifies

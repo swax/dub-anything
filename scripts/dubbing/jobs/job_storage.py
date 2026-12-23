@@ -12,6 +12,7 @@ import time
 
 from dubbing import core
 from dubbing.fileops import exclusive_lock, file_sha256
+from dubbing.media.deliver import SUFFIX, delivered_name
 
 
 class PublicationConflict(Exception):
@@ -19,7 +20,7 @@ class PublicationConflict(Exception):
 
 
 def publish(job, delivered, earlier):
-    """Check every destination, stage and verify each copy, then retire a changed container."""
+    """Check every destination, stage and verify each copy, then retire the old name."""
     with exclusive_lock(core.WORK / "publish.lock"):
         return _publish(job, pathlib.Path(delivered), earlier)
 
@@ -29,17 +30,21 @@ def _publish(job, delivered, earlier):
     folder = original.parent
     # Only new dub jobs have a fingerprint of the library input from intake.
     intake = job.get("original_sha256")
-    video = folder / delivered.name
-    if intake:
-        video = (
-            original if original.suffix.lower() == delivered.suffix.lower() else original.with_suffix(delivered.suffix)
-        )
+    video = delivered_name(original) if intake else folder / delivered.name
     sidecars = sorted(
         f
         for f in delivered.parent.iterdir()
         if f != delivered and f.name.startswith(delivered.stem + ".") and (not intake or f.suffix in {".srt", ".ass"})
     )
     before = {pathlib.Path(f["path"]): f["sha256"] for f in (earlier or {}).get("files", [])}
+    if intake and earlier and earlier.get("path") and not original.exists():
+        # Earlier versions kept the input stem, sometimes including a remaster
+        # label. Only retire a prior name in this folder with a receipt for it.
+        previous = pathlib.Path(earlier["path"])
+        old_names = {original.with_suffix(".mkv"), original.with_name(original.stem + SUFFIX + ".mkv")}
+        if previous != video and previous in old_names and previous in before:
+            original = previous
+            intake = before[previous]
     if intake:
         before.setdefault(original, intake)
 
@@ -80,7 +85,7 @@ def _publish(job, delivered, earlier):
                 tmp.unlink(missing_ok=True)
         files.append({"path": str(target), "sha256": digest, "size": target.stat().st_size})
     if remove_original and original.exists():
-        # The container changed. Both paths must still match before retiring the input.
+        # Both paths must still match before retiring the input, even for MKV to MKV.
         source_stat = original.stat()
         already_published(original, intake)
         if file_sha256(video) != files[0]["sha256"]:

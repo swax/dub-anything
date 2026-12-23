@@ -54,7 +54,7 @@ source copy** for stream verification before library publication
 voice's English track first (the default voice's plays; with both, the actor's),
 then the source's own audio and subtitles untouched, with English subtitles per voice and
 the Japanese transcript. Every copied stream is checked against its input before
-the new file replaces that working copy, renamed `<name> (dubbed)`. Delivering again
+the new file replaces that working copy as `<title> (dubbed).mkv`. Delivering again
 replaces the dub tracks a "(dubbed)" file already has. `dub_anything.py` does both
 steps when every part is done.
 
@@ -86,19 +86,38 @@ Older files can have fewer tags. When adding tags to a finished dub, use
 its original date, commit and model records. Verify the streams, timing and
 new file hash, then update the publication receipt and report.
 
-**New dubs replace the library input with an MKV.** The runner stages the delivery under a
-hidden temporary name in the library folder, checks its SHA-256 and verifies
-that the library input still matches the intake hash or this job's previous
-delivery. For an MKV input it atomically replaces the original filename. For
-other containers, it publishes the MKV first, verifies the file
-there, then removes the old input. For example, `Film.mp4` becomes `Film.mkv`.
-A conflicting library file stops publication. A retry recognizes files already
-published by their hashes. Jobs created before intake hashes and subtitles-only
-jobs publish under their separate ` (dubbed)` or ` (subtitled)` names.
+### Library filenames
+
+Use `<title> (dubbed).mkv` for both local and cloud dubs. The
+[`delivered_name` helper](../../scripts/dubbing/media/deliver.py) works from
+the library input. It strips trailing remaster, restoration and format labels
+in parentheses or brackets and adds ` (dubbed)` exactly once. Keep years,
+original-language titles, readings and distinct cuts. Published sidecars share
+the finished movie's stem.
+
+| Library input | Published dub |
+|---|---|
+| `Film (1990) - 作品 (Digital Remaster).mp4` | `Film (1990) - 作品 (dubbed).mkv` |
+| `Film (4K Restoration).mkv` | `Film (dubbed).mkv` |
+| `Film (Director's Cut) (dubbed).mkv` | `Film (Director's Cut) (dubbed).mkv` |
+
+The runner stages the delivery under a hidden name in the library folder,
+checks its SHA-256 and verifies the input against the intake hash or this
+job's prior publication receipt. When the name changes, publish and verify
+the new path and recheck the old file before removing it. If the input already
+has the final name, replace it atomically. Stop on a changed source or a
+conflicting destination, including two editions that resolve to one title.
+
+Retries recognize published files by hash. When revising an older dub, the
+previous receipt can identify an unsuffixed MKV or a name that still has a
+remaster label. Preserve unrelated files. Jobs without intake hashes keep
+the source. Subtitles-only jobs still publish `<name> (subtitled).mkv` and an SRT.
 
 The final library path and SHA-256 are in `job.json` under
 `delivered.published` and in the report. Record both in the job's `NOTES.md`
 and link the library file at handover.
+
+### Check subtitles and playback
 
 When any part has `signs` or `subtitle_layout`, `assemble.py` also writes the
 English track styled (`.en.ass`: the dialogue, with each sign placed by its

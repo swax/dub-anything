@@ -109,8 +109,11 @@ and on what may be cloned or shared are final.
 Follow [packaging and cleanup](docs/directing/package.md). For a dub, verify
 the copied streams, metadata (Dub Anything build and commit, UTC date,
 languages, voices, directing and speech models) and hashes before publication.
-Deliver Matroska under the original basename. Record the library path and
-SHA-256 from `job.json` (`delivered.published`) in the job notes. Give the user
+Publish each dub as `<title> (dubbed).mkv` with the suffix exactly once.
+Keep the release year and original-language title. Drop trailing remaster,
+restoration and format labels using the [library naming rules](docs/directing/package.md#library-filenames).
+Use the local title even when the rental used a short name. Record the library
+path and SHA-256 from `job.json` (`delivered.published`) in the job notes. Give the user
 that path and a listen list in film time. Notify them if they may be away.
 
 Run `scripts/dub_anything.py cleanup <slug>` after verified delivery. Report the

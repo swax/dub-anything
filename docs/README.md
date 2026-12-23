@@ -34,7 +34,7 @@ The [agent instructions](../AGENTS.md) cover what to verify and when to involve 
 7. **Fit, mix and check.** Each take is re-timed to end where the actor stops,
    mixed over the original background, and transcribed back to catch garbled
    words.
-8. **Deliver** the verified MKV to your library. Video and audio are
+8. **Deliver** the verified [`<title> (dubbed).mkv`](directing/package.md#library-filenames) to your library. Video and audio are
    stream-copied, and each copied stream is checked before the file is replaced.
 
 <details>

@@ -19,8 +19,9 @@ A job (work/jobs/<slug>/job.json) is one source video, the language pair (Japane
 only) and the voices to dub it in ("both" plays the actor's voice by default),
 optionally casting from earlier jobs' voices too (--voices-from). The source is
 copied into bulk/media/source/ for packaging and hard-linked as bulk/media/<slug>.<ext>
-for splitting. For new dub jobs, publication replaces the library source after
-checking the delivery and the source by SHA-256. With --voices none the job subtitles the video instead of
+for splitting. For new dub jobs, publication replaces the library source with
+"<title> (dubbed).mkv" after checking both files by SHA-256. Trailing remaster
+and format labels are omitted. With --voices none the job subtitles the video instead of
 dubbing it: any two languages with a module (languages/), no VoiceStudio
 backend, nothing to render. Its parts are prepped from their audio alone
 (dub.py prep --subtitles-only), separated and drafted the same way; a part is

@@ -21,6 +21,30 @@ from dubbing.media import deliver, provenance
 from dubbing.subtitles import ass
 
 
+class DeliveryNameTests(unittest.TestCase):
+    def test_dubs_drop_only_trailing_technical_labels_and_apply_the_suffix_once(self):
+        for stem, title in [
+            ("Film (1977) - 作品 (Digital Remaster)", "Film (1977) - 作品"),
+            ("Film (4K Restoration) (dubbed)", "Film"),
+            ("Film (Digital Restoration)", "Film"),
+            ("Film [1080p] (Digitally Remastered) [Blu-ray]", "Film"),
+            ("Film (dubbed) (DUBBED)", "Film"),
+            ("Film (1990) - 題名(よみ)", "Film (1990) - 題名(よみ)"),
+            ("Film (1990) (Director's Cut)", "Film (1990) (Director's Cut)"),
+            ("Film (Restoration) - Another Title", "Film (Restoration) - Another Title"),
+        ]:
+            with self.subTest(stem=stem):
+                source = pathlib.Path("movies") / (stem + ".mp4")
+                expected = source.with_name(title + " (dubbed).mkv")
+                self.assertEqual(deliver.delivered_name(source), expected)
+                self.assertEqual(deliver.delivered_name(expected), expected)
+
+    def test_subtitles_keep_the_edition_label(self):
+        source = pathlib.Path("Film (4K Remaster).mp4")
+        result = deliver.delivered_name(source, deliver.SUBTITLED)
+        self.assertEqual(result.name, "Film (4K Remaster) (subtitled).mkv")
+
+
 class RoomToneTests(unittest.TestCase):
     def test_default_keeps_the_original_audio_chain(self):
         self.assertEqual(

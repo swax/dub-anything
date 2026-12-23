@@ -101,12 +101,15 @@
    `scripts/transfer.py get <that path> <temporary file> -F <config>` (a 1.8 GB
    film took under two minutes in six pieces). Verify its SHA-256 against
    the publication receipt and the local source against the recorded intake
-   hash (`original_sha256`). For a new dub, atomically replace the local input
-   with the verified download. If the extension changed, publish to the new
-   name first, check its SHA-256 and recheck the input before removing it.
-   Stop on a changed source or a conflicting destination. For a subtitles-only
-   job or an older job without an intake hash, publish under the separate
-   delivered name and verify any sidecar against its receipt.
+   hash (`original_sha256`). Derive [the final filename](../directing/package.md#library-filenames)
+   from the **local library input** even when the upload used a short slug.
+   Use `delivered_name(Path(local_input))` from `dubbing.media.deliver` to
+   omit trailing technical labels and produce `<title> (dubbed).mkv` once.
+   Stop on a changed input or conflicting destination. When the name changes,
+   publish the new file first, verify its SHA-256 and recheck the local input
+   before removing it. Replace an already matching name atomically.
+   Preserve the input for older jobs without an intake hash and subtitles-only
+   jobs. Keep the latter's ` (subtitled)` name and verify the sidecar too.
 2. Copy what the job keeps to `work/cloud/jobs/<slug>/` on your machine:
    `job.json`, `report.md`, `NOTES.md`, `voices.json`, `voices/`, `parts/`,
    `scratch/`, `bulk/logs/` and `bulk/split/parts.json`. The next episode casts
@@ -122,7 +125,10 @@
 
    Both ends check that the job is delivered and every part is final. Your
    `NOTES.md` and files in `scratch/` stay when the box has others by the same
-   name; `install` lists them. Delete the archive once it is installed.
+   name; `install` lists them. In the local archive preserve the rental's
+   receipt as `delivered.remote_published` and record the verified local paths in
+   `delivered.published.path` and `delivered.published.files`. Update the
+   report's movie link. Delete the archive once it is installed.
 3. Check the box's label, then `vastai destroy instance <id> -y`, and confirm with
    `vastai show instances`. Without `-y` the CLI asks for confirmation and, with
    no one to answer, aborts. Everything `cleanup` would delete goes with the box.

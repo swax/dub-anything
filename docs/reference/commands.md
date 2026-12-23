@@ -99,8 +99,8 @@ Use [`DUB_PAUSE_FILE`](../directing/README.md#watch-pause-and-hold) to pause and
 | `scripts/assemble.py <stem> [--voice american] [--parts 1-4] [--subtitles]` | Join parts: dub + original audio tracks, soft subtitles in both languages, sidecar SRTs (and styled ASS with the signs); a part without lines keeps its original audio. `--subtitles`: the subtitle files alone |
 | `scripts/deliver.py <working source> actor=<mp4> [american=<mp4>] [--source en --target ja]` | Package and verify the working copy as `<name> (dubbed).mkv`. For a subtitle job, `--subtitles <stem>.subtitled.mkv` produces `<name> (subtitled).mkv` and an SRT beside it. |
 
-[Packaging](../directing/package.md) describes verification and how the runner publishes
-the working result to the library under the original basename.
+[Packaging](../directing/package.md#library-filenames) covers verification and
+the rules for publishing `<title> (dubbed).mkv` in the library.
 
 ## Experiments
 

@@ -49,6 +49,14 @@ from dubbing.media.provenance import container_tags, dub_metadata
 
 SUFFIX = " (dubbed)"
 SUBTITLED = " (subtitled)"
+# Match only known technical labels at the end. A year or parenthesized
+# translation can be part of the title, and different cuts need distinct names.
+TRAILING_LABEL = re.compile(r"\s+(?:\(([^()]+)\)|\[([^\[\]]+)\])$")
+DUB_LABEL = re.compile(
+    r"dubbed|[248]K|(?:Full )?HD|UHD|(?:720|1080|2160)p|Blu[- ]?ray|"
+    r"(?:(?:[248]K|HD|UHD|Digital(?:ly)?)\s+)*(?:Remaster(?:ed)?|Restoration|Restored)(?: Edition| Version)?",
+    re.IGNORECASE,
+)
 LEGACY = re.compile(r"^(English dub \(.*\)|English \(.* dub\)|English \(signs only\)|日本語 \(transcript\))$")
 
 
@@ -128,7 +136,14 @@ def verify_subtitle_packets(path, video_indices, subtitle_indices):
 
 
 def delivered_name(source, suffix=SUFFIX):
-    stem = source.stem[: -len(suffix)] if source.stem.endswith(suffix) else source.stem
+    """Use the same movie title for the working package and library publication."""
+    stem = source.stem.removesuffix(suffix)
+    if suffix == SUFFIX:
+        while match := TRAILING_LABEL.search(stem):
+            label = match[1] or match[2]
+            if not DUB_LABEL.fullmatch(label.strip()) or not stem[: match.start()].strip():
+                break
+            stem = stem[: match.start()]
     return source.with_name(f"{stem}{suffix}.mkv")
 
 

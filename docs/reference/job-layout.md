@@ -46,7 +46,8 @@ by `status`: `run` and `cleanup` refuse it. Its voices can still be borrowed.
 `dub_anything.py new` copies the source into `bulk/media/source/` for packaging.
 For dubs, pass `--director-model "<model ID>"` at intake. Delivery tags the
 MKV with its date, models and repository commit, then replaces the library
-input after SHA-256 verification. The final path and hash are recorded in
+input with [`<title> (dubbed).mkv`](../directing/package.md#library-filenames)
+after SHA-256 verification. The final path and hash are recorded in
 `job.json` (`delivered.published`). See [Package](../directing/package.md).
 `dub_anything.py cleanup <slug>` lists what
 the job keeps and what it can delete; `--delete` deletes `bulk/` and the
