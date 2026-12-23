@@ -285,7 +285,13 @@ class DubAnythingDependencyTests(unittest.TestCase):
         commands = self.commands("win32")
         self.assertIn("https://download.pytorch.org/whl/cu128", commands["SEPARATE"])
         self.assertIn("torch==2.8.0", commands["SEPARATE"])
-        self.assertIn("onnxruntime-gpu[cuda,cudnn]", commands["SUBS"])
+
+    def test_nvidia_text_tools_use_the_cuda_12_runtime(self):
+        for platform in ("linux", "win32"):
+            commands = self.commands(platform)
+            for tool in ("SUBS", "SIGNS"):
+                with self.subTest(platform=platform, tool=tool):
+                    self.assertIn("onnxruntime-gpu[cuda,cudnn]==1.23.2", commands[tool])
 
     def test_windows_with_rocm_torch_uses_it_and_no_cuda_packages(self):
         rocm = ["--index", gpu.ROCM_INDEX, "--with", "torch[device-gfx1150]==2.9.1+rocm7.13.0"]
@@ -295,7 +301,7 @@ class DubAnythingDependencyTests(unittest.TestCase):
         self.assertNotIn("https://download.pytorch.org/whl/cu128", commands["SEPARATE"])
         self.assertNotIn("torch==2.8.0", commands["SEPARATE"])
         self.assertIn("onnxruntime", commands["SUBS"])
-        self.assertNotIn("onnxruntime-gpu[cuda,cudnn]", commands["SUBS"])
+        self.assertNotIn("onnxruntime-gpu", " ".join(commands["SUBS"]))
 
 
 class FramesFallbackTests(unittest.TestCase):

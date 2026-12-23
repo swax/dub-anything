@@ -104,7 +104,7 @@ and on what may be cloned or shared are final.
   - `second.py`: `uv run --no-project --python 3.12 --with sherpa-onnx --with soundfile --with scipy --with pykakasi --with huggingface_hub python scripts/second.py <clip> ...`
   - `subs.py` (burned-in captions):
     macOS: `uv run --no-project --python 3.12 --with rapidocr --with onnxruntime python scripts/subs.py <clip>`
-    Windows and Linux: `uv run --no-project --python 3.12 --with rapidocr --with "onnxruntime-gpu[cuda,cudnn]" python scripts/subs.py <clip>`
+    Windows and Linux: `uv run --no-project --python 3.12 --with rapidocr --with "onnxruntime-gpu[cuda,cudnn]==1.23.2" python scripts/subs.py <clip>`
     (with an AMD GPU, `--with onnxruntime`: the OCR runs on the CPU);
     `signs.py` (text in the picture to translate) runs the same way
   - `pitch.py`, `contour.py`: `uv run --no-project --python 3.12 --with librosa --with soundfile python scripts/<script>`

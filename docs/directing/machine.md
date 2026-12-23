@@ -60,6 +60,13 @@ Apple GPUs. Directing's own are in [gotchas.md](gotchas.md).
 - **After an NVIDIA driver update, restart the backend.** A backend that was
   running during the update keeps "CUDA out of memory" errors on an empty GPU
   and silently runs Whisper on the CPU.
+- **Check the first OCR inference on NVIDIA.** The CUDA provider can appear
+  in ONNX Runtime's provider list even when the driver cannot run its kernels.
+  Check the scan log for `CUDA failure 35` or a fallback to
+  `CPUExecutionProvider`. A failed initialization can leave a CPU scan
+  holding the GPU lock. Use the same pinned CUDA 12 wheel as the runner for
+  manual scans. When updating the pin, test an actual frame on a CUDA 12
+  driver before starting a batch.
 - **CPU OCR needs bounded inference pools.** The CPU OCR environment uses
   `onnxruntime` instead of `onnxruntime-gpu`. It can scan on-screen text beside
   a render on a discrete GPU; test a short range first, since CPU scans can take
