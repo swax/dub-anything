@@ -59,9 +59,14 @@ class EngineTests(unittest.TestCase):
         class Reader:
             def __init__(self, params):
                 events.append("reader")
+                self.use_det = self.use_cls = self.use_rec = True
 
-            def __call__(self, img, use_det, use_cls, use_rec):
-                events.append((use_det, use_cls, use_rec))
+            def __call__(self, img, use_det=None, use_cls=None, use_rec=None):
+                # Like RapidOCR, a call's switches stay set for the calls after it.
+                self.use_det = self.use_det if use_det is None else use_det
+                self.use_cls = self.use_cls if use_cls is None else use_cls
+                self.use_rec = self.use_rec if use_rec is None else use_rec
+                events.append((self.use_det, self.use_cls, self.use_rec))
 
         onnx = types.SimpleNamespace(
             set_default_logger_severity=Mock(),
@@ -76,9 +81,12 @@ class EngineTests(unittest.TestCase):
             patch.object(captions, "exclusive_lock", lock),
         ):
             reader, cuda = captions.engine("ja")
+        reader(None)
         self.assertIsInstance(reader, Reader)
         self.assertFalse(cuda)
-        self.assertEqual(events, ["lock", "reader", (True, False, False), (False, False, True), "unlock"])
+        self.assertEqual(
+            events, ["lock", "reader", (True, False, False), (False, False, True), "unlock", (True, True, True)]
+        )
 
 
 if __name__ == "__main__":

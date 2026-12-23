@@ -59,8 +59,11 @@ def engine(lang):
     blank = np.full((48, 160, 3), 255, np.uint8)
     with exclusive_lock(MODELS_LOCK):
         ocr = RapidOCR(params=params)
+        switches = ocr.use_det, ocr.use_cls, ocr.use_rec
         ocr(blank, use_det=True, use_cls=False, use_rec=False)
         ocr(blank, use_det=False, use_cls=False, use_rec=True)
+        # A call's switches stay set for the calls after it.
+        ocr.use_det, ocr.use_cls, ocr.use_rec = switches
     return ocr, cuda
 
 
