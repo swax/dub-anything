@@ -219,9 +219,10 @@ work; you direct.
    flags after a fresh take (or three rounds). Reword what a voice can't say (that part renders
    and delivers again by itself). Leave names and near-misses for the user's
    ears.
-6. **Hand over.** Delivery embeds the UTC dub date, directing model, speech
-   models and Dub Anything Git commit in the video's metadata and checks them
-   with ffprobe. It replaces the original library file with the verified dub
+6. **Hand over.** Delivery records the Dub Anything name, build and Git
+   commit, UTC dub date, languages, voice modes, directing model and speech
+   engines in the video's metadata and checks the tags with ffprobe.
+   It replaces the original library file with the verified dub
    after checking the library input and staged delivery against their SHA-256
    hashes. Always deliver Matroska under the original basename. For example,
    `Film.mp4` becomes `Film.mkv`, and an existing `Film.mkv` is replaced in place. See

@@ -123,12 +123,19 @@ def deliver_job(job, ps):
             engines.add(policy.get("engine") or "unknown")
             if policy.get("render_mode", {}).get("voice") == "american":
                 engines.add("Chatterbox VC")
-    metadata = deliver.dub_metadata(job.get("director_model"), ", ".join(sorted(engines)) or "original audio only")
+    pair = job_state.job_langs(job)
+    metadata = deliver.dub_metadata(
+        job.get("director_model"),
+        ", ".join(sorted(engines)) or "original audio only",
+        pair=pair,
+        voices=dubs,
+        default=job["default"],
+    )
     out = deliver.deliver(
         job["source"],
         dubs,
         job["default"],
-        job_state.job_langs(job),
+        pair,
         quicktime_audio=bool(job.get("quicktime_audio")),
         metadata=metadata,
     )

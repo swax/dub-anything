@@ -37,15 +37,15 @@ subtitles from a file.
 """
 
 import argparse
-import datetime
 import json
 import pathlib
 import re
 import shutil
 import subprocess
 
-from dubbing.core import ROOT, VOICE_LABEL, original_audio_language
+from dubbing.core import VOICE_LABEL, original_audio_language
 from dubbing.languages import ISO3, LANGUAGES, PAIR, PAIRS
+from dubbing.media.provenance import container_tags, dub_metadata
 
 SUFFIX = " (dubbed)"
 SUBTITLED = " (subtitled)"
@@ -132,23 +132,6 @@ def delivered_name(source, suffix=SUFFIX):
     return source.with_name(f"{stem}{suffix}.mkv")
 
 
-def dub_metadata(director_model=None, voice_models=None):
-    """Container tags for this delivery. Use the checkout that is doing the packaging."""
-    try:
-        checkout, head = subprocess.check_output(
-            ["git", "rev-parse", "--show-toplevel", "HEAD"], cwd=ROOT, stderr=subprocess.DEVNULL, text=True
-        ).splitlines()
-        commit = head if pathlib.Path(checkout).resolve() == ROOT.resolve() else "unknown"
-    except (OSError, subprocess.CalledProcessError):
-        commit = "unknown"
-    return {
-        "DUB_DATE": datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
-        "DUB_DIRECTOR_MODEL": director_model or "unknown",
-        "DUB_VOICE_MODELS": voice_models or "unknown",
-        "DUB_ANYTHING_COMMIT": commit,
-    }
-
-
 def deliver(source, dubs, default, pair=PAIR, quicktime_audio=False, metadata=None):
     """dubs: {voice: assembled mp4}; pair: (source, target) languages. Returns the
     delivered file's path."""
@@ -156,8 +139,10 @@ def deliver(source, dubs, default, pair=PAIR, quicktime_audio=False, metadata=No
     titles = LANGUAGES[tgt].TITLES
     source = pathlib.Path(source)
     voices = sorted(dubs, key=lambda v: v != default)
-    metadata = metadata or dub_metadata()
     info = probe(source)
+    metadata = container_tags(
+        metadata or dub_metadata(pair=pair, voices=voices, default=default), info["format"].get("tags", {})
+    )
     duration = float(info["format"]["duration"])
     for v in voices:
         d = float(probe(dubs[v])["format"]["duration"])
@@ -410,11 +395,12 @@ def main():
             raise SystemExit(f"{d}: expected actor=FILE or american=FILE")
         dubs[voice] = pathlib.Path(path)
     default = args.default or ("actor" if "actor" in dubs else next(iter(dubs)))
+    pair = (args.source, args.target)
     deliver(
         args.source_video,
         dubs,
         default,
-        (args.source, args.target),
+        pair,
         quicktime_audio=args.quicktime_audio,
-        metadata=dub_metadata(args.director_model, args.voice_models),
+        metadata=dub_metadata(args.director_model, args.voice_models, pair=pair, voices=dubs, default=default),
     )

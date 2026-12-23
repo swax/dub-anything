@@ -17,7 +17,7 @@ sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
 
 import assemble
 from dubbing import core
-from dubbing.media import deliver
+from dubbing.media import deliver, provenance
 from dubbing.subtitles import ass
 
 
@@ -234,6 +234,46 @@ def video_times(path):
     return sorted(float(p["pts_time"]) for p in packets if "pts_time" in p)
 
 
+class ProvenanceTests(unittest.TestCase):
+    def test_version_identifies_the_packaging_checkout_and_modes_follow_playback_order(self):
+        commit = "1234567890abcdef" * 2 + "12345678"
+        with patch.object(provenance, "checkout_commit", return_value=commit):
+            tags = deliver.dub_metadata(
+                "example-director",
+                "example-engine",
+                pair=("es", "en"),
+                voices=["actor", "american"],
+                default="american",
+            )
+        self.assertEqual(tags["DUB_TOOL"], "Dub Anything")
+        self.assertEqual(tags["DUB_ANYTHING_VERSION"], "git-1234567890ab")
+        self.assertEqual(tags["DUB_ANYTHING_COMMIT"], commit)
+        self.assertEqual(tags["DUB_VOICE_MODES"], "american, actor")
+        comment = provenance.container_tags(tags, {})["COMMENT"]
+        self.assertIn("Dub Anything (git-1234567890ab)", comment)
+        self.assertIn("Spanish to English", comment)
+        self.assertIn("example-director", comment)
+        self.assertIn("example-engine", comment)
+
+    def test_exported_source_does_not_borrow_a_parent_checkout_version(self):
+        parent = f"{provenance.ROOT.parent}\n{'a' * 40}\n"
+        for result in (parent, FileNotFoundError()):
+            with self.subTest(result=result), patch.object(subprocess, "check_output", side_effect=[result]):
+                tags = deliver.dub_metadata()
+                self.assertEqual(tags["DUB_ANYTHING_COMMIT"], "unknown")
+                self.assertEqual(tags["DUB_ANYTHING_VERSION"], "unknown")
+                self.assertNotIn("unknown", provenance.summary(tags))
+
+    def test_only_the_generated_comment_is_replaced_on_a_second_delivery(self):
+        tags = deliver.dub_metadata("earlier", "example-engine")
+        first = provenance.container_tags(tags, {})
+        later = {**tags, "DUB_DIRECTOR_MODEL": "revised"}
+        self.assertIn("revised", provenance.container_tags(later, first)["COMMENT"])
+        first["COMMENT"] += " with my own notes"
+        self.assertNotIn("COMMENT", provenance.container_tags(later, first))
+        self.assertNotIn("COMMENT", provenance.container_tags(later, {"comment": "Source notes"}))
+
+
 @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
 class LayoutDeliveryTests(unittest.TestCase):
     def test_dub_metadata_survives_packaging_with_source_tags(self):
@@ -256,6 +296,7 @@ class LayoutDeliveryTests(unittest.TestCase):
                 actual = {k.upper(): v for k, v in deliver.probe(out)["format"]["tags"].items()}
                 self.assertEqual({k: actual[k] for k in tags}, tags)
                 self.assertEqual(actual["TITLE"], "Source title")
+                self.assertEqual(actual["COMMENT"], provenance.summary(tags))
 
     def test_long_signs_do_not_delay_overlapping_dialogue_packets(self):
         for subtitles_only in (False, True):
@@ -331,7 +372,7 @@ class LayoutDeliveryTests(unittest.TestCase):
             source = root / "Sample.mp4"
             subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=128x72:duration=1",
                             "-f", "lavfi", "-i", "sine=duration=1", "-c:v", "libx264", "-c:a", "aac",
-                            "-shortest", str(source)], check=True)  # fmt: skip
+                            "-metadata", "comment=Source notes", "-shortest", str(source)], check=True)  # fmt: skip
             dubs = {v: root / f"sample.{v}.mp4" for v in ("actor", "american")}
             for path in dubs.values():
                 shutil.copyfile(source, path)
@@ -368,6 +409,9 @@ class LayoutDeliveryTests(unittest.TestCase):
             )
             with contextlib.redirect_stdout(io.StringIO()):
                 out = deliver.deliver(out, dubs, "actor")
+            tags = {k.upper(): v for k, v in deliver.probe(out)["format"]["tags"].items()}
+            self.assertEqual(tags["COMMENT"], "Source notes")
+            self.assertEqual(tags["DUB_VOICE_MODES"], "actor, american")
             tracks = subtitle_tracks(out)
             self.assertEqual([s["codec_name"] for s in tracks], ["subrip", "ass", "ass"])
             self.assertEqual([s["disposition"]["forced"] for s in tracks], [0, 0, 1])

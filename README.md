@@ -8,8 +8,9 @@ You give it a video file and target language. The verified dub replaces that
 file in your library as `my-video.mkv`. Every dub uses Matroska so subtitles
 can be positioned on screen. The dub plays by default, the original audio is
 one track away, and subtitles in both languages are included. The file's
-metadata records the dub date, the directing and speech models, and the Dub
-Anything Git commit.
+[metadata](docs/directing/package.md#deliver-the-assembled-tracks) identifies
+Dub Anything, its build and full Git commit, the dub date, languages, voice
+modes, directing model and speech engines.
 
 Or ask for subtitles alone: the same agent-directed transcript and translation,
 timed for reading, with text on screen translated where it appears, as

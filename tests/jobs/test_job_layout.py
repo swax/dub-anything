@@ -396,6 +396,13 @@ class JobLayoutTests(unittest.TestCase):
         done = job_state.load_job("show")["delivered"]
         self.assertEqual(done["published"]["files"][0]["sha256"], fingerprints.file_sha256(library))
         tags = deliver.probe(library)["format"]["tags"]
+        self.assertEqual(tags["DUB_TOOL"], "Dub Anything")
+        self.assertEqual(tags["DUB_SOURCE_LANGUAGE"], "ja")
+        self.assertEqual(tags["DUB_TARGET_LANGUAGE"], "en")
+        self.assertEqual(tags["DUB_VOICE_MODES"], "actor")
+        self.assertIn("Dub Anything", tags["COMMENT"])
+        self.assertIn("director-test", tags["COMMENT"])
+        self.assertIn("speech-test", tags["COMMENT"])
         self.assertEqual(tags["DUB_DIRECTOR_MODEL"], "director-test")
         self.assertEqual(tags["DUB_VOICE_MODELS"], "speech-test")
         self.assertEqual({k: tags[k] for k in done["metadata"]}, done["metadata"])

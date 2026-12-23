@@ -59,19 +59,32 @@ replaces the dub tracks a "(dubbed)" file already has. `dub_anything.py` does bo
 steps when every part is done.
 
 At intake, pass the directing session's exact model ID to
-`dub_anything.py new <video> --director-model "<model ID>"`. Delivery embeds four
-container tags and reads them back before publication.
+`dub_anything.py new <video> --director-model "<model ID>"`. For a new dub,
+delivery writes the following Matroska container tags and reads them back
+before publication.
 
 | Tag | Value |
 |---|---|
+| `DUB_TOOL` | `Dub Anything` |
+| `DUB_ANYTHING_VERSION` | Build identifier `git-<first 12 characters of the commit>` |
+| `DUB_ANYTHING_COMMIT` | Full Git HEAD of the Dub Anything checkout used for packaging |
 | `DUB_DATE` | UTC packaging date in `YYYY-MM-DD` format |
 | `DUB_DIRECTOR_MODEL` | Model ID supplied by the director |
 | `DUB_VOICE_MODELS` | Speech engines from the parts' render receipts, including voice conversion |
-| `DUB_ANYTHING_COMMIT` | Full Git HEAD of the Dub Anything checkout used for packaging |
+| `DUB_SOURCE_LANGUAGE` | Source language code, e.g. `ja` |
+| `DUB_TARGET_LANGUAGE` | Dub language code, e.g. `en` |
+| `DUB_VOICE_MODES` | Comma-separated modes in audio track order, default first |
 
 An unavailable identifier is recorded as `unknown`. To inspect the tags, run
 `ffprobe -v error -show_entries format_tags -of json "<library video>"`.
 The same values are in `job.json` under `delivered.metadata` and in the report.
+Players that display only standard fields can show a summary in `COMMENT`.
+Delivery preserves an existing source comment and refreshes an earlier
+generated summary only if the text is unchanged.
+
+Older files can have fewer tags. When adding tags to a finished dub, use
+its original date, commit and model records. Verify the streams, timing and
+new file hash, then update the publication receipt and report.
 
 **New dubs replace the library input with an MKV.** The runner stages the delivery under a
 hidden temporary name in the library folder, checks its SHA-256 and verifies
