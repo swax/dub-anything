@@ -178,6 +178,18 @@ follows the voice further and also finds one that pauses for a moment at the
 edge. On one film it listed 80 places; 17 weren't among those `check.py` had
 printed. It needs the separated vocals, so run it before cleanup.
 
+Look at the vocals' loudness and pitch past the edge every 0.1 s to tell them
+apart. A held last syllable stays loud on one steady pitch, straight on from the
+word, and Whisper gives it no word of its own. Its English has finished by then,
+so the actor's vowel comes back after it: extend the window to where the voice
+stops. A soft first word ("ah", "sorry") left before the window needs the same at the
+start. A laugh, a sigh or a crowd comes in bursts, on a changing pitch or after
+a dip: leave it. Where the next line starts at once, put the shared edge on the
+quietest moment between them. A voice held across a part cut can't be covered from one
+side, so move the cut or keep that line original. In a lively film more than half
+the places listed can need a wider window. It's timing only, so the approved
+takes stay.
+
 When a cached take appears in several windows, review each occurrence's timing
 and handoffs separately. Persist approvals by occurrence as well as take hash so
 one occurrence cannot overwrite another.
