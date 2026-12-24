@@ -38,10 +38,12 @@ import pathlib
 import re
 import subprocess
 
+from dubbing.audio import voice_free
 from dubbing.subtitles import ass
 from dubbing.subtitles import reading as subtitles
 from dubbing.core import (
     split_dir,
+    vocals_wav,
     VOICE_LABEL,
     base_part,
     load_json,
@@ -168,6 +170,8 @@ def collect_tracks(source, parts, src, tgt, subtitles_only):
             raise SystemExit(f"{p['name']}: no script.json yet")
         if not subtitles_only:
             mp4 = part_audio(p, doc, script, tgt)
+            if script["lines"] and script.get("voice_free"):
+                mp4 = voice_free.write(mp4, vocals_wav(p["name"]), script)
             duration = p["end"] - p["start"]
             audio_chains.append(part_audio_chain(len(dubs), duration, script))
             dubs.append((mp4, duration))

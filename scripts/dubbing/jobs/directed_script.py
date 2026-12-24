@@ -5,7 +5,7 @@ run the backend, or mutate the input. Only mark_ready writes a script.
 """
 
 from dubbing import core
-from dubbing.audio import ambience
+from dubbing.audio import ambience, voice_free
 from dubbing.casting.references import fallback_voice
 from dubbing.casting.voicecast import line_id
 from dubbing.rendering.lengths import FILL_SPEED
@@ -137,6 +137,8 @@ def ready_problems(script, voices=None, american=False, actor=True):
         problems += ass.layout_problems(script["subtitle_layout"])
     if "signs" in script:
         problems += ass.sign_problems(script["signs"])
+    if "voice_free" in script and not problems:
+        problems += voice_free.problems(script)
     if not problems and voices is not None:
         for variant, enabled in (("actor", actor), ("american", american)):
             if not enabled:

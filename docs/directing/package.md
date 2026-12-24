@@ -42,6 +42,25 @@ Check for clipping and repetition. Preview with `media.py assemble <slug> --part
 N-N --out <scratch-path>.mp4` and listen on both sides of the edit.
 Changing only room tone requires reassembly, with no speech regeneration.
 
+### A song under the dialogue
+
+A song with vocals under a narration loses its singer inside each dialogue
+window and gets them back in every pause. Short pauses then flicker with
+half words of singing. Look for it where `audio.py edges <part> --outside` reports
+the voice going on 800+ ms from line after line. A top-level `voice_free`
+list keeps the singer out for a whole stretch:
+
+```json
+{"voice_free": [{"start": 41.2, "end": 58.0, "fade": 0.4}]}
+```
+
+Assembly takes the separated voice out of the finished mix between the lines
+there, fading over `fade` seconds (0.3 by default) at both ends. Start a little
+before the first line and end a little after the last, so the song fades
+instead of cutting. Leave longer passages where only the singer is heard out of the list.
+Gasps and other wordless sounds in those pauses go too. An entry can't cover a caption. It
+needs the part's separated stems, so reassemble before cleanup.
+
 ### Deliver the assembled tracks
 
 ```powershell

@@ -146,6 +146,13 @@ the subtitles. Examples: dialogue already in
 English, names, whispers, and bit parts too short to clone. `media.py assemble` adds the
 list to both subtitle tracks.
 
+## Songs under the dialogue
+
+A top-level `"voice_free": [{start, end, fade}]` list keeps the original
+soundtrack's voices out of the pauses between lines over a stretch, so a song's
+singer doesn't flicker in and out. It changes the delivery and renders nothing (see
+[Package](../directing/package.md#a-song-under-the-dialogue)).
+
 ## Signs
 
 A top-level `"signs": [{start, end, text, box}]` list translates text in the
