@@ -21,6 +21,8 @@ from dubbing.rendering import client, lengths, levels, pacing, planning
 from dubbing.rendering.generation import GenerationOutcome, UnknownTaskOutcome, require_settled_generation
 
 FILL_PASSES = 2  # re-timing passes after the natural-pace render; a third changed nothing in trials
+FRESH_ROLLS = 2  # more tries at a take QA asked for, when the fresh one runs past its room
+FIRST_FITS = 4  # lines of a first render that may be asked for again, faster, before it stops
 
 
 def cmd_generate(args):
@@ -219,12 +221,17 @@ class PartRender(planning.RenderPlan):
         published take fits, is not counted: it published nothing, and the line keeps
         its published pace. (Lines on quiet, noisy references vary so much from take
         to take that fill's slowing can overshoot on a different line in every pass.)
+        A fresh take QA asked for that runs past its room is rolled again, up to
+        FRESH_ROLLS times, before the part stops for the director. A first take that
+        does is asked for again at the pace its measured length calls for: one line a
+        few hundredths too long would otherwise throw away every take of the part.
         Returns the last result (None: a line doesn't fit), the last plan's ids,
         whether anything was synthesized, whether the last rejected re-timing fell
         back to the pace already published, and where the backend's check stopped."""
         args, mode, job_id, tgt = self.args, self.mode, self.job_id, self.tgt
         done, synthesized, stopped = None, False, None
         last, n = (FILL_PASSES if mode["fill"] else 0), -1
+        rolls = 0
         while n < last:
             n += 1
             # An unrelated failed pace adjustment publishes none of this pass,
@@ -237,7 +244,7 @@ class PartRender(planning.RenderPlan):
             self._announce(n, segments, regen)
             t0 = time.time()
             published = False
-            recovered_adjustment = False
+            recovered_adjustment = roll_again = False
             try:
                 done = self.run(self.request(segments, ids, regen))
                 published = True
@@ -257,6 +264,12 @@ class PartRender(planning.RenderPlan):
                     match = re.search(r'"segment": (\d+)', str(e))
                     stopped = {"segment": int(match.group(1))} if match else {}
                 recovered_adjustment = self._keep_published_pace(e, ids, settings)
+                if rolls < FRESH_ROLLS and self._fresh_take_rejected(e, ids):
+                    roll_again, rolls = True, rolls + 1
+                    print(f"  L{e.event['segment']:02d}: the fresh take ran past its room; rolling it again")
+                elif pace := self._first_take_pace(e, ids, settings):
+                    roll_again = True
+                    print(f"  L{e.event['segment']:02d}: the first take ran past its room; asking for it at {pace:g}")
             finally:
                 # Failed/cancelled attempts leave the last publication intact.
                 if args._generation is None or not args._generation.unknown():
@@ -275,6 +288,9 @@ class PartRender(planning.RenderPlan):
             print(f"    ({time.time() - t0:.0f} s)")
             synthesized |= regen is None or bool(regen)
             if done is None:
+                if roll_again:
+                    last += 1  # like a rejected re-timing below, it published nothing
+                    continue
                 if recovered_adjustment and last < FILL_PASSES + len(self.lines):
                     # Nothing of this pass was published, and the line whose re-timing
                     # the backend rejected keeps its fitting pace from now on: the pass
@@ -310,6 +326,48 @@ class PartRender(planning.RenderPlan):
             + (f", {sum('speed' in s for s in segments)} lines re-timed to the actor" if mode["fill"] else "")
         )
 
+    @staticmethod
+    def _rejected_line(e, ids):
+        """The id of the one line whose take the backend found too long for its room,
+        or None when the error says something else."""
+        if not (
+            isinstance(e, client.BackendTaskError)
+            and e.event.get("type") == "error"
+            and e.event.get("error_code") == "dub_timing_overflow"
+        ):
+            return None
+        index = e.event.get("segment")
+        if not (type(index) is int and 0 <= index < len(ids)):
+            return None
+        return ids[index] if e.event.get("segment_id", ids[index]) == ids[index] else None
+
+    def _fresh_take_rejected(self, e, ids):
+        """Whether the rejected line is one QA queued for a fresh take. Takes of one
+        line differ by a few tenths of a second, so the next roll may well fit."""
+        return self.only is None and self.pending_rerolls and self._rejected_line(e, ids) in self.reroll
+
+    def _first_take_pace(self, e, ids, settings):
+        """The speed to ask of a line whose first take the backend measured too long,
+        kept for the plans to come; None when there is a take to fall back on, the
+        director set the pace, the line had its second chance, or no speed fill allows
+        would fit it (the text or window has to change)."""
+        lid = self._rejected_line(e, ids)
+        if (
+            lid is None
+            or not self.mode["fill"]
+            or self.american
+            or self.only is not None
+            or lid in self.first_paces
+            or len(self.first_paces) >= FIRST_FITS
+            or "speed" in self.lines[e.event["segment"]]
+            or core.take_wav(self.job_id, lid, self.tgt).exists()
+        ):
+            return None
+        pace = pacing.refit_pace(e.event.get("speech_s"), e.event.get("room_s"), settings[lid].get("speed", 1.0))
+        if pace is not None:
+            self.first_paces[lid] = pace
+        return pace
+
     def _keep_published_pace(self, e, ids, settings):
         """The backend rejected an automatic re-timing of one line, so that take was
         not published: when the take already published fits at its own pace, keep
@@ -322,16 +380,13 @@ class PartRender(planning.RenderPlan):
             and not self.american
             and not args.full
             and self.only is None
-            and isinstance(e, client.BackendTaskError)
-            and e.event.get("type") == "error"
-            and e.event.get("error_code") == "dub_timing_overflow"
         ):
             return False
-        index = e.event.get("segment")
-        if not (type(index) is int and 0 <= index < len(ids)):
+        lid = self._rejected_line(e, ids)
+        if lid is None or lid in self.reroll:
             return False
-        lid = ids[index]
-        if not (e.event.get("segment_id", lid) == lid and lid not in self.reroll and "speed" not in self.lines[index]):
+        index = e.event["segment"]
+        if "speed" in self.lines[index]:
             return False
         row = next(r for r in lengths.fit_rows(args.name, args.overflow) if r["i"] == index)
         pace = pacing.fitting_published_pace(settings[lid], self.rendered.get(lid), row)

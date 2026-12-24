@@ -3,7 +3,9 @@
 import math
 
 from dubbing import core
-from dubbing.rendering.lengths import FILL_SPEED
+from dubbing.rendering.lengths import FILL_SPEED, SPEED_EXPONENT, at_speed
+
+REFIT_MARGIN = 0.1  # s; the next take of a line differs from the last by a few tenths at most
 
 
 def fill_speed(length, end, previous=None, *, power=1.0, measured=True):
@@ -12,6 +14,20 @@ def fill_speed(length, end, previous=None, *, power=1.0, measured=True):
     # baseline before slowing it; failed first passes expose no measured takes.
     slowest = FILL_SPEED[0] if measured else 1.0
     return min(max((previous or 1.0) * (length / end) ** power, slowest), FILL_SPEED[1])
+
+
+def refit_pace(speech, room, speed=1.0):
+    """The speed that brings a take measured at `speech` seconds, asked for at `speed`,
+    REFIT_MARGIN inside its room; fill's fastest when only that much can't be had but
+    the take itself would still fit. None when it wouldn't, or nothing was measured."""
+    if any(isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) for x in (speech, room)):
+        return None
+    if speech <= 0 or room <= 0 or speed >= FILL_SPEED[1]:
+        return None
+    if at_speed(speech, FILL_SPEED[1] / speed) > room:
+        return None
+    wanted = speed * (speech / max(room - REFIT_MARGIN, 0.01)) ** (1 / SPEED_EXPONENT)
+    return min(round(wanted + 0.005, 2), FILL_SPEED[1])
 
 
 def override_speed(segment, settings, speed):

@@ -19,7 +19,7 @@ sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from dubbing import core
 from dubbing.casting import voicecast
-from dubbing.rendering import client, generation, lengths, levels, options, planning, renderer, voice_profiles
+from dubbing.rendering import client, generation, lengths, levels, options, pacing, planning, renderer, voice_profiles
 
 
 class GainTests(unittest.TestCase):
@@ -286,13 +286,76 @@ class IncrementalRenderTests(unittest.TestCase):
         self.write("reroll.json", [{"id": "L0"}])
 
         def wait(*args):
-            if len(self.requests) == 1:
+            if self.requests[-1]["regen_only"]:
                 return self.overflow(*args)
             return {"type": "done"}
 
         with self.assertRaises(SystemExit):
             self.run_generate(self.args(), wait=wait, fill=True, spans=[(0, 0.5), (0, 0.5)])
+        self.assertEqual([r["regen_only"] for r in self.requests], [["L0"]] * (1 + renderer.FRESH_ROLLS))
+        self.assertTrue((self.work / "reroll.json").exists())
+
+    def test_a_fresh_take_that_runs_past_its_room_is_rolled_again(self):
+        self.write("rendered.json", {"L0": {**self.settings, "seed": 7, "seed_profile": "old"}, "L2": self.settings})
+        self.write("reroll.json", [{"id": "L0"}])
+        kept = (self.root / "L2.wav").read_bytes()
+
+        def wait(*args):
+            if len(self.requests) == 1:
+                return self.overflow(*args)
+            sf.write(self.root / "L0.wav", np.full(8000, 0.2), 16000)
+            return {"type": "done"}
+
+        self.run_generate(self.args(), wait=wait, fill=True, spans=[(0, 0.5), (0, 0.5)])
+        self.assertEqual([r["regen_only"] for r in self.requests[:2]], [["L0"], ["L0"]])
+        seeds = [r["segments"][0]["profile_id"] for r in self.requests[:2]]
+        self.assertEqual(len({"private-7", *seeds}), 3)  # each roll draws its own seed
+        self.assertEqual((self.root / "L2.wav").read_bytes(), kept)
+        self.assertFalse((self.work / "reroll.json").exists())
+
+    def first_render(self, speech, room, **run):
+        """A first render whose L0 the backend measures at `speech` seconds until asked for faster."""
+        for lid in ("L0", "L2"):
+            (self.root / (lid + ".wav")).unlink()
+        self.write("rendered.json", {})
+
+        def wait(*args):
+            if "speed" not in self.requests[-1]["segments"][0]:
+                raise client.BackendTaskError(
+                    "task",
+                    {
+                        "type": "error",
+                        "segment": 0,
+                        "segment_id": "L0",
+                        "error_code": "dub_timing_overflow",
+                        "speech_s": speech,
+                        "room_s": room,
+                    },
+                )
+            for lid in self.requests[-1]["regen_only"]:
+                sf.write(self.root / (lid + ".wav"), np.full(8000, 0.2), 16000)
+            return {"type": "done"}
+
+        self.run_generate(self.args(), wait=wait, fill=True, spans=[(0, 0.5), (0, 0.5)])
+
+    def test_a_first_take_a_little_too_long_is_asked_for_faster(self):
+        self.first_render(1.12, 1.1)
+        self.assertEqual([r["regen_only"] for r in self.requests[:2]], [["L0", "L2"], ["L0", "L2"]])
+        self.assertEqual(self.requests[1]["segments"][0]["speed"], 1.18)
+        self.assertNotIn("speed", self.requests[1]["segments"][1])
+        self.assertTrue((self.root / "L0.wav").exists())
+
+    def test_a_first_take_no_speed_can_fit_blocks_at_once(self):
+        with self.assertRaises(SystemExit):
+            self.first_render(2.0, 1.1)
         self.assertEqual(len(self.requests), 1)
+
+    def test_refit_pace_stays_within_fill_speeds(self):
+        self.assertEqual(pacing.refit_pace(1.12, 1.1), 1.18)
+        self.assertGreater(pacing.refit_pace(1.12, 1.1, 1.05), 1.18)
+        self.assertEqual(pacing.refit_pace(1.25, 1.1), lengths.FILL_SPEED[1])
+        for speech, room, speed in ((1.4, 1.1, 1.0), (1.12, 1.1, lengths.FILL_SPEED[1]), (None, 1.1, 1.0)):
+            self.assertIsNone(pacing.refit_pace(speech, room, speed))
 
     def test_unrelated_failed_adjustment_keeps_the_word_reroll_due(self):
         self.write("rendered.json", {"L0": self.settings, "L2": {**self.settings, "speed": 0.8}})
@@ -326,8 +389,8 @@ class IncrementalRenderTests(unittest.TestCase):
 
         with self.assertRaises(SystemExit):
             self.run_generate(self.args(), wait=wait, fill=True)
-        self.assertEqual(len(self.requests), 2)
-        self.assertIn("L2", self.requests[1]["regen_only"])
+        self.assertEqual(len(self.requests), 2 + renderer.FRESH_ROLLS)
+        self.assertTrue(all("L2" in r["regen_only"] for r in self.requests))
         self.assertEqual((self.work / "generate-result.json").read_bytes(), before)
 
     def test_last_unrelated_rejection_cannot_skip_unpublished_word_rerolls(self):

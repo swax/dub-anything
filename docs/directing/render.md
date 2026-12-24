@@ -128,10 +128,12 @@ translation or replacing a clean reference. Applying the gain to every
 prediction has not established a general improvement; keep actual fit and
 protected onsets as the delivery gates. The first render does allow for it:
 a line with a quiet reference starts fast enough to fit even at the gained
-estimate plus 0.3 s, because one overflowing first take fails the whole part, and fill
-re-times the take afterwards. A line `qa.py fit` passes can still be rejected
-at its first render ("backend rejected timing", the part `BLOCKED`); shorten
-it faithfully, and note that its reference was probably quiet.
+estimate plus 0.3 s, because one overflowing first take publishes nothing for the
+whole part, and fill re-times the take afterwards. A first take that still runs
+past its room is asked for again at the pace its measured length calls for, once
+a line and for at most four lines. When no pace up to 1.25 would fit it, the part
+stops ("backend rejected timing", `BLOCKED`); shorten the line faithfully, and
+note that its reference was probably quiet.
 
 A matching controlled audition can supply an actual duration before the
 whole part renders. Use that evidence when the predictor is clearly wrong,
@@ -171,14 +173,15 @@ A requested word re-roll must publish fresh audio before a cached assembly can
 finish it. If another line's automatic pace change is rejected, that unrelated
 line may keep its fitting published pace while the requested word re-roll
 stays due on the next pass. This preserves the good take without silently
-cancelling the requested repair.
+cancelling the requested repair. A re-roll that itself runs past its room is
+rolled up to twice more before the part stops.
 `"predict_speed": true` in the `render` block (or `--predict-speed`) renders
 each new line at the speed predicted by `qa.py fit` instead of at
 natural pace first. A prediction can speed up a new take, but slowing waits
 until a published take supplies its measured length. Use it for a new part when its natural-rate takes may
 overflow: atomic publication leaves no new takes for fill to measure after
-a failed first pass. With no published baseline, fill stops at that failure
-instead of repeating the same whole-part synthesis without a measurement.
+a failed first pass. With no published baseline, fill repeats the pass only for
+the line the backend measured, as above, and otherwise stops at that failure.
 The earlier comparison halved re-renders with similar
 timing (see [timing experiments](../research/timing.md)); it remains an explicit render option.
 With it on, a take nobody has measured also starts with a margin for a wrong
