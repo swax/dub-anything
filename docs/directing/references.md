@@ -54,8 +54,10 @@ grown. In a quiet room the embeddings can still hear the room more than the
 voice (his whispered lines "nearer" her, her lines "nearer" him); pitch settles
 a man against a girl or a woman (`audio.py pitch`, or the window's median f0). When
 pitch gives a window clearly to its own speaker and nothing else speaks in
-it, the reference is safe: set that line's entry in `clean.json` to `null`
-(keep a dip cut as `{"cut": t}`) before the part renders. The comparison reads katakana as hiragana, but a word
+it, the reference is safe: give the line `"line_ref": "sure"`. That skips only
+the comparison of voices; the window's end and its words are still checked, and
+a dip is still cut. Shouts and breathless lines often need it in a part where a
+minor character's reference is only a second or two of noisy speech. The comparison reads katakana as hiragana, but a word
 Whisper writes in kana where `ja` has kanji still counts against it: write
 `ja` the way it is said when a short line falls back only for that. `generate` prints each line that
 falls back and why. A line whose window overlapped the next speaker came out

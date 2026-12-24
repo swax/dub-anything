@@ -43,7 +43,11 @@
   the line to another of the character's references, e.g. when one of them can't
   say a word in it.
 - `line_ref` (optional): `false` keeps the character's reference for this line
-  instead of its own original (see [Render](../directing/render.md)).
+  instead of its own original (see [Render](../directing/render.md)). `"sure"`
+  keeps its own original when the window check only finds the voice nearer
+  another character: use it once the picture, pitch or story has settled who
+  speaks. The check's other tests still apply
+  (see [References](../directing/references.md)).
 - `fallback_voice` (optional): a separate reference key in the assigned
   speaker's `register_of` family, used only when the line has no usable own
   reference. Overrides `render.fallback_voices`; it does not change casting.

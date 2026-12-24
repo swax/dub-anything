@@ -116,6 +116,9 @@ def end_dip(db, start, end):
     return round((lo + k) * frame, 3) if smooth[k] - level <= -DIP_DB else None
 
 
+SURE = "sure"  # a line's "line_ref": the director knows who speaks, whatever the embeddings say
+
+
 def source_check_keys(work, lines, dips=False, cast_lines=False):
     """Source-check cache keys shared by eligibility and diagnostic reports."""
     src = core.langs(core.part_name(work))[0]
@@ -131,6 +134,7 @@ def source_check_keys(work, lines, dips=False, cast_lines=False):
         + f"_{rivals}"
         + ("_dips" if dips else "")
         + ("_cast" if cast_lines else "")
+        + ("_sure" if line.get("line_ref") == SURE else "")
         + (f"_{policy}" if policy else "")
         for line in lines
     ]
@@ -147,7 +151,10 @@ def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
     reference ends, instead of the window's end. With `cast_lines`, a voice is
     only nearer another character when the characters' cast centroids (their clips
     plus lines cast to them in the show's other parts, embeddings.cast_centroids) say so
-    too: a reference alone can miss much of a character's range. Cached in
+    too: a reference alone can miss much of a character's range. A line with
+    "line_ref": "sure" skips that comparison: the director has settled the speaker from
+    the picture, pitch or story, and a shout or a breathless line only sounds nearer a bit
+    part's short, noisy clip. Its other checks stay. Cached in
     refs/clean.json by what the check reads (window, voice and its clips, original
     words, the language's source-check policy, and the clips of every voice it's
     compared with), not by the take: rewording the
@@ -231,7 +238,7 @@ def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
                     why = f"number differs: {expected_numbers} -> {observed_numbers}"
                 elif err > LINE_REF_CER:
                     why = f"heard as '{heard}' ({err:.0%} off)"
-                elif b - a >= 0.6:
+                elif b - a >= 0.6 and line.get("line_ref") != SURE:
                     e = embed(x)
                     best = max(cast, key=lambda v: float(e @ cast[v]))
                     if who(best) != who(line["voice"]) and not (
@@ -268,6 +275,9 @@ def line_refs(
     import soundfile as sf
 
     voices = voicecast.load_voices()
+    for line in lines:
+        if line.get("line_ref", True) not in (True, False, SURE):
+            raise ValueError(f'line_ref at {line["start"]} must be true, false or "{SURE}"')
     src = core.langs(core.part_name(work))[0]
     vocals, sr = sf.read(core.JOBS / job_id / "vocals.wav", dtype="float32")
     refs_dir = core.bulk_of(work) / "refs"

@@ -210,6 +210,16 @@ class SourceWindowNumberTests(unittest.TestCase):
         self.write_source()
         self.assertEqual(self.check()[0], ("voice nearer speaker_b", None))
 
+    def test_a_line_whose_speaker_is_sure_skips_only_the_speaker_comparison(self):
+        self.audio[: self.sr] = 0.4
+        self.write_source()
+        self.assertEqual(self.check()[0], ("voice nearer speaker_b", None))
+        self.lines[0]["line_ref"] = "sure"  # decided after the check: the cached rejection must not stand
+        self.assertEqual(self.check()[0], (None, None))
+        self.lines[0]["ja"] = "価格は三千七百円です。"
+        self.transcribe.reset_mock()
+        self.assertIn("number differs", self.check()[0][0])
+
     def test_legacy_rejection_is_rechecked_including_the_previously_skipped_speaker(self):
         keys = self.legacy_cache("heard as digits (60% off)")
         self.audio[: self.sr] = 0.4

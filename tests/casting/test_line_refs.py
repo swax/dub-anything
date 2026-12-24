@@ -127,6 +127,13 @@ class LineReferenceCacheTests(unittest.TestCase):
         ):
             self.assertEqual(references.line_refs(self.work, "sample", [self.line], ["L00"], prefix=False), {})
 
+    def test_an_unknown_line_ref_value_is_refused(self):
+        self.line["line_ref"] = "sure"
+        self.assertEqual(self.reference(prefix=False)[1], "Example source.")
+        self.line["line_ref"] = "certain"
+        with self.assertRaisesRegex(ValueError, "line_ref at 0.1 must be"):
+            self.reference(prefix=False)
+
     def test_repeated_ids_cannot_borrow_another_occurrences_own_reference(self):
         for disabled in (False, True):
             second = {**self.line, "start": 0.6, "end": 0.9, "line_ref": not disabled}
