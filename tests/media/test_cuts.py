@@ -1,5 +1,6 @@
 """media.py cuts: the level chart and the verdicts on a proposed cut."""
 
+import argparse
 import pathlib
 import sys
 import unittest
@@ -13,6 +14,18 @@ from dubbing.media import cuts
 
 def tone(seconds, amplitude):
     return np.full(int(seconds * cuts.RATE), amplitude, dtype=np.float32)
+
+
+class CutSeconds(unittest.TestCase):
+    def test_accepts_numeric_and_split_report_times(self):
+        for token in ("0", "0s", "12.50", "12.50s"):
+            with self.subTest(token=token):
+                self.assertEqual(cuts.cut_seconds(token), 0.0 if token.startswith("0") else 12.5)
+
+    def test_rejects_invalid_cut_times_before_starting_whisper(self):
+        for token in ("s", "3ss", "3ms", "-1", "nan", "infs"):
+            with self.subTest(token=token), self.assertRaises(argparse.ArgumentTypeError):
+                cuts.cut_seconds(token)
 
 
 class Levels(unittest.TestCase):

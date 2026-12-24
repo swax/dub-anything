@@ -16,6 +16,7 @@ word that seems to end just before the cut may still be sounding at it.
 """
 
 import argparse
+import math
 import subprocess
 import sys
 
@@ -24,6 +25,17 @@ import numpy as np
 RATE = 16000
 STEP = 0.1  # seconds per level reading
 EARLY = 0.35  # how far ahead of the sound Whisper's word times run
+
+
+def cut_seconds(value):
+    """Accept bare seconds and the seconds labels printed by split --dry-run."""
+    try:
+        seconds = float(value.removesuffix("s"))
+    except ValueError:
+        seconds = None
+    if seconds is None or not math.isfinite(seconds) or seconds < 0:
+        raise argparse.ArgumentTypeError(f"expected nonnegative seconds, e.g. 12.5 or 12.5s, got {value!r}")
+    return seconds
 
 
 def extract(video, start, length):
@@ -71,7 +83,7 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("video")
-    ap.add_argument("cuts", nargs="+", type=float, help="cut times in seconds")
+    ap.add_argument("cuts", nargs="+", type=cut_seconds, help="cut times in seconds, with or without a trailing s")
     ap.add_argument("--lang", default="ja", help="language spoken (default ja)")
     ap.add_argument("--span", type=float, default=6, help="seconds heard each side of a cut (default 6)")
     ap.add_argument("--model", default="Systran/faster-whisper-large-v3")
