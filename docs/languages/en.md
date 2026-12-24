@@ -50,6 +50,12 @@ phrase. When the scene supports it, a title before the name can make the boundar
 clear without changing the person being discussed. Check the replacement in the
 finished mix; leave recognizable names and spelling differences for the listener.
 
+Read what the recognizer wrote for each recurring name in `qa.py hearings`, even
+where QA passed the line: it lets near spellings through. A name with two vowels
+in a row can come out as an ordinary English word each time. Respell it by
+syllable for the voice (`"text": "Good morning, Miss Mah-eda."`) and keep the
+usual spelling in `subtitle`. Then check that the recognizer writes the name.
+
 For the Japanese drink, write `saké` in the directed English. The spoken-text
 normalizer sends `sah-kay` to the engine while the subtitles keep `saké`; timing
 prediction uses that same spoken form. Plain `sake` stays unchanged for phrases
