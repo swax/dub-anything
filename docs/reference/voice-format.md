@@ -33,8 +33,10 @@ Each job has its own cast. A later episode can borrow an earlier one's:
 `dub_anything.py new <video> --voices-from <earlier slug>` lets its scripts use
 the earlier job's voices as they were built there, read-only. A new voice goes
 in the new job's own `voices.json`, under a key the borrowed cast doesn't use.
-A borrowed voice is the lender's `voices/<key>.wav`, never cut again: the stems
-it came from go with the lender's cleanup. `new` says how many of the lender's
+A borrowed voice is the lender's `voices/<key>.wav`, never cut again. The speaker
+matcher uses each saved recording as one sample, including when the lender's
+stems are gone. Keep the lender's `job.json`, `voices.json` and matching WAVs
+together when moving a cast to a rental. `new` says how many of the lender's
 voices have that file; one that doesn't can be used only while those stems are
 still there. From a job made before each job had its own cast, the voices
 borrowed are the shared `work/voices.json` entries cut from that job's parts.

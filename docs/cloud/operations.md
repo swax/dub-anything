@@ -16,9 +16,11 @@
   (Vast's relay), tried when the direct one fails. Give `new` the uploaded copy, and write
   the original's real path in the job's `NOTES.md`: the box's `job.json` only
   knows the upload.
-- **A later episode of a show:** upload the authorized earlier cast (`voices.json` and
-  `voices/`) and only the approved show notes into `work/jobs/<its slug>/` on the box first, so
-  `--voices-from` finds them.
+- **A later episode of a show:** create `work/jobs/<earlier slug>/` on the box first.
+  The lender needs a `job.json` for `--voices-from` to find it. A minimal copy with
+  its slug, language pair and voice modes avoids transferring library paths.
+  Upload only the approved entries of `voices.json`, their matching WAVs in
+  `voices/` and any approved show notes. Include the parent voice of each register.
 - **Start the machine detached,** so it outlives the SSH command:
 
   ```bash

@@ -19,7 +19,7 @@ sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
 
 from dubbing.jobs import cli as dub_anything
 from dubbing import core
-from dubbing.casting import voicecast
+from dubbing.casting import embeddings, voicecast
 from dubbing.casting import voices as voice_tool
 from dubbing.jobs import commands, delivery, fingerprints, job_state, job_tools, scheduler
 from dubbing.media import deliver
@@ -614,6 +614,28 @@ class JobLayoutTests(unittest.TestCase):
         # What dub.ensure_voice asks for before it uploads a voice's profile.
         self.assertEqual(voicecast.voice_wav("hero", rebuild=True), wav)
         self.assertFalse((core.job_dir("ep02") / "voices").exists())
+
+    def test_borrowed_cast_uses_the_joined_recording_without_the_lenders_stems(self):
+        import numpy as np
+
+        wav = self.lend_hero()
+        clip = np.ones(2 * embeddings.SR, dtype=np.float32)
+        with patch("faster_whisper.audio.decode_audio", return_value=clip) as decode:
+
+            def embed(samples):
+                np.testing.assert_array_equal(samples, clip)
+                return np.array([3.0, 4.0])
+
+            centroids = embeddings.cast_centroids(embed, {"hero"}, exclude="ep02-01")
+        decode.assert_called_once_with(str(wav), sampling_rate=embeddings.SR)
+        np.testing.assert_allclose(centroids["hero"], [0.6, 0.8])
+        self.assertEqual(embeddings.cast_centroids.counts["hero"], 1)
+        self.assertFalse((core.job_dir("ep02") / "voices").exists())
+
+    def test_missing_borrowed_recording_does_not_create_a_speaker_match(self):
+        self.lend_hero(built=False)
+        with patch.object(embeddings, "JOBS", self.jobs):
+            self.assertEqual(embeddings.cast_centroids(None, {"hero"}), {})
 
     def test_a_borrowed_voice_that_was_never_built_says_what_is_missing(self):
         self.lend_hero(built=False)

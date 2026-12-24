@@ -9,8 +9,19 @@ import sys
 
 import numpy as np
 
-from dubbing.casting.voicecast import load_voices, voice_clips
-from dubbing.core import HF_CACHE, JOBS, VOICE_SUFFIX, base_part, job_of, load_json, part_dir, script_files
+from dubbing.casting.voicecast import load_voices, voice_clips, voice_path
+from dubbing.core import (
+    HF_CACHE,
+    JOBS,
+    VOICE_SUFFIX,
+    base_part,
+    borrowed_casts,
+    job_of,
+    load_json,
+    part_dir,
+    script_files,
+    voices_dir,
+)
 from dubbing.runtime.gpulock import hold_gpu
 
 SR = 16000
@@ -136,9 +147,21 @@ def cast_centroids(embed, keys, exclude=None, per_voice=30):
         return audio[clip]
 
     wanted = [k for k in voices if base[k] == k and (not keys or k in keys)]
-    for key in voices:
-        if base[key] in wanted and voices[key].get("clips"):
-            samples.setdefault(base[key], []).extend(voice_clips(voices[key]))
+    borrowing = borrowed_casts()
+    for key, spec in voices.items():
+        if base[key] not in wanted or not spec.get("clips"):
+            continue
+        items = samples.setdefault(base[key], [])
+        # A lender's stems need not exist here. Its joined reference is the
+        # exact recording used by the renderer. Count it once, in its own
+        # time coordinates, without also counting the original clips.
+        if borrowing:
+            ref = voice_path(key)
+            if ref.parent != voices_dir() and ref.is_file():
+                audio[ref] = decode_audio(str(ref), sampling_rate=SR)
+                items.append((ref, 0, len(audio[ref]) / SR))
+                continue
+        items.extend(voice_clips(spec))
     for name, script in script_files():
         # Another voice's copy of a part (<part>.us) repeats the director's lines.
         if name == exclude or any(s and name.endswith(s) for s in VOICE_SUFFIX.values()):
