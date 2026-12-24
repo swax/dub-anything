@@ -104,6 +104,21 @@ class PartRender(planning.RenderPlan):
         save_json(self.converted_path, self.converted)
         return True
 
+    def quiet_starts(self, ids):
+        """Silence the breath or click some takes begin with (lengths.quiet_start), before
+        they are measured and mixed. A converted take was gated already, and a take this
+        render didn't select stays as it is. Returns whether a take changed."""
+        changed = []
+        for index, lid in enumerate(ids):
+            wav = core.take_wav(self.job_id, lid, self.tgt)
+            if lid in self.protected or not wav.exists() or self.converted.get(lid) == take_fingerprint(wav):
+                continue
+            if held := lengths.quiet_start(wav):
+                changed.append(f"L{index:02d} {held:.2f} s")
+        if changed:
+            print(f"  faint starts silenced, so these lines begin sooner: {', '.join(changed)}")
+        return bool(changed)
+
     def request(self, segments, ids, regen):
         args = self.args
         body = {
@@ -230,6 +245,7 @@ class PartRender(planning.RenderPlan):
         back to the pace already published, and where the backend's check stopped."""
         args, mode, job_id, tgt = self.args, self.mode, self.job_id, self.tgt
         done, synthesized, stopped = None, False, None
+        self.quieted = False
         last, n = (FILL_PASSES if mode["fill"] else 0), -1
         rolls = 0
         while n < last:
@@ -287,6 +303,8 @@ class PartRender(planning.RenderPlan):
                     save_json(self.rendered_path, self.rendered)
             print(f"    ({time.time() - t0:.0f} s)")
             synthesized |= regen is None or bool(regen)
+            if done is not None:
+                self.quieted = self.quiet_starts(ids)
             if done is None:
                 if roll_again:
                     last += 1  # like a rejected re-timing below, it published nothing
@@ -465,11 +483,12 @@ class PartRender(planning.RenderPlan):
         Levels are measured on the takes: level the new ones and re-mix (no synthesis)."""
         args, script = self.args, self.script
         voiced = bool(script) and self.american and self.convert(ids)
-        if script and (voiced or (args.match_level and synthesized)):
+        if script and (voiced or self.quieted or (args.match_level and synthesized)):
             print(
                 "re-mix: "
                 + ", ".join(
                     ["converted takes"] * voiced
+                    + ["silenced starts"] * self.quieted
                     + ["levels for newly synthesized lines"] * bool(args.match_level and synthesized)
                 )
             )

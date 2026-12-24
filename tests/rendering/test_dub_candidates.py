@@ -204,6 +204,17 @@ class IncrementalRenderTests(unittest.TestCase):
             "task", {"type": "error", "segment": 0, "segment_id": "L0", "error_code": "dub_timing_overflow"}
         )
 
+    def test_a_silenced_start_is_mixed_again_and_an_unselected_take_is_left_alone(self):
+        with patch.object(lengths, "quiet_start", side_effect=[0.4, 0]) as quiet:
+            self.run_generate(self.args())
+        self.assertEqual([call.args[0].name for call in quiet.call_args_list], ["L0.wav", "L2.wav"])
+        self.assertEqual([r["regen_only"] for r in self.requests], [[], []])
+        self.requests.clear()
+        with patch.object(lengths, "quiet_start", return_value=0) as quiet:
+            self.run_generate(self.args("0", 42))
+        self.assertEqual([call.args[0].name for call in quiet.call_args_list], ["L0.wav"])
+        self.assertEqual(len(self.requests), 1)
+
     def test_rolled_back_slow_take_remixes_the_fitting_published_take(self):
         self.write("rendered.json", {"L0": self.settings, "L2": {**self.settings, "speed": 0.8}})
         before = {lid: (self.root / (lid + ".wav")).read_bytes() for lid in ("L0", "L2")}

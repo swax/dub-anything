@@ -55,6 +55,12 @@ that the excluded beginning survived. Conversely, quiet padding can cross a
 nominal boundary while the actual reply remains intact; check the waveform
 before requesting another take.
 
+Some OmniVoice takes open with a breath or click just above the level the
+backend trims at, followed by up to a second of silence. `generate` silences
+that start before it measures and mixes the take, prints each line it brought
+forward, and leaves soft first words alone. When a rendered line still starts
+well after the actor, compare the take's first sounds with its words.
+
 Check the next generated English voice's onset too. A take can fit the overflow
 budget yet collide with the next English line. Compare both speech boundaries
 with the original exchange: shorten the outgoing line if the dub turns a

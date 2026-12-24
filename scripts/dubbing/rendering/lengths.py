@@ -85,6 +85,79 @@ def speech_length(wav):
     return (last - first) / sr
 
 
+START_FRAME = 0.01  # s
+START_SPEECH_DB = -15  # below the take's loudest 50 ms: this loud is speech, voiced or not
+START_VOICED_DB = -25  # a voiced sound (a soft first word) is speech down to here
+START_KEEP = 0.15  # s before the first speech left alone: an "f" or "s" is quieter than its vowel
+START_GAIN = 0.2  # s; a faint start shorter than this is left alone
+
+
+def _voiced(audio, sr, at, low=70, high=400):
+    """Whether the 40 ms around sample `at` repeats at a voice's pitch, as a vowel does and a breath doesn't."""
+    import numpy as np
+
+    width, lags = int(sr * 0.04), range(int(sr / high), int(sr / low))
+    first = max(0, at - width // 2)
+    x = audio[first : first + width + lags.stop]
+    if len(x) < width + lags.stop:
+        return False
+    x = x - x.mean()
+    windows = np.lib.stride_tricks.sliding_window_view(x, width)[lags.start : lags.stop]
+    norms = np.linalg.norm(windows, axis=1) * np.linalg.norm(x[:width])
+    return bool((windows @ x[:width] > 0.6 * norms + 1e-9).any())
+
+
+def faint_start(audio, sr):
+    """Samples at a take's start that hold only a breath, a click or silence before its
+    first word: 0 when there are none worth removing. OmniVoice begins some takes with a
+    sound just above the level VoiceStudio trims at, and the line then waits behind it."""
+    import numpy as np
+
+    size = int(sr * START_FRAME)
+    count = len(audio) // size
+    if count < 10:
+        return 0
+    power = (audio[: count * size].reshape(count, size).astype("float64") ** 2).mean(axis=1)
+    smooth = np.convolve(power, np.ones(5) / 5, "same")
+    level = 10 * np.log10(smooth / max(smooth.max(), 1e-12) + 1e-9)
+    run = 0
+    for i, db in enumerate(level):
+        speech = db > START_SPEECH_DB or (db > START_VOICED_DB and _voiced(audio, sr, i * size + size // 2))
+        run = run + 1 if speech else 0
+        if run == 3:
+            break
+    else:
+        return 0
+    cut = (i - 2) * size - int(START_KEEP * sr)
+    kept, _, _ = trim_bounds(np.abs(audio), sr)
+    return cut if cut - kept >= START_GAIN * sr else 0
+
+
+def quiet_start(wav):
+    """Silence a take's faint start in place, so that VoiceStudio's trim takes it off and
+    the line begins on time. Its length and file time stay. Returns the seconds it held
+    the first word back, 0 when the take is left alone."""
+    import os
+
+    import numpy as np
+    import soundfile as sf
+
+    info = sf.info(wav)
+    audio, sr = sf.read(wav, dtype="float32", always_2d=True)
+    cut = faint_start(audio.mean(axis=1), sr)
+    if not cut:
+        return 0
+    kept, _, _ = trim_bounds(np.abs(audio).max(axis=1), sr)
+    fade = min(int(0.01 * sr), cut)
+    audio[: cut - fade] = 0
+    audio[cut - fade : cut] *= np.linspace(0, 1, fade, dtype="float32")[:, None]
+    stat, temp = os.stat(wav), wav.with_name(wav.name + ".start.tmp")
+    sf.write(temp, audio, sr, format=info.format, subtype=info.subtype)
+    os.utime(temp, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    temp.replace(wav)
+    return (cut - kept) / sr
+
+
 OMNIVOICE_SR, OMNIVOICE_FPS = 24000, 25  # OmniVoice's audio tokenizer: 24 kHz, 960-sample frames
 
 
