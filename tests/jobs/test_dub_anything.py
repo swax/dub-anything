@@ -314,7 +314,7 @@ class PauseCheckpointTests(unittest.TestCase):
             with (
                 patch.dict(job_tools.os.environ, {"DUB_PAUSE_FILE": str(marker)}),
                 patch.object(job_tools, "SECOND_RUN", {"sample": (background, [])}),
-                patch.object(job_tools.subprocess, "run") as launch,
+                patch.object(job_tools.subprocess, "Popen") as launch,
             ):
                 with self.assertRaises(SystemExit) as stopped:
                     job_tools.tool({"slug": "sample"}, "next step", [], "next")

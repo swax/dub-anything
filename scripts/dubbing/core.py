@@ -170,6 +170,9 @@ def bulk_of(work):
     return work
 
 
+PARTIAL_SPLIT = "parts.partial.json"  # the parts finished so far, until parts.json says they all are
+
+
 def split_dir(slug):
     """Where media.py split puts a video's parts: the job's bulk/split (media/split for a
     job made before bulk/), or for a video split by hand, videos/<stem>-parts."""

@@ -70,8 +70,12 @@ class CutPlanTests(unittest.TestCase):
                 with self.assertRaises(subprocess.CalledProcessError):
                     split.main()
                 self.assertFalse((out / "parts.json").exists())
+                # The part that did encode is offered to the runner meanwhile.
+                partial = core.load_json(out / core.PARTIAL_SPLIT)["parts"]
+                self.assertEqual([p["name"] for p in partial], ["sample-01"])
                 run.side_effect = None
                 split.main()
+            self.assertFalse((out / core.PARTIAL_SPLIT).exists())
             parts = core.load_json(out / "parts.json")["parts"]
             self.assertEqual(
                 [(p["name"], p["start"], p["end"]) for p in parts], [("sample-01", 0, 12), ("sample-02", 12, 20)]

@@ -31,14 +31,12 @@
 
 ### Split, scan and review
 
-- **Don't wait for a slow split.** The runner does nothing else while it splits,
-  but `media.py split` writes the parts in film order, and the runner skips a part's
-  prep, separation and draft when its `segments.json`, `separator.json` and
-  `draft.json` are there. So once a few parts are written (every part file but
-  the one still growing), run `dub.py prep` on each, then `audio.py separate` and
-  `audio.py draft` over them together, as the runner would, from a small script in
-  the job's `scratch/`. On a box that took 90 minutes to split, twelve parts were
-  drafted, and the main voices cast, before the split ended.
+- **Direct while it splits.** Without a hardware encoder a film can take from
+  half an hour to 90 minutes to split. The runner prepares and drafts the parts
+  already written meanwhile (`bulk/split/parts.partial.json` lists them), so
+  cast and direct those. The second recognisers, sign scans and renders start
+  after the split. Don't change the cuts once a part is prepared: a split that
+  starts again with other cuts stops and names the part folders to delete.
 - **Scan the signs on the CPU, beside the renders.** With `--signs` the runner
   reads a part's text on the GPU only when no ready part is waiting to render,
   so on a long film the scans pile up after the last render, and the signs

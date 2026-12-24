@@ -64,6 +64,12 @@ def parts(job):
     return pj["parts"] if pj else []
 
 
+def parts_so_far(job):
+    """The parts a split that is still running, or was stopped, has finished."""
+    pj = load_json(split_dir(job["slug"]) / core.PARTIAL_SPLIT)
+    return pj["parts"] if pj else []
+
+
 class ScriptError(Exception):
     """A part's script.json that can't be used as it is right now."""
 

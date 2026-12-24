@@ -49,40 +49,67 @@ def log(msg):
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
+def pause_requested():
+    marker = os.environ.get("DUB_PAUSE_FILE")
+    return bool(marker) and pathlib.Path(marker).is_file()
+
+
 def pause_checkpoint():
     """An optional supervisor can request a pause between completed tool steps."""
-    marker = os.environ.get("DUB_PAUSE_FILE")
-    if marker and pathlib.Path(marker).is_file():
+    if pause_requested():
         log("Pause requested; finishing background checks before stopping at this checkpoint")
         for process, *_ in SECOND_RUN.values():
             process.wait()
         raise SystemExit(75)
 
 
+class ToolRun:
+    """A step running as its own process, with its log and its report (core.report_result,
+    kept beside the log as <logname>.result.json). An earlier try's log is kept."""
+
+    def __init__(self, job, label, cmd, logname):
+        pause_checkpoint()
+        logs = logs_dir(job["slug"])
+        logs.mkdir(parents=True, exist_ok=True)
+        self.label, self.t0 = label, time.time()
+        log(f"{label} ...")
+        self.path = logs / f"{logname}.log"
+        if self.path.exists():
+            self.path.replace(self.path.with_name(f"{self.path.stem}.previous-{time.time_ns()}.log"))
+        self.reported = logs / f"{logname}.result.json"
+        self.reported.unlink(missing_ok=True)  # an earlier attempt's report says nothing about this one
+        with open(self.path, "w", encoding="utf-8") as f:  # written as it runs, to follow a long render
+            env = {**ENV, RESULT_ENV: str(self.reported)}
+            self.process = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=f, stderr=subprocess.STDOUT)
+
+    def running(self):
+        return self.process.poll() is None
+
+    def finish(self):
+        """Wait for it; return success, its output and what it reported."""
+        try:
+            code = self.process.wait()
+        except BaseException:  # the runner is stopping: don't leave the step behind
+            self.stop()
+            raise
+        out = self.path.read_text(encoding="utf-8", errors="replace")
+        try:
+            result = load_json(self.reported, {})
+        except ValueError:
+            result = {}
+        log(f"{self.label} {'ok' if code == 0 else 'FAILED'} ({time.time() - self.t0:.0f} s)")
+        return code == 0, out, result if isinstance(result, dict) else {}
+
+    def stop(self):
+        if self.running():
+            self.process.kill()
+            self.process.wait()
+
+
 def tool(job, label, cmd, logname):
-    """Run a step, retaining earlier retry logs; return success, its output and what
-    it reported (core.report_result, kept beside the log as <logname>.result.json).
+    """Run a step to its end; return success, its output and what it reported.
     The runner decides from the report; the output is for messages and the log."""
-    pause_checkpoint()
-    logs = logs_dir(job["slug"])
-    logs.mkdir(parents=True, exist_ok=True)
-    t0 = time.time()
-    log(f"{label} ...")
-    path = logs / f"{logname}.log"
-    if path.exists():
-        path.replace(path.with_name(f"{path.stem}.previous-{time.time_ns()}.log"))
-    reported = logs / f"{logname}.result.json"
-    reported.unlink(missing_ok=True)  # an earlier attempt's report says nothing about this one
-    with open(path, "w", encoding="utf-8") as f:  # written as it runs, to follow a long render
-        env = {**ENV, RESULT_ENV: str(reported)}
-        r = subprocess.run(cmd, cwd=ROOT, env=env, stdout=f, stderr=subprocess.STDOUT)
-    out = path.read_text(encoding="utf-8", errors="replace")
-    try:
-        result = load_json(reported, {})
-    except ValueError:
-        result = {}
-    log(f"{label} {'ok' if r.returncode == 0 else 'FAILED'} ({time.time() - t0:.0f} s)")
-    return r.returncode == 0, out, result if isinstance(result, dict) else {}
+    return ToolRun(job, label, cmd, logname).finish()
 
 
 def last_error(out):

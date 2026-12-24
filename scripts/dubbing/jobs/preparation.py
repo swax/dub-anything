@@ -12,9 +12,13 @@ PREP_CHUNK = 4  # parts prepped, separated and drafted together, after the first
 
 
 def split(job):
+    """Cut the source into parts, preparing the finished ones while the rest encode:
+    on a machine without a hardware encoder a film can take an hour and more to
+    split, and the director can start on the first drafts after minutes."""
     pdir = split_dir(job["slug"])
     if (pdir / "parts.json").exists():
         return True
+    before = job_state.parts_so_far(job)
     try:
         import faster_whisper  # noqa: F401
 
@@ -32,7 +36,39 @@ def split(job):
     ]
     for w in job["split"]["whole"]:
         cmd += ["--whole", w]
-    return job_tools.tool(job, "split", cmd, "split")[0]
+    run = job_tools.ToolRun(job, "split", cmd, "split")
+    try:
+        early = True  # until there's a reason to leave the rest to the ordinary loop
+        while run.running():
+            early = early and not job_tools.pause_requested()
+            # The text in the picture is read last, once the director has the drafts.
+            ps = job_state.parts_so_far(job) if early else []
+            step = prepare_step(job, ps, signs=False) if ps and not recut(before, ps) else "done"
+            early = early and step != "failed"
+            if step != "busy":
+                time.sleep(2)
+    except BaseException:
+        run.stop()
+        raise
+    if not run.finish()[0]:
+        return False
+    if names := recut(before, job_state.parts(job)):
+        folders = ", ".join(str(part_dir(n)) for n in names)
+        (pdir / "parts.json").unlink()  # the next run looks again
+        return job_state.problem(job, f"the cuts changed after these parts were prepared, delete them first: {folders}")
+    return True
+
+
+def recut(before, ps):
+    """The prepared parts an earlier, unfinished split cut at other times: their drafts
+    belong to another stretch of the film."""
+    was = {p["name"]: (p["start"], p["end"]) for p in before}
+    return [
+        p["name"]
+        for p in ps
+        if was.get(p["name"], (p["start"], p["end"])) != (p["start"], p["end"])
+        and (part_dir(p["name"]) / "segments.json").exists()
+    ]
 
 
 def prep_chunk(ps):
@@ -44,14 +80,15 @@ def prep_chunk(ps):
     return todo[: PREP_CHUNK if any(job_state.drafted(p) for p in ps) else 1]
 
 
-def prepare_step(job, ps):
+def prepare_step(job, ps, signs=True):
     """One unit of preparation, run whenever no part is ready to render: prep one
     part of the current chunk, or separate, read the captions of or draft the
-    chunk. Returns 'busy', 'done' or 'failed'."""
+    chunk. `signs`: read the text in the picture once every part is drafted.
+    Returns 'busy', 'done' or 'failed'."""
     chunk = prep_chunk(ps)
     if not chunk:
         # Text in the picture, for translating: after the drafts, which the director needs first.
-        for p in ps if job.get("signs") else []:
+        for p in ps if signs and job.get("signs") else []:
             if not (part_dir(p["name"]) / "signs.json").exists():
                 command = job_tools.SIGNS + [p["name"]]
                 if not (part_dir(p["name"]) / "segments.json").exists():

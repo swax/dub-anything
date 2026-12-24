@@ -19,7 +19,7 @@ deleted once the listener accepts the dub:
 | `parts/NN/` | The rest of the part's work: `draft.json`, `state.json`, `signs.json`, `heard.json`... `parts/NN.us/` is its American voice |
 | `scratch/` | Your own scripts, probes, frames and listening experiments: never anywhere else in the repo |
 | `bulk/media/` | The working copy of the source (`source/`, which delivery replaces) and `<slug>.<ext>`, the link the split reads |
-| `bulk/split/` | The parts and `parts.json`; `bulk/split/dubbed/` the renders and the assembled dub |
+| `bulk/split/` | The parts and `parts.json` (`parts.partial.json` while the split runs: the parts it has finished); `bulk/split/dubbed/` the renders and the assembled dub |
 | `bulk/parts/NN/` | A part's per-line references (`refs/`), kept takes (`takes/`), emotion references and sign sheets (`signs/`) |
 | `bulk/logs/` | The runner's logs, one per step |
 

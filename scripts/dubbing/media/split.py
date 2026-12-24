@@ -85,9 +85,12 @@ def main():
                         "-map", "0:v:0", "-map", "0:a:0", *encoding, "-c:a", "aac", "-b:a", "192k",
                         "-movflags", "+faststart", str(dst)], check=True)  # fmt: skip
         parts.append({"name": name, "file": str(dst), "start": a, "end": b})
+        # The runner prepares these while the rest encode.
+        core.save_json(out / core.PARTIAL_SPLIT, {"video": str(video), "parts": parts}, indent=2)
     if args.dry_run:
         print(f"{len(cuts) - 1} parts planned, nothing written (--dry-run)")
         return
     # The runner takes the manifest's existence as proof every encode succeeded.
     core.save_json(out / "parts.json", {"video": str(video), "parts": parts}, indent=2)
+    (out / core.PARTIAL_SPLIT).unlink(missing_ok=True)
     print(f"wrote {len(parts)} parts to {out}")
