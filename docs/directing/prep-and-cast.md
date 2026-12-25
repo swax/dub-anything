@@ -133,7 +133,7 @@ confidence alone does not prove that a transcription is right.
 
 `scripts/audio.py second <clip>` compares ReazonSpeech and SenseVoice with the draft and
 flags lines where both disagree with Whisper (for English speech, Parakeet and
-SenseVoice; for Spanish, Parakeet v3 and Canary; for Korean, k2's Korean Zipformer
+SenseVoice; for Spanish and French, Parakeet v3 and Canary; for Korean, k2's Korean Zipformer
 and SenseVoice; for Chinese, Zipformer CTC and SenseVoice). Re-listen with `audio.py words`
 and decide from context. It needs its own environment (see [tool environments](../setup/environments.md)).
 

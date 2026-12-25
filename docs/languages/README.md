@@ -2,7 +2,7 @@
 
 The directing notes for each language, on what differs with it as the source
 and as the target, are beside this file: [ja.md](ja.md), [en.md](en.md),
-[es.md](es.md), [ko.md](ko.md), [zh.md](zh.md), [yue.md](yue.md). Read the job's two alongside the
+[es.md](es.md), [fr.md](fr.md), [ko.md](ko.md), [zh.md](zh.md), [yue.md](yue.md). Read the job's two alongside the
 [directing guide](../directing/README.md).
 
 ## Supported dubs
@@ -47,7 +47,7 @@ pykakasi through `kana.py`).
 | `THANKS` | Whole phrases Whisper writes on a breath, a laugh or crowd noise ("thanks"). Real thanks are common, so only a recovered phrase that says nothing else is suspect. May be empty | `audio.py draft` |
 | `SECOND_OPINIONS` | Two sherpa-onnx recognisers, `{family: Hugging Face repo}`, the family one that `audio.py second` builds (`parakeet`, `canary`, `sensevoice`, `reazon`, `zipformer`, `zipformer_ctc`). `{}` for none | `audio.py second` |
 | `units(text)` | What two transcripts are compared by: a list of words, or a string of characters (the edit distance runs over its items) | `audio.py second` |
-| `OCR` | The recogniser that reads captions and signs in the language: RapidOCR's PP-OCRv5 `(LangRec, ModelType)`, `("CH", "SERVER")` for Chinese, Japanese, English and Spanish, `("KOREAN", "MOBILE")` for Korean | `media.py subs`, `media.py signs` |
+| `OCR` | The recogniser that reads captions and signs in the language: RapidOCR's PP-OCRv5 `(LangRec, ModelType)`, `("CH", "SERVER")` for Chinese, Japanese, English and Spanish, `("LATIN", "MOBILE")` for French, `("KOREAN", "MOBILE")` for Korean | `media.py subs`, `media.py signs` |
 | `VOICES` | The render voices a dub into the language can have: `("actor",)`, plus `"american"` for English | `dub_anything.py new`, `dub.py` |
 | `JOIN` | What joins Whisper's segments of a take: `" "`, or `""` for a language written without spaces | `qa.py lines` |
 | `compare(want, got)` | QA's check of a take's transcript against its line: `(notes, similarity)`, one note per problem (`match 0.71`, `negation differs`, `number differs: ...`), none when it passes | `qa.py lines` |

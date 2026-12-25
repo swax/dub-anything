@@ -25,7 +25,7 @@ VoiceStudio's:
   wheel for Python 3.11 there): without a C compiler the environment fails to
   build (on Ubuntu with "error: [Errno 13] Permission denied: 'cc'").
 - `audio.py second`: sherpa-onnx (its models, about 850 MB for Japanese speech,
-  1 GB for English, 900 MB for Spanish and 320 MB for Korean, download into the
+  1 GB for English, 900 MB for Spanish or French and 320 MB for Korean, download into the
   model cache on first use).
 - `media.py subs` and `media.py signs`: RapidOCR (its Korean recogniser downloads on first use, for a
   Korean source; uses standard onnxruntime on macOS, onnxruntime-gpu on NVIDIA and CPU inference on AMD).

@@ -15,7 +15,7 @@
 - `start`/`end`: the window the English line may occupy.
 - `voice`: a key in `voices.json`.
 - `ja`: the corrected original. The field is named for the source language:
-  `en` when dubbing from English, `es` from Spanish, `ko` from Korean, `zh` from Chinese (see the
+  `en` when dubbing from English, `es` from Spanish, `fr` from French, `ko` from Korean, `zh` from Chinese (see the
   [language notes](../languages/README.md)).
 - `text`: the English that is spoken (the dub's language: Japanese, Spanish or Cantonese
   when dubbing into it).

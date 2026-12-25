@@ -1,5 +1,5 @@
 """What the languages written in Latin letters, with spaces between words, share
-(en.py, es.py)."""
+(en.py, es.py, fr.py)."""
 
 import difflib
 import re

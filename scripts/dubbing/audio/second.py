@@ -11,16 +11,16 @@ source_lang; SECOND_OPINIONS in languages/<code>.py) over each line of
 <part>/draft.json (or script.json with --script) on the separated vocals,
 and compares them with the line's original (`ja`, or the field of the source
 language) as the language's module says (units): Japanese as kana, so spelling
-choices don't count, Chinese character by character, English and Spanish word
+choices don't count, Chinese character by character, English, Spanish and French word
 by word, accents aside, Korean syllable by syllable, spacing aside. Japanese gets
 ReazonSpeech k2 v2 (trained on Japanese TV) and SenseVoice, English NVIDIA's Parakeet TDT 0.6B v2 and
-SenseVoice, Spanish Parakeet TDT 0.6B v3 and Canary 180M Flash, Korean k2's
+SenseVoice, Spanish and French Parakeet TDT 0.6B v3 and Canary 180M Flash, Korean k2's
 Korean Zipformer and SenseVoice, Chinese Zipformer CTC and SenseVoice. A line is
 flagged when the two agree with each other more than either agrees with Whisper,
 and differ from it by 30% or more.
 Treat agreement as a review signal: re-listen with audio.py words and decide from
 context. The models (~850 MB for Japanese, ~1 GB for English, ~900 MB for
-Spanish, ~320 MB for Korean) download to VoiceStudio's model cache on first use.
+Spanish or French, ~320 MB for Korean) download to VoiceStudio's model cache on first use.
 """
 
 import argparse
