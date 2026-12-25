@@ -2,7 +2,7 @@
 
 What differs when English is the source or the target. Everything in
 [directing guide](../directing/README.md) applies; read this beside it, and the other
-language's notes ([ja.md](ja.md), [es.md](es.md), [yue.md](yue.md)). The code is
+language's notes ([ja.md](ja.md), [es.md](es.md), [fr.md](fr.md), [ko.md](ko.md), [zh.md](zh.md), [yue.md](yue.md)). The code is
 `scripts/dubbing/languages/en.py`.
 
 ## As the source: English → Japanese, English → Spanish, English → Cantonese
@@ -38,7 +38,8 @@ a flipped meaning in a close match. Numbers can stay in digits: VoiceStudio
 spells them out, and `dub.py` drops a thousands comma ("150,000"), which would
 have kept them digits for the clone to read in its reference's language
 (`speakable` in `en.py`; [ko.md](ko.md)). From Spanish, see [es.md](es.md), "As
-the source"; from Korean, [ko.md](ko.md); from Chinese, [zh.md](zh.md).
+the source"; from French, [fr.md](fr.md); from Korean, [ko.md](ko.md); from
+Chinese, [zh.md](zh.md).
 
 Romanized Japanese names keep their macrons in the subtitles (`Bōda`,
 `Tōkyō`); `speakable` sends the engine the plain vowels, which it says

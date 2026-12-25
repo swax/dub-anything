@@ -38,6 +38,7 @@ class FrenchSourceTests(unittest.TestCase):
         for text in (
             "Sous-titres réalisés para la communauté d'Amara.org",
             "Sous-titrage Société Radio-Canada",
+            "Sous-titrage ST' 501",
             "Merci d'avoir regardé cette vidéo !",
             "Merci d’avoir regardé cette vidéo !",
         ):
@@ -45,7 +46,10 @@ class FrenchSourceTests(unittest.TestCase):
                 self.assertTrue(hallucination(text, "fr"))
         self.assertFalse(hallucination("Merci, monsieur.", "fr"))
         self.assertFalse(hallucination("Merci.", "fr"))
-        self.assertTrue(hallucination("Merci.", "fr", recovered=True))
+        self.assertFalse(hallucination("Au revoir.", "fr"))
+        for text in ("Merci.", "Au revoir."):
+            with self.subTest(text=text):
+                self.assertTrue(hallucination(text, "fr", recovered=True))
 
 
 class FrenchCompareTests(unittest.TestCase):

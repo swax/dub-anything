@@ -20,6 +20,7 @@ uses the original performance as a voice reference.
 | `en` | `ja` | English → Japanese | no |
 | `en` | `es` | English → Spanish | yes |
 | `en` | `yue` | English → Cantonese | yes |
+| `fr` | `en` | French → English | yes |
 
 For [subtitles only](../directing/subtitles.md), choose any two languages with modules.
 
@@ -91,7 +92,7 @@ The [pair table](#supported-dubs) shows the default for `line_ref`.
 The script can override it. [Per-line references](../directing/references.md)
 help where the original performance carries over without an unwanted accent.
 The `ref_prefix` setting controls whether the speaker's clips precede the
-original. See [findings 16–21](../research/languages.md) for the comparisons.
+original. See [findings 16–21 and 29](../research/languages.md) for the comparisons.
 
 A pair goes into `PAIRS` once a video has been dubbed in it end to end and
 checked. `dub.py prep`, `dub_anything.py new` and `media.py deliver` refuse any pair that

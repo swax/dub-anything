@@ -42,6 +42,7 @@ The original finding numbers also identify experiments in the language notes and
 - [19. Korean to English](languages.md#finding-19)
 - [20. Mandarin to English](languages.md#finding-20)
 - [21. English to Cantonese](languages.md#finding-21)
+- [29. French to English](languages.md#finding-29)
 
 ### [Transcription, QA and controlled trials](quality.md)
 
@@ -108,7 +109,8 @@ without per-line references (finding 16), and `qa.py lines` compares its takes b
 their reading in kana. One dubbed from Spanish into English keeps them
 (finding 17), and so does one dubbed from English into Spanish (finding 18),
 whose takes `qa.py lines` compares word by word without accents, and one dubbed
-from Korean into English (finding 19) and Chinese into English (finding 20).
+from Korean into English (finding 19), Chinese into English (finding 20) and
+French into English (finding 29).
 English into Cantonese keeps them too (finding 21), with pronunciation review
 still needed in either mode. `qa.py lines` hears each take once and gives a
 flagged line one fresh take before settling it for the director (finding 22).

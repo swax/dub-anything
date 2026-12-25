@@ -121,3 +121,23 @@ establish fluency. Keep per-line references as the starting default and
 compare by ear. Length estimates were useful, but rerolls still required
 a shorter reply and a wider closing pause. Source-specific measurements
 and listening notes stay in ignored `work/` files. It awaits a listener.
+
+<a id="finding-29"></a>
+## 29. French to English
+
+**From French, the per-line reference helps, as from Spanish and Korean.**
+Three consecutive parts of a feature film, about 150 lines shared by five
+speakers from a small child to a grandparent, were rendered twice from the same
+scripts, with per-line references (each line's original alone, no shared
+prefix) and without. With them the takes followed the actors' arousal, pitch and
+effort about as closely as in finding 19. Without them they hardly followed at
+all, and the gap held for every speaker. Whisper was a little surer, not less,
+that the takes were English, so the French original carried no heavier accent
+into them. Estimated quality came out slightly better and measured likeness
+slightly lower. Timing was level, but fewer takes ended late, and the first QA
+check flagged fewer lines. So French → English keeps them on. One line in five
+lost its own reference, most of them short replies and shouts: [the French
+notes](../languages/fr.md) say what to do about those. OmniVoice's length rule
+held, with takes running a few hundredths of a second past it and nine in ten
+within 0.4 s. Only the actor voice was exercised. Source-specific measurements
+stay in ignored `work/` files. It awaits a listener.

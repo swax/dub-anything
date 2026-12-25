@@ -21,9 +21,9 @@ HALLUCINATIONS = (
     "abonnez-vous",
     "à la prochaine vidéo",
 )
-# Whole phrases it writes on a breath, a laugh or crowd noise. Real thanks are common in
-# dialogue, so only a recovered phrase that says nothing else is suspect.
-THANKS = ("merci", "merci beaucoup")
+# Whole phrases it writes on a breath, a laugh or crowd noise. Real thanks and goodbyes are
+# common in dialogue, so only a recovered phrase that says nothing else is suspect.
+THANKS = ("merci", "merci beaucoup", "au revoir")
 SECOND_OPINIONS = {
     "parakeet": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
     "canary": "csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8",

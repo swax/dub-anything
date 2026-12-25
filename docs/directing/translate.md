@@ -12,6 +12,8 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
 - **Windows must cover all of the original speech.** Anything outside a window
   plays in the original language. Leave pure hums, laughs and eating noises
   (うーん, んー) uncovered: they're language-neutral and the actor's own.
+  A drawn-out scream of "No!" or of a name stays original too, with a caption:
+  OmniVoice gives one word about a second, so a take can't hold it.
   Sung lines stay original too, captioned if the words matter: an announcement
   over a PA can turn into a sung jingle halfway through, and a clone would
   speak it. Slow lines whose pitch holds steady notes give it away.

@@ -141,8 +141,8 @@ cards and on-screen text need their own review too.
 ## Captions
 
 A top-level `"captions": [{start, end, ja, text}]` list (`en` for `ja` dubbing
-from English, `es` from Spanish, `ko` from Korean, `zh` from Chinese) holds speech that stays in the original audio but still belongs in
-the subtitles. Examples: dialogue already in
+from English, `es` from Spanish, `fr` from French, `ko` from Korean, `zh` from Chinese) holds speech
+that stays in the original audio but still belongs in the subtitles. Examples: dialogue already in
 English, names, whispers, and bit parts too short to clone. `media.py assemble` adds the
 list to both subtitle tracks.
 

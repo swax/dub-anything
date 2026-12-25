@@ -76,12 +76,13 @@ vastai ssh-url <id>
   read `cpu.cfs_quota_us` and `cpu.cfs_period_us` under `/sys/fs/cgroup/cpu/`
   or `/sys/fs/cgroup/cpu,cpuacct/`. This quota is about the
   offer's `cpu_cores_effective`. One box showed 64 cores and ran on 8.8. The
-  image's ffmpeg can't reach the card's video encoder either: the container gets
+  image's ffmpeg often can't reach the card's video encoder either: the container gets
   only the driver's compute and utility parts (`NVIDIA_DRIVER_CAPABILITIES`), so
   `media.py split` falls back to libx264 on those few cores. A two-hour film took 90
   minutes to split there, the longest single step of the job. Don't count on
   `-e NVIDIA_DRIVER_CAPABILITIES=all` in `create instance`'s `--env` to expose
-  NVENC: tried on one RTX 3090 host, the encoder still wasn't available. Check
+  NVENC: tried on one RTX 3090 host, the encoder still wasn't available, while
+  another encoded with NVENC on the image's own settings. Check
   a box with the probe `media.py split` runs, an `h264_nvenc` encode of a blank
   frame. Without it, prefer offers with more
   effective cores, and start on the parts while the split runs (see
