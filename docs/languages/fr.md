@@ -25,7 +25,7 @@ language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/fr.py`
   its own, so missing it counts one word and not the noun with it.
 - **Captions and signs.** `media.py subs` and `media.py signs` read French with
   PP-OCRv5's Latin recogniser, which knows the accents. Capitals on a title
-  card or a sign often have none in the picture either ("PERE NOEL"): write
+  card or a sign often have none in the picture either ("MUSEE FERME"): write
   them in `fr` as French spells them.
 - **Subtitles.** French puts a space before "?", "!", ":" and ";" and inside
   « ». The transcript track makes those spaces unbreakable, so that no line of

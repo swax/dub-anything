@@ -19,7 +19,7 @@ class FrenchSourceTests(unittest.TestCase):
 
     def test_units_ignore_accents_ligatures_and_apostrophe_style(self):
         self.assertEqual(fr.units("Ma sœur, l’été !"), fr.units("ma soeur l'ete"))
-        self.assertEqual(fr.units("PÈRE NOËL"), ["pere", "noel"])
+        self.assertEqual(fr.units("MUSÉE FERMÉ"), ["musee", "ferme"])
         self.assertNotEqual(fr.units("je veux"), fr.units("je peux"))
 
     def test_a_missed_elision_costs_one_word(self):

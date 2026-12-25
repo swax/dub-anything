@@ -33,7 +33,7 @@ OCR = ("LATIN", "MOBILE")
 
 
 def plain(text):
-    """Lowercase, without accents (capitals often lose them: "PERE NOEL") and with the
+    """Lowercase, without accents (capitals often lose them: "MUSEE FERME") and with the
     ligatures as two letters: Whisper writes "cœur" where another model writes "coeur"."""
     text = text.lower().replace("œ", "oe").replace("æ", "ae")
     return "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
