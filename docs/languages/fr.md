@@ -33,6 +33,8 @@ language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/fr.py`
   Give the rest a `fallback_voice` cut from a complete phrase the same actor
   shouts, sobs or murmurs nearby (`cast.py voices add <key> ... --fallback-of
   <voice>`; [references](../directing/references.md#choose-a-conversational-fallback)).
+  A one-word line that does keep its own reference can say the French word
+  before the English one: give it `"line_ref": false`.
 - **"Tu" and "vous"** settle who is being addressed, and how well the speakers
   know each other, when the picture doesn't. English drops the difference, so
   carry it in the wording where it matters ("sir", a first name).

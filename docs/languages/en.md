@@ -57,6 +57,24 @@ in a row can come out as an ordinary English word each time. Respell it by
 syllable for the voice (`"text": "Good morning, Miss Mah-eda."`) and keep the
 usual spelling in `subtitle`. Then check that the recognizer writes the name.
 
+Four more ways a line goes wrong that rewording fixes, seen with an accented
+voice:
+
+- **Initials used as a name** can lose or change their last letter. Write them as
+  words joined by a hyphen (`"text": "Over here, Kay-Tee!"`), the initials in
+  `subtitle`.
+- **Words in capitals** can be spelled out letter by letter. Write `text` in
+  ordinary case and keep the capitals of a title or a code in `subtitle`.
+- **A short name closing a question** can merge with the words before it. Put
+  it first.
+- **One-word commands** can turn into another word that fits the scene as well,
+  such as "start" into "stop". Add a word or two around them, or ask a
+  question instead.
+
+`cast.py audition <part> --phrases` speaks a dozen wordings in about a minute.
+Try them in every voice that will say them, because a wording one voice manages can fail
+in another.
+
 For the Japanese drink, write `saké` in the directed English. The spoken-text
 normalizer sends `sah-kay` to the engine while the subtitles keep `saké`; timing
 prediction uses that same spoken form. Plain `sake` stays unchanged for phrases

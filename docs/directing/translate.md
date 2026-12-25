@@ -21,7 +21,12 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
   run about 0.4 s early. Find true onsets with Silero VAD on `vocals.wav`
   (`faster_whisper.vad.get_speech_timestamps`, `min_silence_duration_ms≈120`) or
   with `audio.py contour`. `audio.py onsets` gives a quicker energy-based check, but it hits
-  its ±0.6 s search limit on noise. The VAD misses shouted and drawn-out lines
+  its ±0.6 s search limit on noise. Run it on each finished script all the same, for its
+  `starts ... early` notes. A take begins with its window, and `qa.py check` passes a
+  window that opens in the silence before a phrase, so the English comes ahead of
+  the lips, by up to a second on a short reply after a pause. Keep a soft
+  first consonant inside the window. A voice off screen can start early if the
+  line needs the time. The VAD misses shouted and drawn-out lines
   (an excited "Found one!", a sing-song "so yummy"), even when they're the
   loudest thing in the vocals: `audio.py draft` then drops the line or its end, and `qa.py fit` shows no actor
   end for it. The loudness of `vocals.wav` in 50 ms steps shows where such a
