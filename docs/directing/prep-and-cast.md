@@ -34,7 +34,10 @@ a shouted line sat whole inside a 5 s "pause" and the cut went through it. So
 sustained point rather than its middle, a pause holding sound as loud as the
 speech around it loses to a calm one of 1.5 s or more, and when a loud one wins
 anyway its cut says `review this cut` with the level. Music alone raises that
-flag too, so it asks for a look, not a re-split.
+flag too, so it asks for a look, not a re-split. When the picture changes shot
+inside the chosen pause, somewhere at least 6 dB quieter than the speech around
+it, the cut goes there instead (`on a shot change`): the part then opens on the
+first frame of a shot, and the picture's own cut covers the join.
 
 Check the cuts before the parts are encoded and prepped: `scripts/media.py split
 <video> --dry-run` (with the job's `--whole` bounds) prints them and writes

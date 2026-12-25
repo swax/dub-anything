@@ -2,7 +2,8 @@
 
 Usage: scripts/media.py split <video> [--minutes 3] [--whole A-B ...] [--out DIR] [--dry-run] [--encoder auto|h264_nvenc|libx264]
 Silero VAD over the full mix finds the gaps between speech; near each N-minute
-mark (+-30 s) the longest gap wins and the cut goes to its quietest point (its
+mark (+-30 s) the longest gap wins and the cut goes onto a shot change inside it
+that is clearly quieter than the speech around it, else to its quietest point (its
 middle on a flat bed), so no line is split. The detector misses shouts and lines
 under music, so a gap holding sound as loud as the speech around it loses to a
 calm one of 1.5 s or more, and is marked "review this cut" when it wins anyway.
@@ -15,8 +16,10 @@ be joined back without drift. Writes <out>/<stem>-NN.mp4 and <out>/parts.json
 """
 
 import argparse
+import functools
 import itertools
 import pathlib
+import re
 import subprocess
 
 from dubbing import core
@@ -47,6 +50,14 @@ def detect_pauses(video):
     return audio, [(a["end"] / SR, b["start"] / SR) for a, b in itertools.pairwise(speech)]
 
 
+def shot_changes(video, start, end):
+    """The picture's hard cuts between two times, in seconds: the first frame of each new shot."""
+    found = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-ss", f"{start:.3f}", "-t", f"{end - start:.3f}",
+                            "-i", str(video), "-map", "0:v:0", "-vf", "scale=320:-2,select='gt(scene,0.3)',showinfo",
+                            "-f", "null", "-"], capture_output=True, text=True, errors="replace")  # fmt: skip
+    return [start + float(t) for t in re.findall(r"pts_time:([\d.]+)", found.stderr)]
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("video")
@@ -68,7 +79,8 @@ def main():
     try:
         frame = frame_duration(video)
         audio, gaps = detect_pauses(video)
-        cuts = plan_cuts(audio, SR, gaps, frame, args.minutes * 60, args.whole)
+        shots = functools.partial(shot_changes, video)
+        cuts = plan_cuts(audio, SR, gaps, frame, args.minutes * 60, args.whole, shots)
     except ValueError as error:
         p.error(str(error))
     if not args.dry_run:

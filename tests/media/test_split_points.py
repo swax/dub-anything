@@ -1,3 +1,5 @@
+import contextlib
+import io
 import pathlib
 import sys
 import unittest
@@ -5,7 +7,7 @@ import unittest
 import numpy as np
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
-from dubbing.media.split_points import choose_pause, pause_cut, quiet_cut
+from dubbing.media.split_points import choose_pause, pause_cut, plan_cuts, quiet_cut, shot_cut
 
 
 def scene(seconds, level, rate=1000):
@@ -46,6 +48,42 @@ class PauseCutTests(unittest.TestCase):
         start, end, _, loud = choose_pause(audio, 1000, [(2, 7), (9, 10)])
         self.assertEqual((start, end), (2, 7))
         self.assertGreaterEqual(loud, 0)  # the caller marks it for review
+
+
+class ShotCutTests(unittest.TestCase):
+    def setUp(self):
+        # Speech 0-2 s, a pause to 8 s with a shout the detector missed at 4-5 s, then speech.
+        self.audio = np.concatenate(
+            [scene(2, 0.3), scene(2, 0.01), scene(1, 0.6), scene(1.5, 0.005), scene(1.5, 0.01), scene(2, 0.3)]
+        )
+
+    def test_quietest_shot_change_wins_and_one_under_a_shout_is_refused(self):
+        self.assertEqual(shot_cut(self.audio, 1000, 2, 8, [3, 4.5, 6]), 6)
+        self.assertEqual(shot_cut(self.audio, 1000, 2, 8, [3, 4.5]), 3)
+        self.assertIsNone(shot_cut(self.audio, 1000, 2, 8, [4.5]))
+
+    def test_shot_change_beside_the_speech_or_outside_the_pause_is_refused(self):
+        self.assertIsNone(shot_cut(self.audio, 1000, 2, 8, [1, 2.05, 7.95, 9]))
+        self.assertIsNone(shot_cut(self.audio, 1000, 2, 8, []))
+
+    def test_nothing_to_compare_with_keeps_the_audio_choice(self):
+        self.assertIsNone(shot_cut(np.zeros(9000), 1000, 2, 8, [5]))
+
+    def test_plan_cuts_on_the_shot_change_and_asks_only_about_its_pause(self):
+        audio = np.concatenate([scene(8, 0.3), scene(4, 0.01), scene(8, 0.3)])
+        asked = []
+
+        def shots(start, end):
+            asked.append((start, end))
+            return [11.0]
+
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            cuts = plan_cuts(audio, 1000, [(8, 12)], 0.04, 10, shots=shots)
+        self.assertEqual(cuts, [0, 11.0, 20])
+        self.assertEqual(asked, [(8, 12)])
+        self.assertIn("on a shot change", printed.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(plan_cuts(audio, 1000, [(8, 12)], 0.04, 10), [0, 10, 20])
 
 
 class QuietCutTests(unittest.TestCase):

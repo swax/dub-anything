@@ -60,6 +60,26 @@ def choose_pause(audio, rate, gaps, calm=1.5):
     return max(quiet or scored, key=lambda s: s[1] - s[0])
 
 
+def shot_cut(audio, rate, start, end, shots):
+    """The shot change to cut on inside a detected pause, or None.
+
+    A part that opens on the first frame of a shot doesn't start in the middle of one, and
+    the picture's own cut covers a change in the room sound there. The change must stand
+    clear of the speech either side, and be at least 6 dB below it: the detector misses
+    shouts and lines under music. Of several, the quietest."""
+    half = WINDOW / 2
+
+    def power(lo, hi):
+        return _power(audio, round(lo * rate), round(hi * rate))
+
+    speech = [p for p in (power(start - 1, start), power(end, end + 1)) if p > 0]
+    if not speech:
+        return None
+    heard = [(power(t - half, t + half), t) for t in shots if start + half <= t <= end - half]
+    quiet = [(p, t) for p, t in heard if p < min(speech) / 4]
+    return min(quiet)[1] if quiet else None
+
+
 def quiet_cut(audio, rate, target, radius):
     """Prefer a sustained dip within two seconds. Keep the target on a flat bed."""
     radius = min(radius, 2.0)
@@ -79,8 +99,11 @@ def quiet_cut(audio, rate, target, radius):
     return best / rate if power(best) < power(center) / 4 else target
 
 
-def plan_cuts(audio, rate, gaps, frame, step, whole=()):
+def plan_cuts(audio, rate, gaps, frame, step, whole=(), shots=None):
     """Return frame-aligned cut times including zero and the exact end of the audio.
+
+    `shots(start, end)` gives the picture's shot changes in a stretch: a cut goes onto one
+    inside its pause (shot_cut) when there is one.
 
     Print the same review notes for a dry run and an encode. A long pause can
     straddle a protected boundary, or its quietest point can be the last cut.
@@ -122,6 +145,10 @@ def plan_cuts(audio, rate, gaps, frame, step, whole=()):
             if near:
                 a, b, cut, loud = choose_pause(audio, rate, near)
                 reason = f"pause {b - a:4.2f}s"
+                shot = shot_cut(audio, rate, a, b, shots(a, b)) if shots else None
+                if shot is not None:
+                    cut = shot
+                    reason += ", on a shot change"
                 if loud is not None and loud >= 0:
                     reason += f", sound in it {loud:+.0f} dB against the speech around it; review this cut"
             else:
