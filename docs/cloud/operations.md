@@ -45,7 +45,10 @@
   Its log is `bulk/logs/signs.log`. Translate a part's signs as soon as its
   `signs.json` is there. To have one part's now, run `media.py signs <part>`
   yourself ([environment](../setup/environments.md#run-a-tool-by-hand)): the
-  runner's scan skips what is already read.
+  runner's scan skips what is already read. Several scans at once can use up the
+  container's CPU quota, which also stalls the renders and checks, and `nice` doesn't
+  prevent it. Start each with `taskset -c` on cores of its own, leaving three or
+  four free. `--fps 1` halves the work.
 - **Hear the finished mixes as they come.** Start `scripts/qa.py watch <slug>
   --wait` detached beside the runner once the first parts render. It hears each
   final part's mix in turn on the GPU, so the check of the whole film is done
