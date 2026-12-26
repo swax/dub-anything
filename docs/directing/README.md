@@ -149,7 +149,8 @@ renders again by itself. A block is logged as `BLOCKED` the moment it
 happens, and the run goes on with every other part that can render or
 prepare: it stops only when that part is still blocked and nothing else is
 left to do. So watch the log for `BLOCKED` and fix the script at once: a
-block fixed while the machine is busy never stops the run. A render or QA failure with an unchanged script is
+block fixed while the machine is busy never stops the run. A part you rewrite while it renders or
+is checked is put down after that step until you mark it ready again. A render or QA failure with an unchanged script is
 retried when `run` starts again, so fix its cause first
 (`scripts/backend.py restart` for "out of memory" or "Generation failed").
 Tell the user at once about anything you can't fix.

@@ -66,6 +66,10 @@ def run_job(args, job):
                         continue
                     while (state := progress.advance(job, name)) == "busy":
                         busy = True
+                        if not job_state.ready(p):
+                            # Rewritten meanwhile: the next step would render lines nobody has checked.
+                            job_tools.log(f"{name}: its script changed and isn't ready; put down until it is")
+                            break
                     if state == "blocked":
                         blocked = True
                         st = load_json(part_dir(name) / "state.json", {})

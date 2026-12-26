@@ -302,6 +302,42 @@ class DeliveryHoldTests(unittest.TestCase):
             self.assertNotIn("delivery held", log)
 
 
+class RewrittenPartTests(unittest.TestCase):
+    def test_a_part_rewritten_while_it_renders_waits_for_its_ready_mark(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp)
+            script = work / "sample-01" / "script.json"
+            line = {"start": 0, "end": 1, "voice": "anna", "text": "Hi."}
+            core.save_json(script, {"lines": [line], "ready": True})
+            core.save_json(work / "sample-01" / "draft.json", {})
+            job = {"slug": "sample", "voices": ["actor"], "signs": False}
+            steps, out = [], io.StringIO()
+
+            def advance(job, name):
+                steps.append(name)
+                if len(steps) == 2:  # the director rewrites it, which takes the mark off
+                    core.save_json(script, {"lines": [{**line, "text": "Hello."}]})
+                return "busy" if len(steps) < 9 else "final"
+
+            with (
+                patch.object(core, "WORK", work),
+                patch.object(job_state, "load_job", return_value=job),
+                patch.object(job_state, "save_job"),
+                patch.object(backend, "ensure", return_value=True),
+                patch.object(preparation, "split", return_value=True),
+                patch.object(job_state, "parts", return_value=[{"name": "sample-01"}]),
+                patch.object(preparation, "second"),
+                patch.object(preparation, "variant", return_value="sample-01"),
+                patch.object(progress, "advance", side_effect=advance),
+                patch.object(preparation, "prepare_step", return_value="done"),
+                contextlib.redirect_stdout(out),
+            ):
+                self.assertEqual(scheduler.cmd_run(types.SimpleNamespace(slug="sample", watch=False)), 0)
+        self.assertEqual(len(steps), 2)
+        self.assertIn("sample-01: its script changed and isn't ready", out.getvalue())
+        self.assertIn("scripts not ready: sample-01", out.getvalue())
+
+
 class SecondOpinionTests(unittest.TestCase):
     def test_parts_left_original_get_no_second_opinions(self):
         with tempfile.TemporaryDirectory() as tmp:
