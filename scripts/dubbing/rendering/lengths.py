@@ -246,6 +246,18 @@ def longest(available):
     return next((n / 50 for n in range(round(available * 75), 0, -1) if not crowding(n / 50, available)), 0.0)
 
 
+def clips_overflow(lines, i, mode, voices, job_id, lang="en", overflow=0.3):
+    """Whether line i's take, made from the voice's clips instead of the line's own
+    original, would run past its room at the fastest speed it may have. A line hurried in
+    a crowded window can fit only at the actor's own pace; from the clips it would stop the part."""
+    key = references.fallback_voice(lines[i], mode, voices)
+    if "clips" not in voices[key]:
+        return False
+    length = take_length(voicecast.voice_wav(key), voices[key].get("ref_text", ""), lines[i]["text"], lang=lang)
+    fastest = lines[i].get("speed", FILL_SPEED[1] if mode.get("fill", True) else 1.0)
+    return crowding(length, room(lines, i, overflow, part_length(job_id)), fastest) == "OVER?"
+
+
 def _voicestudio_normalizer(backend):
     """Load the checkout's normalizer without replacing this module's globals."""
     import importlib.util

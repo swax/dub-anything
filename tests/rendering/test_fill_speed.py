@@ -132,6 +132,27 @@ class FillSpeedTests(unittest.TestCase):
         self.assertEqual(row["est"], 1.5)
 
 
+class ClipsPaceTests(unittest.TestCase):
+    def test_a_take_from_the_clips_is_measured_against_the_line_s_room(self):
+        lines = [{"voice": "a", "text": "Hello.", "start": 1.0, "end": 3.0}, {"voice": "a", "start": 3.0, "end": 4.0}]
+        voices = {"a": {"clips": [[0, 4]], "ref_text": "Hi."}, "calm": {"wav": "calm.wav"}}
+
+        def overflows(length, mode=None, **line):
+            with (
+                patch.object(lengths, "take_length", return_value=length),
+                patch.object(lengths.voicecast, "voice_wav", side_effect=str),
+                patch.object(lengths.references, "fallback_voice", return_value=line.pop("fallback", "a")),
+                patch.object(lengths, "part_length", return_value=60.0),
+            ):
+                return lengths.clips_overflow([{**lines[0], **line}, lines[1]], 0, mode or {}, voices, "job")
+
+        self.assertFalse(overflows(2.6))  # 2.3 s of room, at fill's fastest
+        self.assertTrue(overflows(2.8))
+        self.assertTrue(overflows(2.6, {"fill": False}))
+        self.assertTrue(overflows(2.6, speed=1.0))
+        self.assertFalse(overflows(9.0, fallback="calm"))  # nothing to estimate it from
+
+
 class FirstTakeGuardTests(unittest.TestCase):
     def test_room_is_the_window_a_borrowed_gap_and_the_overflow_budget(self):
         lines = [{"start": 1.0, "end": 2.0}, {"start": 2.1, "end": 3.0}, {"start": 4.0, "end": 5.0}]

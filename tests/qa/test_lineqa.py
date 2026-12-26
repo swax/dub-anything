@@ -183,12 +183,35 @@ class PitchTests(unittest.TestCase):
             given_up = lineqa.off_pitch_file(work)
             for take, noted in ((b"first", False), (b"further", True)):
                 wav.write_bytes(take)
-                with patch.object(core, "WORK", work.parent):
+                with (
+                    patch.object(core, "WORK", work.parent),
+                    patch.object(lineqa.lengths, "clips_overflow", return_value=False),
+                ):
                     _, flagged, printed = self.check(work, wav, off)
                 self.assertNotIn("settled", flagged[0])
                 self.assertEqual(given_up.exists(), noted)
             self.assertEqual(list(json.loads(given_up.read_text(encoding="utf-8"))), ["0.00-1.00_own1"])
             self.assertIn("the next is from the voice's clips", printed)
+
+    def test_a_line_that_cannot_fit_at_the_clips_pace_keeps_the_actor_s_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp) / "clip"
+            work.mkdir()
+            (work / "segments.json").write_text('{"job_id": "job"}', encoding="utf-8")
+            script = {"lines": [self.LINE], "render": {"line_ref": True}}
+            (work / "script.json").write_text(json.dumps(script), encoding="utf-8")
+            (work / "rendered.json").write_text('{"line": {"line_ref": "0.00-1.00_own1"}}', encoding="utf-8")
+            wav = pathlib.Path(tmp) / "take.wav"
+            for take in (b"first", b"further"):
+                wav.write_bytes(take)
+                with patch.object(lineqa.lengths, "clips_overflow", return_value=True) as overflow:
+                    _, flagged, printed = self.check(work, wav, {b"first": 8, b"further": 11})
+            self.assertEqual(overflow.call_args.args[1:3], (0, script["render"]))
+            self.assertTrue(flagged[0]["settled"])
+            self.assertIn("would run past its room", printed)
+            with patch.object(core, "WORK", work.parent):
+                self.assertFalse(lineqa.off_pitch_file(work).exists())
+            self.assertEqual(wav.read_bytes(), b"first")
 
     def test_wrong_words_still_say_so_beside_the_pitch(self):
         with tempfile.TemporaryDirectory() as tmp:

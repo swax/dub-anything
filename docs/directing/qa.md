@@ -80,7 +80,8 @@ older final jobs without these receipts stay unchanged until reopened or revised
     semitones or more from both the actor's line and the actor's usual pitch
     ([finding 30](../research/quality.md#finding-30)). It gets up to
     two fresh takes, the second from the voice's own clips if the first two came
-    from the actor's line. When they fail too, reword the line: a musing "I
+    from the actor's line. A hurried line may not fit at the clips' pace: it keeps
+    its take and is settled, for you to shorten. When the fresh takes fail too, reword the line: a musing "I
     wonder" is often murmured low from any clip and a one-word exclamation shouted
     high, where a direct question or a full stop comes out at the usual pitch. If other lines on the
     same clip go the same way, it's the clip: excited speech pulls every take made

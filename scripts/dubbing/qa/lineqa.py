@@ -11,7 +11,7 @@ Full-mix QA (qa.py transcribe) hides problems that show up clearly per line:
   - words a voice can't say, and silent takes
   - a take that says it right in somebody else's voice, by its pitch (take_pitch.py).
     After two such takes from the actor's own line, the next is made from the voice's
-    clips: a short or muttered line is often too little to copy a voice from
+    clips, if that fits: a short or muttered line is often too little to copy a voice from
 Takes are heard in the part's target language and compared as its module in
 languages/ says (compare). Both sides are normalized first, so digits and
 spelling don't count as failures: English and Spanish word by word (numbers
@@ -63,6 +63,7 @@ from dubbing.languages import LANGUAGES
 from dubbing.casting.references import off_pitch_file
 from dubbing.casting.voicecast import line_id, load_voices
 from dubbing.qa import take_pitch
+from dubbing.rendering import lengths
 
 whisper_setup()
 from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper, whisper_on_gpu  # noqa: E402
@@ -260,12 +261,19 @@ def check(name, ear, show_all, reroll, only=None, observations=None):
             # doesn't know, which further rolls rarely change. It stays flagged for the
             # report and the director, but gets no more fresh takes. A wrong pitch is more
             # often chance, and gets one more: from the voice's clips, when the actor's
-            # own line gave two of them.
+            # own line gave two of them and a take at the clips' pace can fit its room.
             rkey = rolls_key(lid, take["settings"])
             failed = 1 + rolls.get(rkey, 0)
             own = take["settings"].get("line_ref")
             if reroll and not flagged[-1].get("reconvert"):
-                if said and own and failed >= SETTLE_TAKES:
+                give_up = said and own and failed >= SETTLE_TAKES
+                if give_up and lengths.clips_overflow(lines, i, script.get("render", {}), voices, job, tgt):
+                    flagged[-1]["settled"] = True
+                    notes = notes + [
+                        f"failed on {failed} takes from the actor's line, and one from the voice's clips would run "
+                        "past its room: not re-rolled (shorten it, or leave it to the ear)"
+                    ]
+                elif give_up:
                     off_pitch[own] = take["pitch"]
                     notes = notes + [
                         f"failed on {failed} takes from the actor's line: the next is from the voice's clips"
