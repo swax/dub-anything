@@ -68,7 +68,7 @@ Use [`DUB_PAUSE_FILE`](../directing/README.md#watch-pause-and-hold) to pause and
 |---|---|
 | `scripts/cast.py cluster <name> ...` | Group lines across parts by voice, so each character gets one voice |
 | `scripts/cast.py voices spans\|add\|check\|sim\|score` | Build the cast: speech spans around candidate clips, add a voice (locked, for parallel directors), transcribe a reference clip by clip, compare references, score any stretch against the cast |
-| `scripts/media.py frames <out.jpg> <video> <t>[:label] ...` | Labelled frame grid: who is on screen at each line |
+| `scripts/media.py frames <out.jpg> <video> <t>[:label] ...` \| `--shots` | Labelled frame grid: who is on screen at each line. `--shots`: a frame of every shot with the time it starts, a part at a glance |
 | `scripts/cast.py neutral <voice> <part> ... --out REPORT.json` | Rank conversational [fallback candidates](../directing/references.md) near four seconds. Check the speaker and source by ear. |
 | `scripts/cast.py audition <part> --lines 2 7 8` | [Audition a fallback](../directing/references.md#audition-the-fallback) on translated lines in a separate job. |
 | `scripts/cast.py register report\|build\|route\|check\|drop` | Optional calm or raised reference for a character's lines that can't use their own original |

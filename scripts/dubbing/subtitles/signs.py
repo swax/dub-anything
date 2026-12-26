@@ -10,7 +10,7 @@ Candidates for the director to translate into a part's "signs" (see
 docs/directing/translate.md, "Translate the text in the picture"). Most text in a picture is clutter; the director
 reads the sheets and keeps what the viewer needs.
 
-1. Shot cuts come from ffmpeg's scene detection: a sign usually shows for
+1. Shot cuts come from the picture (media/shots.py): a sign usually shows for
    exactly its shot.
 2. Frames are sampled (2 a second) and text is detected and read anywhere in
    them with the same engine as media.py subs. Closed captions (light text on a broadcaster's
@@ -42,7 +42,6 @@ somebody else is still editing, and a sign that could not be drawn is refused.
 import argparse
 import json
 import pathlib
-import re
 import subprocess
 import sys
 
@@ -50,21 +49,9 @@ import numpy as np
 
 from dubbing.core import ROOT, bulk_of, load_json, part_dir, part_name, save_json, update_json
 from dubbing.languages import LANGUAGES, pair_of
+from dubbing.media import shots
 from dubbing.subtitles import ass, captions, sign_tracking
 from dubbing.subtitles import reading as subtitles
-
-
-def cuts(video, t0=None, t1=None, threshold=0.3):
-    """Scene cut times in the clip."""
-    cmd = ["ffmpeg", "-v", "error"]
-    if t0:
-        cmd += ["-ss", str(t0)]
-    cmd += ["-i", str(video)]
-    if t1:
-        cmd += ["-t", str(t1 - (t0 or 0))]
-    cmd += ["-vf", f"scale=320:-1,select='gt(scene,{threshold})',metadata=print:file=-", "-an", "-f", "null", "-"]
-    out = subprocess.run(cmd, capture_output=True, encoding="utf-8").stdout
-    return [round(float(m) + (t0 or 0), 3) for m in re.findall(r"pts_time:([\d.]+)", out)]
 
 
 def context(work):
@@ -232,14 +219,8 @@ def dialogue_of(work, source=None):
 
 def scan(work, video, src, tgt, w, h, fps, t0, t1):
     """Scan for signs and publish the candidates only after every sheet is ready."""
-    duration = float(
-        subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(video)],
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
-    )
-    shot_cuts = cuts(video, t0, t1)
+    duration = shots.length(video)
+    shot_cuts = shots.changes(video, t0 or 0.0, t1)
     dialogue = dialogue_of(work, source=src)
     ocr, cuda = captions.engine(src)
     print(

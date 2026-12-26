@@ -1,16 +1,26 @@
 """Labelled grid of video frames, for casting: who is on screen at each line?
 
 Usage: scripts/media.py frames <out.jpg> <video> <seconds>[:label] ... [--cols 5] [--width 400]
+       scripts/media.py frames <out.jpg> <video> --shots [--cols 7] [--width 220]
 
 One frame per time, stamped with the time and label, tiled into one image.
 Close-ups, visible speech and on-screen name captions help identify speakers.
+
+--shots takes a frame from the middle of every shot, stamped with the time the shot
+starts: a part at a glance. Read beside the draft, a line belongs to the shot
+its time falls in, which often shows who speaks. Past 49 shots it writes
+<out>-1.jpg, <out>-2.jpg...
 """
 
 import argparse
+import itertools
 import os
 import pathlib
 import subprocess
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+from dubbing.media import shots
 
 # Escaped twice: once for the drawtext option, once for the filtergraph.
 if os.name == "nt":
@@ -58,61 +68,79 @@ def stamp_pil(frame_path, text):
         pass
 
 
+def extract(video, t, text, out, width, drawtext_ok):
+    """One frame, scaled and stamped. False when the video has none at that time."""
+    if drawtext_ok:
+        esc_text = text.replace(":", "\\:").replace("'", "")
+        draw = (
+            f"drawtext={'fontfile=' + FONT + ':' if FONT else ''}text='{esc_text}':x=4:y=4:fontsize=17"
+            f":fontcolor=yellow:box=1:boxcolor=black"
+        )
+        filters = f"scale={width}:-2,{draw}"
+    else:
+        filters = f"scale={width}:-2"
+    result = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-ss", f"{t:g}", "-i", video, "-frames:v", "1",
+                             "-vf", filters, str(out)], capture_output=True, text=True,
+                            encoding="utf-8", errors="replace")  # fmt: skip
+    if result.returncode:
+        raise SystemExit(f"ffmpeg failed extracting the frame at {t:.1f} s:\n{result.stderr.strip()}")
+    if not drawtext_ok and out.exists():
+        stamp_pil(out, text)
+    if not out.exists():  # ffmpeg writes nothing for a time past the end of the video
+        print(f"no frame at {t:.1f} s (past the end?)")
+    return out.exists()
+
+
+def tile(frames, out, cols, width, tmp):
+    """The frames as one image, row by row."""
+    probe = ["ffprobe", "-v", "error", "-show_entries", "stream=height", "-of", "csv=p=0", str(frames[0])]
+    height = int(subprocess.run(probe, capture_output=True, text=True).stdout.strip())
+    frames = list(frames)
+    while len(frames) % cols:  # blank tiles, so no time appears twice
+        f = tmp / f"pad{len(frames):03d}.jpg"
+        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "lavfi", "-i",
+                        f"color=black:s={width}x{height}", "-frames:v", "1", "-pix_fmt", "yuvj420p", str(f)],
+                       check=True)  # fmt: skip
+        frames.append(f)
+    layout = "|".join(f"{(i % cols) * width}_{(i // cols) * height}" for i in range(len(frames)))
+    inputs = [a for f in frames for a in ("-i", str(f))]
+    grid_filter = ["-filter_complex", f"xstack=inputs={len(frames)}:layout={layout}"] if len(frames) > 1 else []
+    subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *inputs, *grid_filter, "-frames:v", "1", str(out)],
+                   check=True)  # fmt: skip
+    print(out)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
     ap.add_argument("video")
-    ap.add_argument("times", nargs="+", help="seconds, optionally with :label")
-    ap.add_argument("--cols", type=int, default=5)
-    ap.add_argument("--width", type=int, default=400)
+    ap.add_argument("times", nargs="*", help="seconds, optionally with :label")
+    ap.add_argument("--shots", action="store_true", help="a frame of every shot instead of the given times")
+    ap.add_argument("--cols", type=int, help="frames in a row (default 5, or 7 with --shots)")
+    ap.add_argument("--width", type=int, help="a frame's width in pixels (default 400, or 220 with --shots)")
     args = ap.parse_args()
-    if args.cols < 1:
+    if args.shots == bool(args.times):
+        ap.error("give the times to picture, or --shots")
+    cols, width = args.cols or (7 if args.shots else 5), args.width or (220 if args.shots else 400)
+    if cols < 1:
         ap.error("--cols must be at least 1")
+    out, most = pathlib.Path(args.out), cols * 7
+    if args.shots:
+        bounds = [0.0, *shots.changes(args.video), shots.length(args.video)]
+        wanted = [((a + b) / 2, f"{a:.1f}") for a, b in itertools.pairwise(bounds) if b > a]
+    else:
+        split = [spec.partition(":") for spec in args.times]
+        wanted = [(float(t), f"{float(t):.1f} {label}".strip()) for t, _, label in split]
+        most = len(wanted)
 
     drawtext_ok = has_drawtext()
-    tmp = pathlib.Path(tempfile.mkdtemp())
-    frames = []
-    for k, spec in enumerate(args.times):
-        t, _, label = spec.partition(":")
-        display_text = f"{float(t):.1f} {label}".strip()
-        f = tmp / f"{k:03d}.jpg"
-        if drawtext_ok:
-            esc_text = display_text.replace(":", "\\:").replace("'", "")
-            draw = (
-                f"drawtext={'fontfile=' + FONT + ':' if FONT else ''}text='{esc_text}':x=4:y=4:fontsize=17"
-                f":fontcolor=yellow:box=1:boxcolor=black"
-            )
-            filters = f"scale={args.width}:-2,{draw}"
-        else:
-            filters = f"scale={args.width}:-2"
-        result = subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", t, "-i", args.video, "-frames:v", "1",
-                                 "-vf", filters, str(f)], capture_output=True, text=True,
-                                encoding="utf-8", errors="replace")  # fmt: skip
-        if result.returncode:
-            raise SystemExit(f"ffmpeg failed extracting the frame at {float(t):.1f} s:\n{result.stderr.strip()}")
-        if not drawtext_ok and f.exists():
-            stamp_pil(f, display_text)
-        if f.exists():
-            frames.append(f)
-        else:  # ffmpeg writes nothing for a time past the end of the video
-            print(f"no frame at {float(t):.1f} s (past the end?)")
-    if not frames:
-        raise SystemExit("no frames")
-    height = int(
-        subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "stream=height", "-of", "csv=p=0", str(frames[0])],
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
-    )
-    while len(frames) % args.cols:  # blank tiles, so no time appears twice
-        f = tmp / f"pad{len(frames):03d}.jpg"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=black:s={args.width}x{height}",
-                        "-frames:v", "1", "-pix_fmt", "yuvj420p", str(f)], check=True)  # fmt: skip
-        frames.append(f)
-    layout = "|".join(f"{(i % args.cols) * args.width}_{(i // args.cols) * height}" for i in range(len(frames)))
-    inputs = [a for f in frames for a in ("-i", str(f))]
-    grid_filter = ["-filter_complex", f"xstack=inputs={len(frames)}:layout={layout}"] if len(frames) > 1 else []
-    subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, *grid_filter,
-                    "-frames:v", "1", args.out], check=True)  # fmt: skip
-    print(args.out)
+    with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+        tmp = pathlib.Path(folder)
+        files = [tmp / f"{k:03d}.jpg" for k in range(len(wanted))]
+        there = pool.map(lambda w, f: extract(args.video, *w, f, width, drawtext_ok), wanted, files)
+        frames = [f for f, ok in zip(files, list(there)) if ok]
+        if not frames:
+            raise SystemExit("no frames")
+        for n, k in enumerate(range(0, len(frames), most), 1):
+            sheet = out if len(frames) <= most else out.with_name(f"{out.stem}-{n}{out.suffix}")
+            tile(frames[k : k + most], sheet, cols, width, tmp)

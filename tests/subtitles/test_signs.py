@@ -32,7 +32,7 @@ class OriginalAudioSignsTests(unittest.TestCase):
                 patch.object(sys, "stdout", Mock()),
                 contextlib.redirect_stderr(io.StringIO()),
                 patch.object(signs.captions, "size", return_value=(1280, 720)),
-                patch.object(signs, "cuts", return_value=[]),
+                patch.object(signs.shots, "changes", return_value=[]),
                 patch.object(signs.captions, "frames", return_value=[]),
                 patch.object(signs.captions, "engine", return_value=(object(), False)) as engine,
                 patch.object(signs.subprocess, "run", return_value=SimpleNamespace(stdout="10.0")),
