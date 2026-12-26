@@ -363,6 +363,27 @@ class Auditions(Job):
         with self.assertRaisesRegex(ValueError, "family"):
             audition.selections(self.script, [0], None, self.voices)
 
+    def test_each_reference_is_held_against_its_actor_s_usual_pitch(self):
+        voices = {"speaker": {}, "low": {"register_of": "speaker"}, "stranger": {}}
+        heard = {"a": 200.0, "b": 100.0, "c": None}
+        with (
+            patch.object(audition.pitch, "read", side_effect=lambda wav: (wav, 1)),
+            patch.object(audition.pitch, "median", side_effect=lambda wav, _: heard[wav]),
+        ):
+            found = [
+                {"voice": key, "semitones": audition.away(wav, key, voices, {"speaker": 200.0})}
+                for key, wav in (
+                    ("low", "b"),
+                    ("low", "a"),
+                    ("low", "b"),
+                    ("speaker", "a"),
+                    ("low", "c"),
+                    ("stranger", "a"),
+                )
+            ]
+        self.assertEqual([item["semitones"] for item in found], [-12.0, 0.0, -12.0, 0.0, None, None])
+        self.assertEqual(audition.heights(found), ["  speaker  +0.0, furthest +0.0", "  low  -12.0, furthest -12.0"])
+
     def test_invalid_inputs_fail_before_fork(self):
         self.write_audio()
         with patch.object(part_setup, "fork") as fork:
@@ -389,7 +410,7 @@ class Auditions(Job):
                 self.assertEqual(cmd[-1], "--all")
                 raise RuntimeError("failed QA")
 
-        def reel(trial, job, target, voices, folder, seed):
+        def reel(trial, job, target, voices, folder, seed, usual):
             events.append("reel")
             (folder / "audition.mp3").write_bytes(b"reel")
 

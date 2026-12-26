@@ -2,8 +2,10 @@
 
 import contextlib
 import io
+import json
 import pathlib
 import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -96,6 +98,33 @@ cleo | sample-02 5-7 | 切れてない。 | sure
         self.assertEqual(cast["anna_fb"]["clips"], [[6.0, 8.0]])
         self.build(changed, cast, replace=True)
         self.assertEqual(cast["anna_fb"]["clips"], [[6.0, 7.95]])
+
+    def test_drops_only_what_nothing_refers_to(self):
+        cast = {
+            "anna": {"clips": []},
+            "anna_fb": {"clips": [], "register_of": "anna"},
+            "anna_trial": {"clips": [], "register_of": "anna"},
+            "ben": {"clips": []},
+        }
+        script = {"lines": [{"voice": "ben"}], "render": {"fallback_voices": {"anna": "anna_fb"}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = pathlib.Path(tmp)
+            (folder / "script.json").write_text(json.dumps(script), encoding="utf-8")
+            for key in cast:
+                (folder / f"{key}.wav").touch()
+            with (
+                patch.object(voices, "load_voices", side_effect=lambda: dict(cast)),
+                patch.object(voices, "update_voices", side_effect=lambda change: change(cast)),
+                patch.object(voices, "voice_path", side_effect=lambda key: folder / f"{key}.wav"),
+                patch.object(voices, "script_files", return_value=[("sample-01", folder / "script.json")]),
+                contextlib.redirect_stdout(io.StringIO()) as printed,
+            ):
+                self.assertTrue(voices.drop(["anna_trial"]))
+                self.assertFalse(voices.drop(["anna", "anna_fb", "ben"]))
+            self.assertEqual(sorted(cast), ["anna", "anna_fb", "ben"])
+            self.assertEqual(sorted(p.stem for p in folder.glob("*.wav")), ["anna", "anna_fb", "ben"])
+        self.assertIn("anna: kept, used by anna_fb", printed.getvalue())
+        self.assertIn("ben: kept, used by sample-01", printed.getvalue())
 
     def test_every_unreadable_row_is_named(self):
         with self.assertRaises(SystemExit) as stop:

@@ -168,6 +168,14 @@ The trial records move into that folder even if the check fails.
 Compare takes by ear at similar levels and record your choice in the job notes.
 Recheck the result at the actual speed in the scene.
 
+Beside each phrase the tool prints how many semitones the take lies from the pitch
+its actor usually speaks at, then each reference's median and furthest take. Judge a
+candidate by those, not by its own pitch: one clip within half a semitone of its
+actor gave short replies 7 semitones too high, and an ordinary-sounding one gave a
+man's lines 6 too low. Try the phrases that go wrong, which are mostly replies of
+one to three words. Take the candidates you turn down out of the cast with
+`cast.py voices drop <key> ...`.
+
 Use a separate VoiceStudio dub job for comparison takes, or copy existing
 production takes into the job's `scratch/` for review. The standalone
 `/generate` endpoint adds every audition to the user's generation history.

@@ -4,6 +4,7 @@ Usage:
   scripts/cast.py voices spans <clip> <a-b> [<a-b> ...]     where the VAD hears speech around candidate clips (CPU)
   scripts/cast.py voices add <key> <from-clip> '<clips>' '<ref_text>' [--replace] [--fallback-of <voice>]
   scripts/cast.py voices build <file> [--replace]           add every voice a text file lists, their clips checked
+  scripts/cast.py voices drop <key> [<key> ...]             take voices no script uses out of the cast
   scripts/cast.py voices check <key> [<key> ...]            transcribe each clip of a voice's joined reference (GPU)
   scripts/cast.py voices sim <key> <key> [<key> ...]        speaker-embedding similarity between voices' references (GPU)
   scripts/cast.py voices score <clip> <a-b> [<a-b> ...]     who each stretch sounds like, against the show's cast (GPU)
@@ -30,7 +31,10 @@ is not built: move the clip's edge, or add `sure` when the span is the VAD's mis
 A voice already in the cast as its row has it is left alone, a different one is only
 replaced with --replace, so the file can grow with the show and be built again.
 
-Each command works on the cast of the job its clip belongs to; check and sim, given
+drop: candidates an audition ruled out. A voice that a script or another voice still
+refers to stays, and is named.
+
+Each command works on the cast of the job its clip belongs to; check, sim and drop, given
 only keys, find the job whose cast has them ($DUB_JOB names it when several do).
 
 check: every phrase of a reference must be complete and its ref_text must say exactly
@@ -49,7 +53,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from dubbing.casting.voicecast import load_voices, update_voices, voice_clips, voice_wav
+from dubbing.casting.voicecast import load_voices, update_voices, voice_clips, voice_path, voice_wav
 from dubbing.core import JOBS, adopt_job, langs, load_json, part_dir, script_files, whisper_setup
 
 SR = 16000
@@ -173,6 +177,39 @@ def add(key, src, clips, text, replace, fallback_of=None, keep=False):
     )
 
 
+def users(key, voices):
+    """What still refers to a voice: parts whose scripts speak or fall back to it, and voices it is the character of."""
+    found = [other for other, spec in voices.items() if other != key and spec.get("register_of") == key]
+    for name, path in script_files():
+        script = load_json(path)
+        said = {line.get(field) for line in script["lines"] for field in ("voice", "fallback_voice")}
+        if key in said | set((script.get("render") or {}).get("fallback_voices", {}).values()):
+            found.append(name)
+    return found
+
+
+def drop(keys):
+    """Take voices out of the cast; False if one is still used."""
+
+    def change(voices):
+        gone = [key for key in keys if key in voices and not used[key]]
+        for key in gone:
+            del voices[key]
+        return gone
+
+    cast = load_voices()
+    used = {key: users(key, cast) for key in keys}
+    built = {key: voice_path(key) for key in keys}
+    gone = update_voices(change)
+    for key in keys:
+        if key in gone:
+            built[key].unlink(missing_ok=True)
+            print(f"{key}: dropped")
+        else:
+            print(f"{key}: kept, " + (f"used by {', '.join(used[key])}" if used[key] else "borrowed from another job"))
+    return len(gone) == len(keys)
+
+
 def check(keys):
     whisper_setup()
     from faster_whisper.audio import decode_audio
@@ -253,8 +290,8 @@ def main():
         del args[at : at + 2]
     words = [a for a in args[1:] if not a.startswith("--")]
     if cmd != "build":  # its clips are in the file
-        adopt_job(words if cmd in ("check", "sim") else words[1:2] if cmd == "add" else words[:1])
-    if cmd in ("check", "sim") and not set(words) <= set(load_voices()):
+        adopt_job(words if cmd in ("check", "sim", "drop") else words[1:2] if cmd == "add" else words[:1])
+    if cmd in ("check", "sim", "drop") and not set(words) <= set(load_voices()):
         raise SystemExit("no job's cast has all these keys (set DUB_JOB to the job's slug)")
     if cmd == "build":
         voices = listed(Path(words[0]).read_text(encoding="utf-8")) if len(words) == 1 else []
@@ -270,6 +307,8 @@ def main():
         check(args[1:])
     elif cmd == "sim" and len(args) >= 3:
         sim(args[1:])
+    elif cmd == "drop" and words:
+        raise SystemExit(0 if drop(words) else 1)
     elif cmd == "score" and len(args) >= 3:
         score(args[1], args[2:])
     else:

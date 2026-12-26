@@ -5,11 +5,15 @@
 
 Line numbers start at zero. A phrases file maps exact cast keys to lists of
 short translations. No production takes, queue, American fork or script edits.
+Each take's pitch is shown in semitones from the one its actor usually speaks at,
+once `qa.py check` has measured the actor's lines: a clip in an ordinary pitch can
+still give short lines that aren't.
 """
 
 import argparse
 import os
 import secrets
+import statistics
 import string
 import subprocess
 import sys
@@ -19,8 +23,10 @@ import requests
 import soundfile as sf
 
 from dubbing import core
+from dubbing.audio import pitch
 from dubbing.casting.references import fallback_voice
 from dubbing.casting.voicecast import line_id, load_voices, voice_sig
+from dubbing.qa import take_pitch
 from dubbing.rendering import client, part_setup
 
 
@@ -79,8 +85,29 @@ def trial_script(pairs, source, duration):
     }
 
 
-def reel(trial, job_id, target, voices, folder, seed):
-    """Concatenate the takes and record the exact reference and offset for each."""
+def away(wav, key, voices, usual):
+    """How many semitones a take is from the pitch its actor usually speaks at (`usual`:
+    {voice: Hz}), or None with nothing voiced in it or nothing known of the actor."""
+    normal = usual.get(voices[key].get("register_of", key))
+    hz = pitch.median(*pitch.read(wav)) if normal else None
+    return round(take_pitch.semitones(hz, normal), 1) if hz else None
+
+
+def heights(manifest):
+    """A row for each reference: where its takes lie from the actor's usual pitch, nearest first."""
+    by = {}
+    for item in manifest:
+        if item["semitones"] is not None:
+            by.setdefault(item["voice"], []).append(item["semitones"])
+    middle = {key: statistics.median(found) for key, found in by.items()}
+    return [
+        f"  {key}  {middle[key]:+.1f}, furthest {max(by[key], key=abs):+.1f}"
+        for key in sorted(by, key=lambda key: abs(middle[key]))
+    ]
+
+
+def reel(trial, job_id, target, voices, folder, seed, usual):
+    """Concatenate the takes and record the exact reference, offset and pitch of each."""
     samples = bytearray()
     manifest = []
     for line in trial["lines"]:
@@ -93,7 +120,14 @@ def reel(trial, job_id, target, voices, folder, seed):
         if samples:
             samples.extend(bytes(14400))
         manifest.append(
-            dict(at=len(samples) / 48000, voice=key, reference=voice_sig(key, voices), seed=seed, text=line["text"])
+            dict(
+                at=len(samples) / 48000,
+                voice=key,
+                reference=voice_sig(key, voices),
+                seed=seed,
+                text=line["text"],
+                semitones=away(wav, key, voices, usual),
+            )
         )
         samples.extend(pcm)
     out = folder / "audition.mp3"
@@ -102,7 +136,10 @@ def reel(trial, job_id, target, voices, folder, seed):
                    input=samples, check=True)  # fmt: skip
     core.save_json(folder / "index.json", manifest)
     for item in manifest:
-        print(f"{item['at']:6.2f}s  {item['voice']}  {item['text']}")
+        off = "" if item["semitones"] is None else f"{item['semitones']:+5.1f}  "
+        print(f"{item['at']:6.2f}s  {item['voice']}  {off}{item['text']}")
+    if rows := heights(manifest):
+        print("semitones from the actor's usual pitch, each reference's median:\n" + "\n".join(rows))
     print(out)
 
 
@@ -144,7 +181,7 @@ def audition(part, indices=None, phrases=None, seed=None):
             subprocess.run([sys.executable, str(core.HERE / cmd[0]), *cmd[1:]], cwd=core.ROOT, env=env, check=True)
 
         run(generate)
-        reel(trial, job, tgt, voices, dest, seed)
+        reel(trial, job, tgt, voices, dest, seed, take_pitch.usual(part))
         print("Ready to listen. Line QA pending.", flush=True)
         run(["qa.py", "lines", name, "--all"])
     finally:
