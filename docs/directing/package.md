@@ -33,7 +33,10 @@ Nothing between the lines changes and nothing renders again.
 `scripts/audio.py room <part>` lists those windows and both levels.
 
 It adds nothing in a room too quiet to miss, nor in a place louder than
-−40 dBA: noise can't stand in for a crowd or an engine. When you can hear the mix, listen there
+−40 dBA: noise can't stand in for a crowd or an engine. `NOT STEADY` in the list
+marks a window where the original itself gets 10 dB quieter than that in a pause.
+The separator took a chant, music or passing traffic there, and nothing is added:
+[carry it on](ambience.md#a-chant-or-song-that-stops-under-a-line). When you can hear the mix, listen there
 across a pause between English lines. An optional top-level
 `room_tone` list in a part's `script.json` restores short stretches from
 elsewhere in the part. Leave it out unless you have heard a dropout and a

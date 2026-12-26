@@ -28,6 +28,26 @@ nearby stretch of the same shot. Add `"stem":"bed"` and an explicit
 repeated clinks or laughter and listen through the transition back to
 the original between lines.
 
+## A chant or song that stops under a line
+
+A voice that chants, hums or sings behind the dialogue goes with the speech, so it
+breaks off for the length of the line. `scripts/audio.py room <part>` marks such a
+window `NOT STEADY`. Carry the sound on:
+
+1. In `vocals.wav`, keep its own end up to where the speaker starts: an entry without `source`.
+2. From there, copy an earlier or later phrase. Place it by the sound's own
+   breaths, so that a breath falls where the original has one. A stretch that merely resembles the edges can
+   put one in the middle of a note.
+3. End on a held sound, and set `gain` between the levels on both sides of the window.
+
+```json
+{"ambience":[{"start":20.1,"end":20.4},{"start":20.45,"end":22.6,"source":13.7,"gain":0.6}]}
+```
+
+Compare spectrograms of the voices and the repaired background when you can't listen.
+
+## Check a repair
+
 Run `python scripts/audio.py ambience sample-01` after moving dialogue edges and
 before marking the part ready. Listen to the before/after pairs in the
 scratch WAV. For a sequence of sounds, add `--context 1.5` to include

@@ -11,8 +11,14 @@ The assembly puts back what is missing (restore): noise with the spectrum and le
 of the scene's own quietest moments, only inside the windows whose background has
 lost it. The quietest moments come from the original around the line, pauses in the
 actor's speech included, so a scene full of talk has some too. Noise repeats nothing
+and actor's speech included, so a scene full of talk has some too. Noise repeats nothing
 and holds no words. The takes, the background and everything between the lines stay
 as they are, so nothing renders again.
+
+Noise can't stand in for a sound that comes and goes, such as a chant or an engine
+passing. Where the original gets much quieter than that room inside the window itself,
+nothing is added and the window is listed as not steady: carry the sound on from a
+stretch nearby with render.ambience (docs/directing/ambience.md).
 
 Windows with a repair of the director's own are left to it: an entry of the script's
 "room_tone" list (docs/directing/package.md), a "voice_free" stretch or a
@@ -35,6 +41,8 @@ BELOW = -0.8416  # its z-score among the pauses: they are about half the frames,
 MISSING = 6.0  # dB the background has to lie under the room (A-weighted) before anything is added
 LOWEST = -70.0  # dBFS, A-weighted: a room this quiet isn't missed
 LOUDEST = -40.0  # dBFS, A-weighted: more than this is a crowd or an engine, which noise can't stand in for
+PAUSE = 4  # frames in a row, 0.1 s, that show how quiet the original gets inside a window
+UNSTEADY = 10.0  # dB below the room that such a pause may lie. Steady air stayed within 7, a chant fell 15
 BANDS = np.geomspace(60, 18000, 26)  # Hz, about three to an octave
 TAPS = 2047
 
@@ -80,6 +88,12 @@ def loudness(power):
     return 10 * math.log10(float((power * a_weight(centres)).sum()) * 2 / FRAME + 1e-12)
 
 
+def pause(power):
+    """The A-weighted level of the quietest PAUSE frames in a row, in dBFS."""
+    runs = np.lib.stride_tricks.sliding_window_view(power, PAUSE, axis=-1).mean(axis=-1)
+    return min(loudness(runs[..., i]) for i in range(runs.shape[-1]))
+
+
 def windows(lines):
     """The lines' windows, those that touch as one: [(start, end)]."""
     out = []
@@ -96,27 +110,29 @@ def off(script):
 
 
 def missing(original, background, script, rate):
-    """[(start, end, room dB, background dB, what to add: power per Hz for mid and side, by band)]
-    of the windows whose background has lost the room."""
+    """The windows whose background has lost the room, as two lists: those to fill, and those
+    where it isn't steady enough for noise. Each window is (start, end, room dB, background dB,
+    what's missing: power per Hz for mid and side, by band)."""
     if off(script):
-        return []
+        return [], []
     own = [script.get("room_tone"), script.get("voice_free"), script.get("render", {}).get("ambience")]
     taken = [(s["start"], s["end"]) for repairs in own for s in repairs or []]
     at, room, bins = spectra(original, rate)
     _, bed, _ = spectra(background, rate)
-    out = []
+    found, unsteady = [], []
     for a, b in windows(script["lines"]):
         if any(a < z and b > s for s, z in taken):
             continue
         near, inside = (at > a - AROUND) & (at < b + AROUND), (at > a) & (at < b)
-        inside = inside[: bed.shape[-1]]
-        if near.sum() < 40 or inside.sum() < 4:
+        said, inside = room[..., inside], inside[: bed.shape[-1]]
+        if near.sum() < 40 or inside.sum() < PAUSE:
             continue
         there, left = steady(room[..., near], bins), steady(bed[..., : len(inside)][..., inside], bins)
         level, kept = loudness(there), loudness(np.minimum(there, left))
         if LOWEST <= level <= LOUDEST and level - kept >= MISSING:
-            out.append((a, b, level, kept, np.maximum(0, there - left) / bins / rate))
-    return out
+            kind = unsteady if level - pause(said) > UNSTEADY else found
+            kind.append((a, b, level, kept, np.maximum(0, there - left) / bins / rate))
+    return found, unsteady
 
 
 def noise(density, length, rate, seed):
@@ -172,7 +188,9 @@ def restore(mix_path, name, script):
     if not (audio := stems(name)):
         print(f"  {mix_path.stem}: its stems are gone, so no room tone is put back")
         return mix_path
-    found = missing(*audio[:2], script, audio[2])
+    found, unsteady = missing(*audio[:2], script, audio[2])
+    for a, b, *_ in unsteady:
+        print(f"  {mix_path.stem}: the sound lost under {a:.2f}-{b:.2f} isn't steady, so no room tone is put there")
     if not found:
         return mix_path
     path = mix_path.with_suffix(".room.flac")
@@ -194,8 +212,9 @@ def main():
         if not audio:
             print(f"{name}: its stems are gone")
             continue
-        found = missing(*audio[:2], script, audio[2])
+        found, unsteady = missing(*audio[:2], script, audio[2])
         print(f"{name}: room tone goes under {len(found)} of {len(windows(script['lines']))} windows")
-        for a, b, level, kept, _ in found:
-            said = " / ".join(line["text"] for line in script["lines"] if line["start"] < b and line["end"] > a)
-            print(f"  {a:7.2f}-{b:7.2f}  room {level:4.0f} dBA, background {kept:4.0f}  {said[:60]}")
+        for note, those in (("", found), ("NOT STEADY, see docs/directing/ambience.md  ", unsteady)):
+            for a, b, level, kept, _ in those:
+                said = " / ".join(line["text"] for line in script["lines"] if line["start"] < b and line["end"] > a)
+                print(f"  {a:7.2f}-{b:7.2f}  room {level:4.0f} dBA, background {kept:4.0f}  {note}{said[:60]}")

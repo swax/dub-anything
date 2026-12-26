@@ -44,9 +44,9 @@ class RoomToneTests(unittest.TestCase):
         """The separated background: the room between the lines, `room` of it inside them."""
         return self.room * np.where(self.inside, room, 1)[:, None]
 
-    def found(self, room=0.0, original=None, **script):
+    def found(self, room=0.0, original=None, unsteady=False, **script):
         original = self.original if original is None else original
-        return room_tone.missing(original, self.bed(room), {**self.script, **script}, RATE)
+        return room_tone.missing(original, self.bed(room), {**self.script, **script}, RATE)[unsteady]
 
     def test_the_pauses_in_a_line_sound_like_the_room_and_the_rest_stays(self):
         mix = np.where(self.inside[:, None], self.bed(0) + self.voice, self.original)
@@ -71,6 +71,15 @@ class RoomToneTests(unittest.TestCase):
         self.assertEqual(self.found(room=0.7), [])  # 3 dB less of it isn't noticed
         self.assertEqual(self.found(original=self.room / 100 + self.voice), [])  # too quiet to miss
         self.assertEqual(self.found(original=self.room * 20 + self.voice), [])  # a crowd isn't noise
+
+    def test_noise_doesnt_stand_in_for_a_sound_that_comes_and_goes(self):
+        # A voice hums in a quiet room and stops for 0.2 s to breathe while the first line is spoken.
+        t = np.arange(len(self.room)) / RATE
+        hum = 0.011 * np.sin(2 * np.pi * 700 * t) * ~((t > 3.32) & (t < 3.52))
+        original = self.room / 10 + self.voice + hum[:, None]
+        self.assertEqual([w[:2] for w in self.found(original=original)], [(6.0, 7.0)])
+        self.assertEqual([w[:2] for w in self.found(original=original, unsteady=True)], [(3.0, 5.0)])
+        self.assertEqual(self.found(unsteady=True), [])
 
     def test_the_directors_own_repairs_come_first(self):
         self.assertEqual(self.found(room_tone=[]), [])  # turned off

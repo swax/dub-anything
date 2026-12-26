@@ -229,5 +229,9 @@ A-weighting, have such holes in 1% and 6% of their lines.
   out 1 to 2 dB too loud: speech fills about half of them.
 - *What it leaves.* Places louder than -40 dBA, whose floor is a crowd or
   traffic. Four windows there are still 6 dBA or more under.
+- *What isn't air.* Under one window the separator had taken a chant, and the first
+  version filled the gap with noise 15 dBA above the original's own quietest 0.1 s
+  there. In the other 425 windows it was at most 7 dBA above. Beyond 10 dBA nothing
+  is added now, and the director is told to carry the sound on.
 - *Open.* Levels and spectrograms show an even room. No listener has compared the two
   versions yet.
