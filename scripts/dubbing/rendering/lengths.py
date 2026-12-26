@@ -230,6 +230,22 @@ def at_speed(natural, speed, exponent=SPEED_EXPONENT):
     return natural / speed**exponent
 
 
+def crowding(length, available, fastest=FILL_SPEED[1], exponent=SPEED_EXPONENT, sure=False):
+    """What to flag an estimated take in `available` seconds with: "OVER?" when it overflows
+    even at the fastest speed, "risk" when it comes within 0.3 s of that, or could overflow if
+    it ran as long as such estimates have been wrong (first_take_bound; not when `sure`)."""
+    if at_speed(length, fastest, exponent) > available:
+        return "OVER?"
+    unsure = length if sure else first_take_bound(length)
+    risky = at_speed(length, fastest, exponent) > available - 0.3 or at_speed(unsure, fastest, exponent) > available
+    return "risk" if risky else ""
+
+
+def longest(available):
+    """The longest estimate that crowding lets into `available` seconds without a flag."""
+    return next((n / 50 for n in range(round(available * 75), 0, -1) if not crowding(n / 50, available)), 0.0)
+
+
 def _voicestudio_normalizer(backend):
     """Load the checkout's normalizer without replacing this module's globals."""
     import importlib.util
@@ -332,10 +348,10 @@ def weight_for(seconds, frames, ref_text):
 
 def budgets(vocals, lines, spans, src, tgt):
     """How much text each line's time holds when its own original is the reference (line_ref),
-    as (characters, at most): what ends with the actor's last sound, and what the line's room
-    still takes at natural pace. None for a line without words or speech, and for all of them
-    in a language with no CHARACTER_WEIGHT. `vocals` is the part's separated voices, `spans`
-    the speech found in them."""
+    as (characters, at most): what ends with the actor's last sound, and the most that fits
+    the line's room without a flag (crowding). None for a line without words or speech, and for
+    all of them in a language with no CHARACTER_WEIGHT. `vocals` is the part's separated voices,
+    `spans` the speech found in them."""
     import soundfile as sf
 
     each = getattr(LANGUAGES[tgt], "CHARACTER_WEIGHT", None)
@@ -349,7 +365,7 @@ def budgets(vocals, lines, spans, src, tgt):
         if not frames:
             found.append(None)
             continue
-        times = span[1], room(lines, i, length=len(audio) / sr)
+        times = span[1], longest(room(lines, i, length=len(audio) / sr))
         found.append(tuple(round(weight_for(t, frames, text) / each) for t in times))
     return found
 
@@ -505,20 +521,9 @@ def fit_rows(name, overflow=0.3, predict=False, short=False, voice=None, notes=N
             if length:
                 if "speed" in line:
                     row["est"] = at_speed(length, line["speed"], exponent)
-                # An OmniVoice estimate is least sure for a short line: "risk" too when the
-                # take could overflow at fill's fastest speed if it ran as long as such
-                # estimates have been wrong (first_take_bound).
-                unsure = first_take_bound(length) if not american and "speed" not in line else length
-                row["flag"] = (
-                    "OVER?"
-                    if at_speed(length, line_fastest, exponent) > row["room"]
-                    else (
-                        "risk"
-                        if at_speed(length, line_fastest, exponent) > row["room"] - 0.3
-                        or at_speed(unsure, line_fastest, exponent) > row["room"]
-                        else ""
-                    )
-                )
+                # An OmniVoice estimate is least sure for a short line.
+                sure = american or "speed" in line
+                row["flag"] = crowding(length, row["room"], line_fastest, exponent, sure)
         # A take as rendered; an estimate as slow as fill can make it (American: exact).
         ends_at = at_speed(length, line_slowest, exponent) if length and row["speech"] is None else length
         if short and end and length and not row["flag"] and ends_at < end - SHORT_BY:

@@ -192,6 +192,17 @@ class FirstTakeGuardTests(unittest.TestCase):
             sf.write(path, clip * 4, 24000)  # loud enough already: no gain, the same either way
             self.assertEqual(lengths._ref_frames(path, 2.0, True), lengths._ref_frames(path, 2.0))
 
+    def test_the_longest_estimate_passes_and_a_little_more_is_flagged(self):
+        for available in (0.7, 1.0, 1.3, 1.55, 2.5, 6.0):
+            with self.subTest(available=available):
+                longest = lengths.longest(available)
+                self.assertEqual(lengths.crowding(longest, available), "")
+                self.assertEqual(lengths.crowding(longest + 0.03, available), "risk")
+                self.assertEqual(lengths.crowding(available * 1.2, available), "OVER?")
+        self.assertEqual(lengths.longest(0.3), 0.0)  # nothing fits
+        self.assertEqual(lengths.crowding(1.2, 1.5), "risk")  # such a line can run half again as long
+        self.assertEqual(lengths.crowding(1.2, 1.51, sure=True), "")
+
     def test_a_budget_is_the_length_rule_turned_round(self):
         import numpy as np
         import soundfile as sf
@@ -225,7 +236,7 @@ class FirstTakeGuardTests(unittest.TestCase):
                 sf.write(own, np.zeros(round(16000 * (line["end"] - line["start"])), dtype="float32"), 16000)
                 letters, most = (lengths.take_length(own, line["ja"], "y" * size) for size in found[i])
                 self.assertAlmostEqual(letters, spans[i][1] - spans[i][0], delta=0.06)
-                self.assertAlmostEqual(most, lengths.room(lines, i), delta=0.06)
+                self.assertAlmostEqual(most, lengths.longest(lengths.room(lines, i)), delta=0.06)
             self.assertEqual(found[2:], [None, None])
             self.assertEqual(lengths.budgets(wav, lines, spans, "ja", "ja"), [None] * 4)  # no weight known
 
