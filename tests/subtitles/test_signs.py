@@ -5,13 +5,17 @@ import io
 import json
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import numpy as np
+
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "scripts"))
 
+from dubbing.jobs import job_state
 from dubbing.subtitles import signs
 from dubbing import core
 
@@ -39,7 +43,7 @@ class OriginalAudioSignsTests(unittest.TestCase):
                 patch.dict(sys.modules, {"cv2": Mock()}),
             ):
                 signs.main()
-            engine.assert_called_once_with("en")
+            engine.assert_called_once_with("en", gpu=False)  # renders keep the GPU
             doc = json.loads((work / "signs.json").read_text(encoding="utf-8"))
             self.assertEqual(doc["video"], str(root / "opening.mp4"))
             self.assertEqual(signs.pair(work), ("en", "es"))
@@ -110,6 +114,80 @@ class ReviewedWithoutSignsTests(unittest.TestCase):
     def test_none_needs_its_reason(self):
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(SystemExit):
             self.run_none(Path(tmp), "--none", "  ")
+
+
+class JobSignsTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        job = self.root / "work/jobs/sample"
+        parts = [{"name": f"sample-0{n}", "file": f"split/sample-0{n}.mp4"} for n in (1, 2, 3)]
+        for path, value in (
+            (job / "job.json", {"slug": "sample", "langs": ["ja", "en"]}),
+            (job / "bulk/split/parts.json", {"parts": parts}),
+            (job / "parts/02/signs.json", {"candidates": []}),
+        ):
+            core.save_json(path, value)
+        self.job = job
+
+    def run_signs(self, *argv, scan=None):
+        """The parts read, with the video and languages each was read with."""
+        with (
+            patch.object(signs, "ROOT", self.root),
+            patch.object(core, "WORK", self.root / "work"),
+            patch.dict(core._job, {"slug": None}),
+            patch.dict(job_state.job_tools.ENV),
+            patch.object(sys, "argv", ["media.py signs", *argv]),
+            patch.object(sys, "stdout", Mock()),
+            contextlib.redirect_stderr(io.StringIO()) as self.errors,
+            patch.object(signs.captions, "size", return_value=(1280, 720)),
+            patch.object(signs, "scan", side_effect=scan) as read,
+        ):
+            signs.main()
+        return [(c.args[0].name, c.args[1].relative_to(self.root).as_posix(), *c.args[2:4]) for c in read.mock_calls]
+
+    def test_a_job_reads_only_its_unread_parts(self):
+        want = [("01", "split/sample-01.mp4", "ja", "en"), ("03", "split/sample-03.mp4", "ja", "en")]
+        self.assertEqual(self.run_signs("sample"), want)
+
+    def test_a_part_that_fails_does_not_keep_the_others_from_being_read(self):
+        read = []
+
+        def scan(work, *_):
+            read.append(work.name)
+            if work.name == "01":
+                raise SystemExit("no such video")
+
+        with self.assertRaises(SystemExit) as stopped:
+            self.run_signs("sample", scan=scan)
+        self.assertEqual(read, ["01", "03"])
+        self.assertEqual(stopped.exception.code, "not read: sample-01")
+        self.assertIn("no such video", self.errors.getvalue())
+
+    def test_a_part_without_audio_prep_finds_its_video_in_the_split(self):
+        self.assertEqual(self.run_signs("sample-01"), [("01", "split/sample-01.mp4", "ja", "en")])
+
+    def test_an_option_for_one_part_is_refused_for_a_job(self):
+        with self.assertRaises(SystemExit) as stopped:
+            self.run_signs("sample", "--none", "promos")
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertIn("--none needs one of its parts", self.errors.getvalue())
+
+
+class ReadFramesTests(unittest.TestCase):
+    def test_frames_come_back_in_order_and_a_still_picture_is_read_once(self):
+        pictures = [np.full((60, 60, 3), value, np.uint8) for value in (0, 0, 90, 90, 200, 0)]
+
+        def read(ocr, img):
+            value = int(img[0, 0, 0])
+            time.sleep(0.02 if value == 0 else 0)  # the first one finishes last
+            return [value]
+
+        with patch.object(signs.sign_tracking, "read_text", side_effect=read):
+            got = list(signs.read_frames(None, ((t, img) for t, img in enumerate(pictures)), 3))
+        self.assertEqual([(t, pieces) for t, _, pieces in got],
+                         [(0, [0]), (1, None), (2, [90]), (3, None), (4, [200]), (5, [0])])  # fmt: skip
 
 
 class SetSignsTests(unittest.TestCase):

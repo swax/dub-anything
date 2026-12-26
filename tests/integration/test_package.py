@@ -107,7 +107,7 @@ class PackageLayoutTests(unittest.TestCase):
     def test_isolated_runner_commands_pass_workflow_and_action_separately(self):
         self.assertEqual(job_tools.SECOND[-3:], ["python", "scripts/audio.py", "second"])
         self.assertEqual(job_tools.SUBS[-3:], ["python", "scripts/media.py", "subs"])
-        self.assertEqual(job_tools.SIGNS, [*job_tools.SUBS[:-1], "signs"])
+        self.assertEqual(job_tools.SIGNS[-3:], ["python", "scripts/media.py", "signs"])
 
     def test_trial_fingerprint_tracks_split_implementation_files(self):
         baseline = trials.implementation_hash()

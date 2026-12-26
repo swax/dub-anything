@@ -113,25 +113,73 @@ class OriginalAudioTextTests(unittest.TestCase):
             self.assertIn("SHA-256: `video-hash`", report)
             self.assertNotIn("sidecar-hash", report)
 
-    def test_original_audio_scans_text_without_audio_prep_and_resumes(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            work = pathlib.Path(tmp)
-            folder = work / "sample-01"
-            folder.mkdir()
-            (folder / "script.json").write_text('{"lines": []}', encoding="utf-8")
-            part = {"name": folder.name, "file": "opening.mp4"}
-            job = {"signs": True, "langs": ["en", "es"]}
-            with patch.object(core, "WORK", work), patch.object(job_tools, "tool", return_value=(True, "", {})) as tool:
-                self.assertEqual(preparation.prepare_step(job, [part]), "busy")
-                self.assertEqual(
-                    tool.call_args.args[2],
-                    job_tools.SIGNS + [part["name"], "--video", part["file"], "--source", "en", "--target", "es"],
-                )
-                self.assertFalse((folder / "segments.json").exists())
-                (folder / "signs.json").write_text('{"candidates": []}', encoding="utf-8")
-                tool.reset_mock()
-                self.assertEqual(preparation.prepare_step(job, [part]), "done")
-                tool.assert_not_called()
+    @contextlib.contextmanager
+    def scans(self, *names, signs=True):
+        """A drafted job, and the runs of media.py signs started on it (a mock)."""
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(core, "WORK", pathlib.Path(tmp)) as work,
+            patch.object(job_tools, "SIGNS_RUN", {}),
+            patch.object(job_tools, "ToolRun") as run,
+            patch.object(job_state, "save_job"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            for name in names:
+                core.save_json(work / name / "script.json", {"lines": []})
+            job = {"slug": "sample", "signs": signs}
+            yield lambda: preparation.signs(job, [{"name": name} for name in names]), run, work, job
+
+    def test_text_is_scanned_beside_the_renders(self):
+        with self.scans("sample-01", "sample-02") as (step, run, work, _):
+            core.save_json(work / "sample-01" / "signs.json", {})
+            self.assertEqual(step(), "busy")
+            self.assertEqual(run.call_args.args[2], job_tools.SIGNS + ["sample"])
+            run.return_value.running.return_value = True
+            self.assertEqual(step(), "busy")
+            run.return_value.running.return_value = False
+            core.save_json(work / "sample-02" / "signs.json", {})
+            self.assertEqual([step(), step()], ["done", "done"])
+            run.assert_called_once()
+            run.return_value.finish.assert_called_once()
+
+    def test_a_scan_that_leaves_parts_unread_is_a_problem_until_they_are_read(self):
+        with self.scans("sample-01", "sample-02") as (step, run, work, job):
+            step()
+            run.return_value.running.return_value = False
+            core.save_json(work / "sample-01" / "signs.json", {})
+            self.assertEqual([step(), step()], ["failed", "failed"])
+            self.assertEqual(len(job["problems"]), 1)
+            self.assertIn("failed on sample-02 ", job["problems"][0])
+            run.assert_called_once()  # not tried over and over
+            core.save_json(work / "sample-02" / "signs.json", {})  # by hand, or --none
+            self.assertEqual(step(), "done")
+
+    def test_text_waits_for_the_last_draft(self):
+        with self.scans("sample-01") as (step, run, work, _):
+            (work / "sample-01" / "script.json").unlink()
+            self.assertEqual(step(), "done")
+            run.assert_not_called()
+            core.save_json(work / "sample-01" / "draft.json", {})
+            self.assertEqual(step(), "busy")
+
+    def test_a_run_without_watch_waits_for_the_scan(self):
+        steps = ["busy", "busy", "done"]
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(core, "WORK", pathlib.Path(tmp)),
+            patch.object(job_state, "load_job", return_value={"slug": "sample", "voices": []}),
+            patch.object(job_state, "save_job"),
+            patch.object(backend, "ensure", return_value=True),
+            patch.object(preparation, "split", return_value=True),
+            patch.object(job_state, "parts", return_value=[{"name": "sample-01"}]),
+            patch.object(preparation, "second"),
+            patch.object(preparation, "signs", side_effect=lambda job, ps: steps.pop(0)),
+            patch.object(preparation, "prepare_step", return_value="done"),
+            patch.object(job_tools, "SIGNS_RUN", {"sample": Mock()}) as runs,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(scheduler.cmd_run(types.SimpleNamespace(slug="sample", watch=False)), 0)
+            self.assertEqual(runs["sample"].process.wait.call_count, 2)
 
     def test_original_audio_is_not_a_text_scan_completion_exemption(self):
         for scanned in (False, True):
@@ -155,6 +203,7 @@ class OriginalAudioTextTests(unittest.TestCase):
                     patch.object(preparation, "variant", return_value=part["name"]),
                     patch.object(progress, "advance", return_value="final"),
                     patch.object(preparation, "prepare_step", return_value="done"),
+                    patch.object(preparation, "signs", return_value="done"),
                     patch.object(delivery, "deliver_job", return_value=True) as deliver_mock,
                     patch.object(reporting, "report", return_value=work / "report.md"),
                     contextlib.redirect_stdout(io.StringIO()),
@@ -163,14 +212,9 @@ class OriginalAudioTextTests(unittest.TestCase):
                 self.assertEqual(deliver_mock.call_count, int(scanned))
 
     def test_text_scan_remains_optional_when_not_requested(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            work = pathlib.Path(tmp)
-            folder = work / "sample-01"
-            folder.mkdir()
-            (folder / "script.json").write_text('{"lines": []}', encoding="utf-8")
-            with patch.object(core, "WORK", work), patch.object(job_tools, "tool") as tool:
-                self.assertEqual(preparation.prepare_step({"signs": False}, [{"name": folder.name}]), "done")
-                tool.assert_not_called()
+        with self.scans("sample-01", signs=False) as (step, run, *_):
+            self.assertEqual(step(), "done")
+            run.assert_not_called()
 
 
 class DeliveryHoldTests(unittest.TestCase):
@@ -668,6 +712,14 @@ class WatchBlockTests(unittest.TestCase):
         )
         self.assertEqual(result, 2)
         self.assertEqual(calls.count("sample-02"), 4)  # idle, its render step, final, and the pass that stops
+
+    def test_a_failed_scan_stops_the_watch_once_nothing_else_is_left(self):
+        with patch.object(preparation, "signs", return_value="failed"):
+            result, calls = self.run_two_parts(
+                {"sample-01": ["final"], "sample-02": ["busy", "final"]}, prepare=("busy", "idle")
+            )
+        self.assertEqual(result, 2)
+        self.assertEqual(calls.count("sample-02"), 4)  # its render, the preparation, and the pass that stops
 
     def test_a_block_does_not_stop_preparation(self):
         result, calls = self.run_two_parts(

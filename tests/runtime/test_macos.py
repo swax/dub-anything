@@ -286,12 +286,12 @@ class DubAnythingDependencyTests(unittest.TestCase):
         self.assertIn("https://download.pytorch.org/whl/cu128", commands["SEPARATE"])
         self.assertIn("torch==2.8.0", commands["SEPARATE"])
 
-    def test_nvidia_text_tools_use_the_cuda_12_runtime(self):
+    def test_nvidia_reads_captions_on_the_cuda_12_runtime_and_signs_on_the_cpu(self):
         for platform in ("linux", "win32"):
             commands = self.commands(platform)
-            for tool in ("SUBS", "SIGNS"):
-                with self.subTest(platform=platform, tool=tool):
-                    self.assertIn("onnxruntime-gpu[cuda,cudnn]==1.23.2", commands[tool])
+            with self.subTest(platform=platform):
+                self.assertIn("onnxruntime-gpu[cuda,cudnn]==1.23.2", commands["SUBS"])
+                self.assertIn("onnxruntime", commands["SIGNS"])
 
     def test_windows_with_rocm_torch_uses_it_and_no_cuda_packages(self):
         rocm = ["--index", gpu.ROCM_INDEX, "--with", "torch[device-gfx1150]==2.9.1+rocm7.13.0"]

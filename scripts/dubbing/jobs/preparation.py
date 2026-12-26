@@ -45,8 +45,7 @@ def split(job):
             ps = [] if recut(before, ps) else ps
             # The second recognisers follow each batch of drafts: the director needs both together.
             second(job, ps)
-            # The text in the picture is read last, once the director has the drafts.
-            step = prepare_step(job, ps, signs=False) if ps else "done"
+            step = prepare_step(job, ps) if ps else "done"
             early = early and step != "failed"
             if step != "busy":
                 time.sleep(2)
@@ -83,24 +82,12 @@ def prep_chunk(ps):
     return todo[: PREP_CHUNK if any(job_state.drafted(p) for p in ps) else 1]
 
 
-def prepare_step(job, ps, signs=True):
+def prepare_step(job, ps):
     """One unit of preparation, run whenever no part is ready to render: prep one
     part of the current chunk, or separate, read the captions of or draft the
-    chunk. `signs`: read the text in the picture once every part is drafted.
-    Returns 'busy', 'done' or 'failed'."""
+    chunk. Returns 'busy', 'done' or 'failed'."""
     chunk = prep_chunk(ps)
     if not chunk:
-        # Text in the picture, for translating: after the drafts, which the director needs first.
-        for p in ps if signs and job.get("signs") else []:
-            if not (part_dir(p["name"]) / "signs.json").exists():
-                command = job_tools.SIGNS + [p["name"]]
-                if not (part_dir(p["name"]) / "segments.json").exists():
-                    src, tgt = job_state.job_langs(job)
-                    command += ["--video", p["file"], "--source", src, "--target", tgt]
-                if not job_tools.tool(job, f"signs {p['name']}", command, f"signs-{p['name']}")[0]:
-                    job_state.problem(job, f"media.py signs failed on {p['name']}")
-                    return "failed"
-                return "busy"
         return "done"
     names = [p["name"] for p in chunk]
     label = names[0] if len(names) == 1 else f"{names[0]}..{names[-1].rsplit('-', 1)[-1]}"
@@ -183,6 +170,37 @@ def second(job, ps):
             todo,
             f,
         )
+
+
+def unread(job, ps):
+    """The parts whose picture is still to be read for signs before delivery."""
+    return [p["name"] for p in ps if job.get("signs") and not (part_dir(p["name"]) / "signs.json").exists()]
+
+
+def signs(job, ps):
+    """media.py signs over the whole job in the background, on the CPU beside the renders.
+    It waits for the last draft, which the director needs first; the scan also leaves out
+    text that repeats a draft's dialogue. Returns 'busy' while it runs, 'failed' when it
+    ended with parts unread, else 'done'."""
+    slug = job["slug"]
+    run = job_tools.SIGNS_RUN.get(slug)
+    if run and run.running():
+        return "busy"
+    if run:
+        run.finish()
+        job_tools.SIGNS_RUN[slug] = None  # tried: only a new run starts it again
+    left = unread(job, ps)
+    if not left or prep_chunk(ps):
+        return "done"
+    if slug not in job_tools.SIGNS_RUN:
+        job_tools.SIGNS_RUN[slug] = job_tools.ToolRun(
+            job, f"signs of {len(left)} parts in the background (CPU)", job_tools.SIGNS + [slug], "signs"
+        )
+        return "busy"
+    text = f"media.py signs failed on {', '.join(left)} (see {logs_dir(slug) / 'signs.log'})"
+    if text not in job.get("problems", []):
+        job_state.problem(job, text)
+    return "failed"
 
 
 def variant(job, p, voice):

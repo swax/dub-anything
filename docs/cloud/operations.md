@@ -39,18 +39,13 @@
   cast and direct those. The second recognisers, sign scans and renders start
   after the split. Don't change the cuts once a part is prepared: a split that
   starts again with other cuts stops and names the part folders to delete.
-- **Scan the signs on the CPU, beside the renders.** With `--signs` the runner
-  reads a part's text on the GPU only when no ready part is waiting to render,
-  so on a long film the scans pile up after the last render, and the signs
-  can't be translated until then. A GPU scan also holds the GPU lock while
-  ffmpeg decodes the part on the CPU: on an 8.8-core box the GPU sat idle for
-  four minutes a part while the renders waited. Run `media.py signs` in an
-  environment with plain `onnxruntime` instead (`--with onnxruntime`; the OCR
-  then never takes the lock), niced, from a small script in the job's
-  `scratch/` that claims each part with `mkdir` before it scans it, so two
-  copies working from either end of the film never scan one part twice. Each
-  took 11-17 minutes a part at `--fps 1` beside the renders, and the signs were
-  translated while the parts rendered.
+- **The signs are read beside the renders.** With `--signs` the runner scans
+  the whole film on the CPU once every part is drafted, whatever the GPU is
+  doing: about 35 seconds a minute of film on 13 cores, two frames a second.
+  Its log is `bulk/logs/signs.log`. Translate a part's signs as soon as its
+  `signs.json` is there. To have one part's now, run `media.py signs <part>`
+  yourself ([environment](../setup/environments.md#run-a-tool-by-hand)): the
+  runner's scan skips what is already read.
 - **Hear the finished mixes as they come.** Start `scripts/qa.py watch <slug>
   --wait` detached beside the runner once the first parts render. It hears each
   final part's mix in turn on the GPU, so the check of the whole film is done

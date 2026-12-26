@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
 from dubbing.media import frames, shots
+from dubbing.subtitles import captions
 
 
 class DetectorTests(unittest.TestCase):
@@ -62,6 +63,17 @@ class VideoTests(unittest.TestCase):
         inputs = [a for c in looks for a in ("-f", "lavfi", "-i", f"color={c}:s=160x120:r=25:d=1")]
         subprocess.run(["ffmpeg", "-v", "error", *inputs, "-filter_complex", "concat=n=3",
                         "-pix_fmt", "yuv420p", str(cls.video)], check=True)  # fmt: skip
+
+    def test_frames_for_signs_come_scaled_down_to_a_height(self):
+        for options, shape in (
+            ({}, (120, 160, 3)),
+            ({"rows": 60}, (60, 80, 3)),
+            ({"rows": 240}, (120, 160, 3)),  # never up
+            ({"top": 40, "rows": 40}, (40, 80, 3)),
+        ):
+            got = list(captions.frames(self.video, 2, 0, None, 160, 120, **options))
+            self.assertEqual({img.shape for _, img in got}, {shape}, options)
+            self.assertEqual([t for t, _ in got], [n / 2 for n in range(6)])
 
     def test_cuts_are_the_first_frames_of_the_shots(self):
         self.assertEqual(shots.changes(self.video), [1.0, 2.0])

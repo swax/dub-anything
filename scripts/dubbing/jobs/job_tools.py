@@ -34,15 +34,16 @@ SECOND = UV + [
 # Keep OCR on the same CUDA major as separation. Newer wheels can pull CUDA 13
 # and silently run on CPU while holding the GPU lock on CUDA 12 hosts.
 OCR_RUNTIME = "onnxruntime" if sys.platform == "darwin" or ROCM_TORCH else "onnxruntime-gpu[cuda,cudnn]==1.23.2"
-OCR = UV + ["--python", "3.12", "--with", "rapidocr", "--with", OCR_RUNTIME, "python", "scripts/media.py"]
-SUBS = OCR + ["subs"]
-SIGNS = OCR + ["signs"]
+OCR = UV + ["--python", "3.12", "--with", "rapidocr", "--with"]
+SUBS = OCR + [OCR_RUNTIME, "python", "scripts/media.py", "subs"]
+SIGNS = OCR + ["onnxruntime", "python", "scripts/media.py", "signs"]  # on the CPU: renders keep the GPU
 ENV = {**backend.full_env(), "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
 GPU_FULL = re.compile(r"out of memory|Generation failed", re.I)  # the backend's cache filled the card
 BACKEND_RESTART = [PY, "scripts/backend.py", "restart"]
 
 
 SECOND_RUN = {}
+SIGNS_RUN = {}  # job -> its scan for signs while that runs, then None
 
 
 def log(msg):

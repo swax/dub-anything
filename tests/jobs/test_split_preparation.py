@@ -58,16 +58,16 @@ class SplitPreparationTests(unittest.TestCase):
             patch.object(preparation, "prepare_step", side_effect=steps) as prepare,
         ):
             result = preparation.split(self.job)
-        return result, [([p["name"] for p in call.args[1]], call.kwargs) for call in prepare.call_args_list]
+        return result, [[p["name"] for p in call.args[1]] for call in prepare.call_args_list]
 
     def prepared(self, name):
         (self.work / name).mkdir()
         (self.work / name / "segments.json").write_text("{}", encoding="utf-8")
 
-    def test_finished_parts_are_prepared_without_reading_the_picture(self):
+    def test_finished_parts_are_prepared_while_the_rest_encodes(self):
         result, steps = self.split(SplitRun(self.folder, [[], [FIRST], [FIRST, SECOND]]))
         self.assertTrue(result)
-        self.assertEqual(steps, [(["sample-01"], {"signs": False}), (["sample-01", "sample-02"], {"signs": False})])
+        self.assertEqual(steps, [["sample-01"], ["sample-01", "sample-02"]])
 
     def test_a_failed_part_is_left_to_the_ordinary_loop(self):
         result, steps = self.split(SplitRun(self.folder, [[FIRST], [FIRST], [FIRST, SECOND]]), ["failed"])
@@ -118,11 +118,9 @@ class SplitPreparationTests(unittest.TestCase):
     def test_signs_wait_until_the_split_is_over(self):
         self.prepared("sample-01")
         (self.work / "sample-01" / "draft.json").write_text("{}", encoding="utf-8")
-        with patch.object(job_tools, "tool", return_value=(True, "", {})) as tool:
-            self.assertEqual(preparation.prepare_step(self.job, [FIRST], signs=False), "done")
-            tool.assert_not_called()
-            self.assertEqual(preparation.prepare_step(self.job, [FIRST]), "busy")
-            tool.assert_called_once()
+        with patch.object(preparation, "signs") as signs, patch.object(preparation, "second"):
+            self.split(SplitRun(self.folder, [[FIRST], [FIRST, SECOND]]))
+        signs.assert_not_called()
 
 
 if __name__ == "__main__":

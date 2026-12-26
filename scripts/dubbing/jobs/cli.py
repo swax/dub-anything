@@ -32,8 +32,8 @@ run skips completed work. It runs media.py split, dub.py prep, audio.py separate
 media.py subs (with --captions, --subtitles or --auto-text) and audio.py draft.
 It prepares the first part alone so the director can start on it, then works in
 batches of PREP_CHUNK parts in film order. It runs audio.py second in the
-background on the CPU. With --signs, it runs media.py signs on each part after
-all drafts are ready. For
+background on the CPU, and with --signs, once all drafts are ready, media.py
+signs over the whole job. For
 each part whose script the director has marked ready (or left with "lines": []),
 in each voice: render, qa.py lines, and up to QA_ROUNDS rounds of fresh takes or
 conversions for the flagged lines (a line that fails on a fresh take too is

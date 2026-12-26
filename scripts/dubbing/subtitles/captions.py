@@ -23,8 +23,9 @@ NAME = re.compile(r"^[(（]?([^()（）\s]{1,8})[)）]\s*")
 NOTE = re.compile(r"^[♪♫]|^月(\s|[～~]|$)")
 
 
-def engine(lang):
-    """RapidOCR with the recogniser that reads `lang` (its module's OCR)."""
+def engine(lang, gpu=True):
+    """RapidOCR with the recogniser that reads `lang` (its module's OCR). Without `gpu`
+    it stays on the CPU, one thread a call: for a caller that reads several frames at once."""
     import onnxruntime
 
     onnxruntime.set_default_logger_severity(3)
@@ -34,7 +35,7 @@ def engine(lang):
         pass
     from rapidocr import LangRec, ModelType, OCRVersion, RapidOCR
 
-    cuda = "CUDAExecutionProvider" in onnxruntime.get_available_providers()
+    cuda = gpu and "CUDAExecutionProvider" in onnxruntime.get_available_providers()
     if cuda:  # on the CPU (an AMD GPU, a Mac) the OCR needn't wait for renders
         hold_gpu()
     version, rec, model = LANGUAGES[lang].OCR
@@ -52,7 +53,7 @@ def engine(lang):
     if not cuda:
         # Each detector/recognizer otherwise creates a machine-sized pool.
         # Leave CPU time for the renderer and other parts being directed.
-        params["EngineConfig.onnxruntime.intra_op_num_threads"] = min(4, cpus.available())
+        params["EngineConfig.onnxruntime.intra_op_num_threads"] = min(4, cpus.available()) if gpu else 1
         params["EngineConfig.onnxruntime.inter_op_num_threads"] = 1
     # RapidOCR loads each model on first use, and downloads a missing one into the environment
     # all readers share, straight to its final name. A second reader that starts meanwhile
@@ -74,9 +75,10 @@ def size(video):
     return tuple(int(v) for v in out.stdout.strip().split(",")[:2])
 
 
-def frames(video, fps, t0, t1, w, h, top=0):
+def frames(video, fps, t0, t1, w, h, top=0, rows=None):
     """Full-size frames: captions read much better than from a downscaled picture.
-    With `top`, only the picture below that row."""
+    With `top`, only the picture below that row. With `rows`, a taller picture comes
+    scaled down to that height."""
     cmd = ["ffmpeg", "-v", "error"]
     if t0:
         cmd += ["-ss", str(t0)]
@@ -85,6 +87,9 @@ def frames(video, fps, t0, t1, w, h, top=0):
         cmd += ["-t", str(t1 - (t0 or 0))]
     crop = f",crop={w}:{h - top}:0:{top}" if top else ""
     h -= top
+    if rows and h > rows:
+        w, h = round(w * rows / h), rows
+        crop += f",scale={w}:{h}:flags=area"
     cmd += ["-vf", f"fps={fps}{crop}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE)
     k, n = 0, w * h * 3

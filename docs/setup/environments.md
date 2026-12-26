@@ -28,7 +28,8 @@ VoiceStudio's:
   1 GB for English, 900 MB for Spanish or French and 320 MB for Korean, download into the
   model cache on first use).
 - `media.py subs` and `media.py signs`: RapidOCR (its Korean recogniser downloads on first use, for a
-  Korean source; uses standard onnxruntime on macOS, onnxruntime-gpu on NVIDIA and CPU inference on AMD).
+  Korean source). The captions are read with onnxruntime-gpu on NVIDIA and on the CPU elsewhere, the
+  signs on the CPU everywhere, beside the renders.
 - `audio.py convert`: Chatterbox, which `scripts/dub.py generate` starts itself for the
   `"american"` voice.
 - `scripts/dubbing/languages/kana.py`: pykakasi, which `qa.py lines` starts itself to read takes in
@@ -51,8 +52,10 @@ environment. Record a custom interpreter in the machine or job notes.
   - `media.py subs` (burned-in captions):
     macOS: `uv run --no-project --python 3.12 --with rapidocr --with onnxruntime python scripts/media.py subs <clip>`
     Windows and Linux: `uv run --no-project --python 3.12 --with rapidocr --with "onnxruntime-gpu[cuda,cudnn]==1.23.2" python scripts/media.py subs <clip>`
-    (with an AMD GPU, `--with onnxruntime`: the OCR runs on the CPU);
-    `media.py signs` (text in the picture to translate) runs the same way
+    (with an AMD GPU, `--with onnxruntime`: the OCR runs on the CPU)
+  - `media.py signs` (text in the picture to translate) on any machine:
+    `uv run --no-project --python 3.12 --with rapidocr --with onnxruntime python scripts/media.py signs <clip>`
+    (a job's slug in place of the clip reads all of its parts that haven't been read yet)
   - For pitch, run `uv run --no-project --python 3.12 --with librosa --with soundfile python scripts/audio.py pitch <part>`.
     For a specific stretch, replace `pitch <part>` with `contour <part> <start> <end>`.
   - `audio.py convert` (the `"american"` voice), which `scripts/dub.py generate` starts

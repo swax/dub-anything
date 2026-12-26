@@ -73,18 +73,18 @@ Apple GPUs. Directing's own are in [gotchas.md](gotchas.md).
   and silently runs Whisper on the CPU.
 - **Check the first OCR inference on NVIDIA.** The CUDA provider can appear
   in ONNX Runtime's provider list even when the driver cannot run its kernels.
-  Check the scan log for `CUDA failure 35` or a fallback to
+  Check the log of `media.py subs` for `CUDA failure 35` or a fallback to
   `CPUExecutionProvider`. A failed initialization can leave a CPU scan
   holding the GPU lock. Use the same pinned CUDA 12 wheel as the runner for
   manual scans. When updating the pin, test an actual frame on a CUDA 12
   driver before starting a batch.
-- **CPU OCR needs bounded inference pools.** The CPU OCR environment uses
-  `onnxruntime` instead of `onnxruntime-gpu`. It can scan on-screen text beside
-  a render on a discrete GPU; test a short range first, since CPU scans can take
-  much longer. Keep at most two scans running together. The OCR
-  engine caps each inference pool at four CPU threads. Limiting OpenMP alone
-  does not limit ONNX Runtime's own pools. On an integrated GPU, keep these
-  memory-intensive tasks sequential as described below.
+- **CPU OCR needs bounded inference pools.** `media.py signs` always reads on the
+  CPU, with plain `onnxruntime`: one thread a frame and as many frames at once as
+  two thirds of the cores, which reads 2.5 times as fast as one frame at a time on
+  four threads. One scan uses what the renders can spare, so don't run two.
+  `media.py subs` without CUDA caps each inference pool at four threads. Limiting
+  OpenMP alone does not limit ONNX Runtime's own pools. On an integrated GPU, keep
+  these memory-intensive tasks sequential as described below.
   If a single frame takes minutes, time frame decoding and recognition separately.
   When recognition accounts for the delay, try an isolated CPU process that sets
   `session.set_denormal_as_zero` to `"1"` on the ONNX session options before

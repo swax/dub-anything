@@ -53,6 +53,7 @@ def run_job(args, job):
     while True:
         job_tools.pause_checkpoint()
         preparation.second(job, ps)
+        signs = preparation.signs(job, ps)
         busy = blocked = False
         for p in ps:
             try:
@@ -91,10 +92,14 @@ def run_job(args, job):
             if step == "failed":
                 return 2
             busy = step == "busy"
+        if signs == "failed":
+            blocked = new_block = True
+        elif signs == "busy" and not busy and not args.watch:
+            job_tools.SIGNS_RUN[job["slug"]].process.wait()  # nothing else is left to do
+            continue
         # With --signs, media.py signs reads every part before delivery, however early the parts were ready.
-        signs_read = not job.get("signs") or all((part_dir(p["name"]) / "signs.json").exists() for p in ps)
         try:
-            final = signs_read and all(
+            final = not preparation.unread(job, ps) and all(
                 job_state.ready(p) and all(fingerprints.finished(p, v) for v in job["voices"]) for p in ps
             )
         except job_state.ScriptError:

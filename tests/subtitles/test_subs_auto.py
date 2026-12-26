@@ -47,7 +47,7 @@ class AutomaticTextTests(unittest.TestCase):
 
 
 class EngineTests(unittest.TestCase):
-    def engine(self, lang):
+    def engine(self, lang, providers=("CPUExecutionProvider",), **options):
         """The reader for one language, the params it was built with, and what happened while it loaded."""
         events, built = [], {}
 
@@ -73,15 +73,16 @@ class EngineTests(unittest.TestCase):
         onnx = types.SimpleNamespace(
             set_default_logger_severity=Mock(),
             preload_dlls=Mock(),
-            get_available_providers=lambda: ["CPUExecutionProvider"],
+            get_available_providers=lambda: list(providers),
         )
         enum = type("Enum", (dict,), {"MOBILE": "mobile", "__missing__": lambda self, key: key})()
         rapid = types.SimpleNamespace(LangRec=enum, ModelType=enum, OCRVersion=enum, RapidOCR=Reader)
         with (
             patch.dict(sys.modules, {"onnxruntime": onnx, "rapidocr": rapid}),
             patch.object(captions, "exclusive_lock", lock),
+            patch.object(captions, "hold_gpu", side_effect=lambda: events.append("gpu")),
         ):
-            reader, cuda = captions.engine(lang)
+            reader, cuda = captions.engine(lang, **options)
         return reader, cuda, built, events
 
     def test_models_are_fetched_and_loaded_under_one_lock(self):
@@ -100,6 +101,18 @@ class EngineTests(unittest.TestCase):
         ):
             built = self.engine(lang)[2]
             self.assertEqual(tuple(built[k] for k in models), expected)
+
+    def test_a_reader_without_the_gpu_leaves_it_to_the_renders(self):
+        providers = ("CUDAExecutionProvider", "CPUExecutionProvider")
+        threads = "EngineConfig.onnxruntime.intra_op_num_threads"
+        _, cuda, built, events = self.engine("ja", providers)
+        self.assertTrue(cuda)
+        self.assertEqual(events[0], "gpu")
+        self.assertNotIn(threads, built)
+        _, cuda, built, events = self.engine("ja", providers, gpu=False)
+        self.assertFalse(cuda)
+        self.assertNotIn("gpu", events)
+        self.assertEqual(built[threads], 1)  # its caller reads several frames at once
 
 
 if __name__ == "__main__":

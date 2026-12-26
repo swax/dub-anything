@@ -1,9 +1,10 @@
 """On-screen text: find the signs, labels and title cards in a clip's picture.
 
-Usage: scripts/media.py signs <clip> [--fps 2] [--from T0] [--to T1]   (after `dub.py prep`; the OCR environment, see docs/setup/environments.md)
-       scripts/media.py signs <clip> --video <part.mp4> --source ja --target en   (without audio prep)
+Usage: scripts/media.py signs <clip> [--fps 2] [--from T0] [--to T1]   (the environment for signs, see docs/setup/environments.md)
+       scripts/media.py signs <slug>   (every part of a job that hasn't been read yet)
+       scripts/media.py signs <clip> --video <part.mp4> --source ja --target en   (a video without a job or audio prep)
        scripts/media.py signs <clip> --preview [SIGN ...]
-       scripts/media.py signs <clip> [--video <part.mp4> --source ja --target en] --none "<reason>"
+       scripts/media.py signs <clip> --none "<reason>"
        scripts/media.py signs <clip> --set <signs.json>   (VoiceStudio's Python will do: the picture isn't read)
 
 Candidates for the director to translate into a part's "signs" (see
@@ -13,7 +14,8 @@ reads the sheets and keeps what the viewer needs.
 1. Shot cuts come from the picture (media/shots.py): a sign usually shows for
    exactly its shot.
 2. Frames are sampled (2 a second) and text is detected and read anywhere in
-   them with the same engine as media.py subs. Closed captions (light text on a broadcaster's
+   them with the same engine as media.py subs, but on the CPU, so renders keep the
+   GPU: several frames at once, scaled down to 720 rows. Closed captions (light text on a broadcaster's
    semi-transparent box) and text that matches the dialogue in script.json or
    draft.json are left out; a title card on black stays in.
 3. Text close together in a frame is one block; a block followed across the
@@ -40,26 +42,50 @@ somebody else is still editing, and a sign that could not be drawn is refused.
 """
 
 import argparse
+import collections
 import json
 import pathlib
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from dubbing.core import ROOT, bulk_of, load_json, part_dir, part_name, save_json, update_json
+from dubbing.core import (
+    ROOT,
+    bulk_dir,
+    bulk_of,
+    job_dir,
+    job_of,
+    load_json,
+    part_dir,
+    part_name,
+    save_json,
+    update_json,
+)
+from dubbing.fileops import exclusive_lock
+from dubbing.jobs import job_state
 from dubbing.languages import LANGUAGES, pair_of
 from dubbing.media import shots
+from dubbing.runtime import cpus
 from dubbing.subtitles import ass, captions, sign_tracking
 from dubbing.subtitles import reading as subtitles
 
+ROWS = 720  # frames are read at this height: they gave the text of 1080 rows in half the time
+
 
 def context(work):
-    """Video and languages from audio prep, or a previous standalone text scan."""
+    """Video and languages from audio prep or an earlier scan, else from the job's split."""
     for name in ("segments.json", "signs.json"):
         path = work / name
         if path.exists():
             return load_json(path)
+    if slug := job_of(part_name(work)):
+        job = job_state.load_job(slug)
+        for part in job_state.parts(job):
+            if part["name"] == part_name(work):
+                source, target = job_state.job_langs(job)
+                return {"video": part["file"], "source_lang": source, "target_lang": target}
     return {}
 
 
@@ -217,14 +243,35 @@ def dialogue_of(work, source=None):
     return []
 
 
+def read_frames(ocr, frames, readers):
+    """(time, picture, its pieces of text) of each frame in turn, reading several at once.
+    The pieces are None for a picture nearly the same as the last one read."""
+    waiting, last = collections.deque(), None
+    with ThreadPoolExecutor(readers) as pool:
+
+        def read(left):
+            while len(waiting) > left:
+                t, img, reading = waiting.popleft()
+                yield t, img, reading.result() if reading else None
+
+        for t, img in frames:
+            reading = None
+            if captions.changed(img, last):
+                last, reading = img, pool.submit(sign_tracking.read_text, ocr, img)
+            waiting.append((t, img, reading))
+            yield from read(2 * readers)
+        yield from read(0)
+
+
 def scan(work, video, src, tgt, w, h, fps, t0, t1):
     """Scan for signs and publish the candidates only after every sheet is ready."""
     duration = shots.length(video)
     shot_cuts = shots.changes(video, t0 or 0.0, t1)
     dialogue = dialogue_of(work, source=src)
-    ocr, cuda = captions.engine(src)
+    ocr, _ = captions.engine(src, gpu=False)
+    readers = max(1, cpus.available() * 2 // 3)  # the rest is for the renders and the director's checks
     print(
-        f"reading text in {video.name} ({'GPU' if cuda else 'CPU'}, {fps:g} frames/s, {len(shot_cuts)} cuts)",
+        f"reading text in {video.name} ({readers} frames at once, {fps:g} a second, {len(shot_cuts)} cuts)",
         file=sys.stderr,
     )
     import cv2
@@ -232,13 +279,12 @@ def scan(work, video, src, tgt, w, h, fps, t0, t1):
     t_end = t1 or duration
     bounds = [t0 or 0.0] + shot_cuts + [t_end]
     mids = [(a + b) / 2 for a, b in zip(bounds, bounds[1:])]
-    readings, thumbs, last, found, n, dropped = [], [], None, [], 0, 0
-    for t, img in captions.frames(video, fps, t0, t1, w, h):
-        if captions.changed(img, last):
-            pieces = sign_tracking.read_text(ocr, img)
+    readings, thumbs, found, n, dropped = [], [], [], 0, 0
+    for t, img, pieces in read_frames(ocr, captions.frames(video, fps, t0, t1, w, h, rows=ROWS), readers):
+        if pieces is not None:
             keep = [p for p in pieces if not sign_tracking.spoken(p[0], t, dialogue)]
             dropped += len(pieces) - len(keep)
-            found, last, n = sign_tracking.blocks(keep), img, n + 1
+            found, n = sign_tracking.blocks(keep), n + 1
         readings.append((t, found))
         shot = sum(c <= t + 1e-3 for c in shot_cuts)
         if (not thumbs or thumbs[-1][0] != shot) and t + 0.5 / fps >= mids[shot]:
@@ -272,9 +318,45 @@ def scan(work, video, src, tgt, w, h, fps, t0, t1):
         )
 
 
+def source_of(work, args=None):
+    """(video, source, target) of a part: as given on the command line, else its context."""
+    doc = context(work)
+    video = args and args.video or doc.get("video")
+    if not video:
+        raise ValueError(
+            "no prepared video; provide --video, --source and --target for a video that isn't a job's part"
+        )
+    src, tgt = pair_of(doc)
+    if args:
+        src, tgt = args.source or src, args.target or tgt
+    video = pathlib.Path(video)
+    return video if video.is_absolute() else ROOT / video, src, tgt
+
+
+def scan_job(slug, fps):
+    """Read the picture of every part of a job that has no signs.json yet. One scan of
+    a job runs at a time: a second one waits, and then finds the parts read."""
+    job = job_state.load_job(slug)
+    failed = []
+    with exclusive_lock(bulk_dir(slug) / "signs.lock"):
+        for part in job_state.parts(job):
+            work = part_dir(part["name"])
+            if (work / "signs.json").exists():
+                continue
+            print(f"## {part['name']}")
+            try:
+                video, src, tgt = source_of(work)
+                scan(work, video, src, tgt, *captions.size(video), fps, None, None)
+            except (Exception, SystemExit) as error:  # the other parts can still be read
+                failed.append(part["name"])
+                print(f"{part['name']}: not read: {error}", file=sys.stderr)
+    if failed:
+        raise SystemExit(f"not read: {' '.join(failed)}")
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("clip")
+    ap.add_argument("clip", help="a part, or a job's slug for all of its parts that haven't been read yet")
     ap.add_argument("--video", help="source video for a part that keeps its original audio and has no prep")
     ap.add_argument("--source", choices=sorted(LANGUAGES), help="source language when audio has not been prepped")
     ap.add_argument("--target", choices=sorted(LANGUAGES), help="subtitle language when audio has not been prepped")
@@ -303,6 +385,12 @@ def main():
     )
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
+    if not job_of(args.clip) and (job_dir(args.clip) / "job.json").exists():
+        one = {"--video": args.video, "--source": args.source, "--target": args.target, "--from": args.t0,
+               "--to": args.t1, "--preview": args.preview, "--none": args.none, "--set": args.set_from}  # fmt: skip
+        if given := [option for option, value in one.items() if value is not None]:
+            ap.error(f"{args.clip} is a job: {', '.join(given)} needs one of its parts")
+        return scan_job(args.clip, args.fps)
     work = part_dir(args.clip)
     if args.set_from is not None:
         try:
@@ -312,17 +400,15 @@ def main():
         print(f"{args.clip}: " + ", ".join(f"{key} {was} -> {now}" for key, (was, now) in counts.items()))
         return
     doc = context(work)
-    video = args.video or doc.get("video")
-    if not video:
-        ap.error("no prepared video; provide --video, --source and --target for an original-audio part")
     if not (work / "segments.json").exists() and any(
         not explicit and not doc.get(field)
         for explicit, field in ((args.source, "source_lang"), (args.target, "target_lang"))
     ):
-        ap.error("provide --source and --target when no prepared language metadata is available")
-    src, tgt = pair_of(doc)
-    src, tgt = args.source or src, args.target or tgt
-    video = pathlib.Path(video) if pathlib.Path(video).is_absolute() else ROOT / video
+        ap.error("provide --video, --source and --target for a video that isn't a job's part")
+    try:
+        video, src, tgt = source_of(work, args)
+    except ValueError as error:
+        ap.error(str(error))
     work.mkdir(parents=True, exist_ok=True)
     if args.none is not None:
         if not args.none.strip():
