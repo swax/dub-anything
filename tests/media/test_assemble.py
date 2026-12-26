@@ -403,6 +403,59 @@ class LayoutDeliveryTests(unittest.TestCase):
                 self.assertIn(12.0, subtitle_starts)
                 self.assertIn(42.0, subtitle_starts)
 
+    def dub_and_film(self, root):
+        """A film without a lead-in before its sound, and a dub for it, whose AAC encoder needs one."""
+        source, dub = root / "Sample.mkv", root / "sample.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=128x72:duration=2",
+                        "-f", "lavfi", "-i", "sine=duration=2:r=48000", "-c:v", "libx264", "-c:a", "pcm_s16le",
+                        str(source)], check=True)  # fmt: skip
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", str(source), "-c:v", "copy", "-c:a", "aac", str(dub)], check=True
+        )
+        dub.with_suffix(".en.srt").write_text("1\n00:00:01,000 --> 00:00:01,900\nHello.\n", encoding="utf-8")
+        return source, dub
+
+    def against_the_picture(self, path):
+        """Where each other track starts, in s from the film's sixth stored picture."""
+        found = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "packet=stream_index,pts_time",
+                                         "-of", "json", str(path)])  # fmt: skip
+        times = {}
+        for packet in json.loads(found)["packets"]:
+            times.setdefault(packet["stream_index"], []).append(float(packet["pts_time"]))
+        return [times[i][0] - times[0][5] for i in sorted(times) if i]
+
+    def deliver(self, film, dub):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return deliver.deliver(film, {"actor": dub}, "actor")
+
+    def test_delivering_again_keeps_the_tracks_in_step(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            film, dub = self.dub_and_film(pathlib.Path(tmp))
+            film = self.deliver(film, dub)
+            first = self.against_the_picture(film)
+            for _ in range(2):
+                film = self.deliver(film, dub)
+                for now, before in zip(self.against_the_picture(film), first, strict=True):
+                    self.assertAlmostEqual(now, before, delta=0.0021)
+
+    def test_a_dub_moves_along_with_a_film_that_an_earlier_delivery_moved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            source, dub = self.dub_and_film(root)
+            wanted = self.against_the_picture(dub)[0]
+            film = root / "Sample (dubbed).mkv"  # everything 80 ms later, but for the first dub
+            subprocess.run(["ffmpeg", "-v", "error", "-itsoffset", "0.08", "-i", str(source), "-i", str(source),
+                            "-map", "0:v", "-map", "1:a", "-map", "0:a", "-c", "copy",
+                            "-metadata:s:a:0", "title=English dub (actor's voice)", str(film)], check=True)  # fmt: skip
+            self.assertAlmostEqual(deliver.moved(film, dub), 0.08, delta=0.0021)
+            self.assertAlmostEqual(deliver.moved(source, dub), 0, delta=0.0011)
+            before = self.against_the_picture(film)[1]
+            starts = self.against_the_picture(self.deliver(film, dub))
+            self.assertEqual(len(starts), 3)
+            self.assertAlmostEqual(starts[0], wanted, delta=0.0021)  # the dub
+            self.assertAlmostEqual(starts[1], before, delta=0.0021)  # the original
+            self.assertAlmostEqual(starts[2] - starts[0], 1.0 + 0.0213, delta=0.0021)  # the subtitles
+
     def test_mixed_variants_keep_styled_layout_without_a_forced_sign_track(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

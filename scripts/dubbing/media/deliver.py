@@ -41,6 +41,7 @@ import json
 import pathlib
 import re
 import shutil
+import statistics
 import subprocess
 
 from dubbing.core import VOICE_LABEL, original_audio_language
@@ -101,6 +102,26 @@ def md5(path, index):
         encoding="utf-8",
         check=True,
     ).stdout.strip()
+
+
+def picture_times(path):
+    """When a file's first pictures show, in the order they are stored, in s from its own start."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "V:0", "-read_intervals", "%+2",
+                          "-show_entries", "packet=pts_time:format=start_time", "-of", "json", str(path)],
+                         capture_output=True, encoding="utf-8", check=True).stdout  # fmt: skip
+    found = json.loads(out)
+    start = float(found["format"].get("start_time") or 0)
+    return [float(p["pts_time"]) - start for p in found["packets"] if "pts_time" in p]
+
+
+def moved(source, dub):
+    """How much later the source's pictures are than the same ones in the dub's file, in s.
+
+    An AAC track opens with its encoder's lead-in, before zero. Older ffmpeg versions
+    leave nothing before zero in a Matroska file and move everything 21 ms later instead. A
+    film delivered once has that behind it, so the next dub for it has to move along."""
+    apart = [a - b for a, b in zip(picture_times(source), picture_times(dub))]
+    return statistics.median(apart) if apart else 0.0
 
 
 def verify_subtitle_packets(path, video_indices, subtitle_indices):
@@ -174,9 +195,11 @@ def deliver(source, dubs, default, pair=PAIR, quicktime_audio=False, metadata=No
     out = delivered_name(source)
     tmp = out.with_name(out.stem + ".delivering" + out.suffix)
 
+    later = moved(source, dubs[voices[0]])
+    in_step = ["-itsoffset", f"{later:.3f}"] if abs(later) >= 0.002 else []
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(source)]
     for v in voices:
-        cmd += ["-i", str(dubs[v])]
+        cmd += [*in_step, "-i", str(dubs[v])]
     srts = [
         (styled[v] if styled[v].exists() else dubs[v].with_suffix(f".{tgt}.srt"), ISO3[tgt], titles["subs"][v])
         for v in voices
@@ -189,7 +212,7 @@ def deliver(source, dubs, default, pair=PAIR, quicktime_audio=False, metadata=No
     for path, _, _ in srts:
         if not path.exists():
             raise SystemExit(f"no subtitles at {path}")
-        cmd += ["-i", str(path)]
+        cmd += [*in_step, "-i", str(path)]
     for s in vids:
         cmd += ["-map", f"0:{s['index']}"]
     for k in range(len(voices)):
