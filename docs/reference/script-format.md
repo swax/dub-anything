@@ -32,7 +32,8 @@ fade, `layout` a [`subtitle_layout`](#subtitle-placement) entry. The command fil
 render settings of a new actor part, each voice's fallback from the cast and a
 `take` for repeated words. It names each row it can't read, a misspelt field
 included, and then writes nothing. `--draft` prints the machine draft in this
-form to translate. A `script.json` that wasn't built from rows, or was edited
+form to translate, with [how much text fits each line](../directing/translate.md#3-translate-and-time).
+A `script.json` that wasn't built from rows, or was edited
 since, is left alone: `--export` turns it into rows first. A new script loses its
 `ready` mark until it is checked again, unless only `sign` or `layout` rows changed:
 the dialogue then stays as it was checked, with the windows `qa.py check` moved.

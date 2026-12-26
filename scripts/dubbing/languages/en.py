@@ -34,6 +34,9 @@ OCR = ("PPOCRV6", "CH", "SMALL")
 # voice (IndexTTS speaks native English, and audio.py convert gives each take the actor's timbre).
 VOICES = ("actor", "american")
 JOIN = " "  # between Whisper's segments of a take
+# What a letter of dialogue weighs in OmniVoice's length rule, spaces and punctuation counted
+# as letters: 0.83 over 1,457 lines of one film. For the lengths a draft's rows suggest.
+CHARACTER_WEIGHT = 0.83
 
 
 def speakable(text):

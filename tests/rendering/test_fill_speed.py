@@ -192,6 +192,43 @@ class FirstTakeGuardTests(unittest.TestCase):
             sf.write(path, clip * 4, 24000)  # loud enough already: no gain, the same either way
             self.assertEqual(lengths._ref_frames(path, 2.0, True), lengths._ref_frames(path, 2.0))
 
+    def test_a_budget_is_the_length_rule_turned_round(self):
+        import numpy as np
+        import soundfile as sf
+
+        # OmniVoice's rule with every character weighing 1: length by weight, short ones stretched.
+        def estimate(text, ref_text, frames, low_threshold=50):
+            plain = frames * len(text) / len(ref_text)
+            short = low_threshold and plain < low_threshold
+            return low_threshold * (plain / low_threshold) ** (1 / 3) if short else plain
+
+        rule = SimpleNamespace(estimate_duration=estimate, calculate_total_weight=len)
+        engine = (rule, lambda text: text, None, lambda text, lang: text)
+        lines = [
+            {"start": 0.0, "end": 1.0, "ja": "x" * 40},  # said fast, to its end
+            {"start": 1.1, "end": 5.1, "ja": "x" * 40},  # said slowly, with a pause after it
+            {"start": 6.0, "end": 7.0, "ja": ""},
+            {"start": 7.0, "end": 8.0, "ja": "x"},  # nothing heard there
+        ]
+        spans = [(0.0, 1.0), (1.1, 4.1)]
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(lengths, "_omnivoice", return_value=engine),
+            patch.object(lengths, "clip_frames", lambda audio, sr, gain=False: len(audio) * 25 // sr),
+            patch.object(lengths.LANGUAGES["en"], "CHARACTER_WEIGHT", 1),
+        ):
+            wav = pathlib.Path(tmp) / "vocals.wav"
+            sf.write(wav, np.zeros(16000 * 9, dtype="float32"), 16000)
+            found = lengths.budgets(wav, lines, spans, "ja", "en")
+            for i, line in enumerate(lines[:2]):
+                own = pathlib.Path(tmp) / f"{i}.wav"
+                sf.write(own, np.zeros(round(16000 * (line["end"] - line["start"])), dtype="float32"), 16000)
+                letters, most = (lengths.take_length(own, line["ja"], "y" * size) for size in found[i])
+                self.assertAlmostEqual(letters, spans[i][1] - spans[i][0], delta=0.06)
+                self.assertAlmostEqual(most, lengths.room(lines, i), delta=0.06)
+            self.assertEqual(found[2:], [None, None])
+            self.assertEqual(lengths.budgets(wav, lines, spans, "ja", "ja"), [None] * 4)  # no weight known
+
     def test_fit_flags_a_short_estimate_that_fill_could_not_rescue(self):
         def flag(estimate, window):
             lines = [{"start": 0.0, "end": window, "voice": "v", "ja": "は", "text": "Hi there."}]

@@ -134,6 +134,13 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
   restatements. English written as tight as its meaning comes out a third
   short there, so write the first draft closer to all that was said, hedges
   included, rather than fixing it after `qa.py fit`.
+- **Write to the draft's length guide.** `scripts/dub.py write <part> --draft` says under
+  each line how much English fills it: `fits 36 letters, at most 47`, spaces and
+  punctuation counted, about five to a word. The first number ends with the
+  actor's last sound and the second still fits the line's room. It applies the rule
+  below to the draft's window and transcript, so weigh it again when you merge or split
+  lines or correct what was said. A line that falls back to its voice's reference
+  takes that clip's pace instead.
 - **Why the pace varies.** OmniVoice fixes a take's length before generating it:
   the reference's duration, times the English text's weight, divided by the
   weight of the reference's transcript. A kanji weighs 3, kana 2.2, a digit

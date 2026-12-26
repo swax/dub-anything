@@ -56,6 +56,7 @@ pykakasi through `kana.py`).
 | `FONT` | A subtitle font that has the language's letters | `ass.py` |
 | `subtitle(text)` | A subtitle cue's text, broken in two when it runs past a line: at the space nearest the middle, or by hand where there are no spaces | `media.py assemble`, `media.py signs`, `reading.py` |
 | `READING_CPS` | Characters a second a subtitle in the language can be read at in comfort (17 for English, 7 for Japanese). Optional (17); `reading.py` times cues and flags fast ones by it | `reading.py` |
+| `CHARACTER_WEIGHT` | What a character of dialogue in the language weighs in OmniVoice's length rule, spaces and punctuation counted (0.83 for English). Optional: a draft in rows says how much of the translation fits each line only with it | `dub.py write --draft` |
 
 Beside them, `latin.py` holds what the languages written in Latin letters with
 spaces share: the word units in `audio.py second`, subtitles broken in two at a space, and

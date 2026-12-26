@@ -28,13 +28,16 @@ script.json keeps a stamp of the rows it came from. One without it, or edited si
 --export turns it into rows first. Rows changed or refused since the last write
 keep the part from being marked ready (unwritten).
 
---draft puts what is known about a line in a remark under it: the speaker the cast's
-embeddings suggest, what the second recognisers heard where they differ (audio.py
-second), the stretches of speech around a pause inside it (two speakers in one line,
-or a place to split it) and the shots it is seen in, by the time each starts, as
-media.py frames --shots stamps them. Speech that no line holds gets a remark too.
+--draft puts what is known about a line in a remark under it: how much of the translation
+fills the time the actor speaks, spaces and punctuation counted, and the most the line
+has room for (lengths.budgets: OmniVoice's own rule, with the original as the reference),
+the speaker the cast's embeddings suggest, what the second recognisers heard where they
+differ (audio.py second), the stretches of speech around a pause inside it (two speakers
+in one line, or a place to split it) and the shots it is seen in, by the time each
+starts, as media.py frames --shots stamps them. Speech that no line holds gets a remark too.
 """
 
+import itertools
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -47,6 +50,7 @@ from dubbing.fileops import json_sha256
 from dubbing.jobs import directed_script, job_state
 from dubbing.languages import PAIRS
 from dubbing.media import shots
+from dubbing.rendering import lengths
 
 REMARKS = set(core.REMARKS)
 FIELDS = {
@@ -340,9 +344,10 @@ def shots_of(cuts, start, end):
     return ", ".join(f"{t:.1f}" for t in [*before[-1:], *(t for t in cuts if start + 0.1 < t < end - 0.1)])
 
 
-def draft_rows(draft, second, source, spans=(), cuts=()):
-    """draft.json as rows with the translation left empty, and what else is known as remarks: other
-    hearings, the pauses inside a line, the shots it is seen in and speech no line holds."""
+def draft_rows(draft, second, source, spans=(), cuts=(), budgets=()):
+    """draft.json as rows with the translation left empty, and what else is known as remarks: how
+    long a translation to write, other hearings, the pauses inside a line, the shots it is seen in
+    and speech no line holds."""
     opinions = {(o["start"], o["end"]): o for o in (second or {}).get("lines", [])}
     rows, reached = [], 0.0
 
@@ -353,12 +358,12 @@ def draft_rows(draft, second, source, spans=(), cuts=()):
                 shot = f"  shot {seen}" if (seen := shots_of(cuts, a, b)) else ""
                 rows.append(f"#   speech {a:.2f}-{b:.2f} is in no line{shot}")
 
-    for line in draft["lines"]:
+    for line, budget in itertools.zip_longest(draft["lines"], budgets):
         unheard(line["start"])
         reached = max(reached, line["end"])
         heard = line.get(source, "").replace("|", "/")
         rows.append(f"{line['start']:g} {line['end']:g} {line.get('voice') or '?'} | {heard} | ")
-        about = []
+        about = [f"fits {budget[0]} letters, at most {budget[1]}"] if budget else []
         if "score" in line:
             rival = f", {line['alt']} {line['alt_score']:.2f}" if line.get("alt") else ""
             about.append(f"voice {line['score']:.2f}{rival}")
@@ -378,16 +383,23 @@ def draft_rows(draft, second, source, spans=(), cuts=()):
     return "\n".join(rows)
 
 
-def evidence(part):
-    """A part's speech spans and the times its shots start, as far as they can be had."""
+def evidence(part, lines, pair):
+    """A part's speech spans, the times its shots start and how much text each of the draft's
+    lines has time for, as far as they can be had."""
     video = Path((core.segments_of(part) or {}).get("video", ""))
+    vocals = core.vocals_wav(part)
+
+    def heard(find, *args):
+        try:
+            return find(*args) if vocals.exists() else []
+        except ImportError:  # no faster-whisper or OmniVoice in this Python
+            return []
+
     with ThreadPoolExecutor(1) as side:
         looking = side.submit(shots.changes, video) if video.is_file() else None
-        try:
-            spans = voices.speech(part) if core.vocals_wav(part).exists() else []
-        except ImportError:  # no faster-whisper in this Python
-            spans = []
-        return spans, [0.0, *looking.result()] if looking else []
+        spans = heard(voices.speech, part)
+        fits = heard(lengths.budgets, vocals, lines, spans, *pair)
+        return spans, [0.0, *looking.result()] if looking else [], fits
 
 
 def pair_of(part):
@@ -410,7 +422,8 @@ def cmd_write(args):
                 if draft is None:
                     raise RowError("no draft yet")
                 print(f"## {part}: {len(draft['lines'])} lines drafted")
-                print(draft_rows(draft, core.load_json(folder / "second.json"), pair[0], *evidence(part)))
+                known = evidence(part, draft["lines"], pair)
+                print(draft_rows(draft, core.load_json(folder / "second.json"), pair[0], *known))
                 continue
             if args.export:
                 old = core.load_json(target)

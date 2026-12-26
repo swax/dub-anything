@@ -32,26 +32,31 @@ def speech_spans(wav, options):
     return [[s["start"] / 16000, s["end"] / 16000] for s in get_speech_timestamps(audio, VadOptions(**options))]
 
 
-def actor_spans(job_id, lines):
-    """Seconds from each window's start to the actor's first and last sound in it
-    (Silero VAD on the separated vocals, as audio.py draft uses), or None where it hears
-    nothing. A director's checked actor_end overrides the detected endpoint."""
-    spans = speech_spans(core.JOBS / job_id / "vocals.wav", SOURCE_VAD)
+def spans_in(spans, lines):
+    """Seconds from each window's start to the first and last sound of `spans` in it, or None."""
     out = []
     for line in lines:
         inside = [
             (max(a, line["start"]), min(b, line["end"])) for a, b in spans if b > line["start"] and a < line["end"]
         ]
-        span = (
+        out.append(
             (min(a for a, _ in inside) - line["start"], max(b for _, b in inside) - line["start"]) if inside else None
         )
+    return out
+
+
+def actor_spans(job_id, lines):
+    """Seconds from each window's start to the actor's first and last sound in it
+    (Silero VAD on the separated vocals, as audio.py draft uses), or None where it hears
+    nothing. A director's checked actor_end overrides the detected endpoint."""
+    out = spans_in(speech_spans(core.JOBS / job_id / "vocals.wav", SOURCE_VAD), lines)
+    for i, (line, span) in enumerate(zip(lines, out)):
         if "actor_end" in line:
             end = line["actor_end"]
             if isinstance(end, bool) or not isinstance(end, (int, float)) or not line["start"] < end <= line["end"]:
                 raise ValueError("actor_end must be a finite time inside the line's window")
             first = span[0] if span and span[0] < end - line["start"] else 0.0
-            span = first, end - line["start"]
-        out.append(span)
+            out[i] = first, end - line["start"]
     return out
 
 
@@ -259,8 +264,7 @@ def _omnivoice():
 QUIET_RMS = 0.1  # OmniVoice raises a reference quieter than this to it before the silence trim
 
 
-@functools.lru_cache(maxsize=512)
-def _ref_frames(path, mtime, gain=False):
+def clip_frames(audio, sr, gain=False):
     """A reference's length in OmniVoice frames, prepared as OmniVoice prepares it
     (create_voice_clone_prompt): mono at 24 kHz, pauses over 0.2 s shortened and
     the edges trimmed. OmniVoice first raises a clip quieter than QUIET_RMS to it,
@@ -268,11 +272,9 @@ def _ref_frames(path, mtime, gain=False):
     trim, and its takes come out longer. Leaving that out predicts most takes
     better (docs/research/timing.md#finding-27), but a quiet clip's take can then run a second
     past the estimate, so the first take's guard covers both (first_take_bound)."""
-    import soundfile as sf
     import torch
     import torchaudio
 
-    audio, sr = sf.read(path, dtype="float32")
     wav = torch.from_numpy(audio.mean(axis=1) if audio.ndim > 1 else audio)[None]
     wav = torchaudio.functional.resample(wav, sr, OMNIVOICE_SR)
     rms = torch.sqrt(torch.mean(torch.square(wav))).item() if gain else QUIET_RMS
@@ -280,6 +282,14 @@ def _ref_frames(path, mtime, gain=False):
         wav = wav * (QUIET_RMS / rms)
     wav = _omnivoice()[2](wav, OMNIVOICE_SR, mid_sil=200, lead_sil=100, trail_sil=200)
     return wav.size(-1) * OMNIVOICE_FPS // OMNIVOICE_SR
+
+
+@functools.lru_cache(maxsize=512)
+def _ref_frames(path, mtime, gain=False):
+    """clip_frames of a reference's file, as it was at `mtime`."""
+    import soundfile as sf
+
+    return clip_frames(*sf.read(path, dtype="float32"), gain)
 
 
 def take_length(ref_audio, ref_text, text, speed=1.0, lang="en", gain=False):
@@ -302,6 +312,46 @@ def take_length(ref_audio, ref_text, text, speed=1.0, lang="en", gain=False):
     plain = estimator.estimate_duration(text, ref_text, frames, low_threshold=None)
     stretched = estimator.estimate_duration(text, ref_text, frames)
     return at_speed((stretched - STRETCH_USED * (stretched - plain)) / OMNIVOICE_FPS, speed)
+
+
+def weight_for(seconds, frames, ref_text):
+    """The OmniVoice weight of the text whose take speaks for `seconds` on a reference of
+    `frames` with this transcript: take_length turned round."""
+    estimator, add_punctuation, _, _ = _omnivoice()
+    rate = estimator.calculate_total_weight(add_punctuation(ref_text)) / (frames / OMNIVOICE_FPS)
+    low, high = 0.0, seconds  # by weight alone: the stretch of a short line only adds to it
+    for _ in range(20):
+        middle = (low + high) / 2
+        stretched = 2 * (middle / 2) ** (1 / 3) if middle < 2 else middle
+        if middle + STRETCH_USED * (stretched - middle) < seconds:
+            low = middle
+        else:
+            high = middle
+    return low * rate
+
+
+def budgets(vocals, lines, spans, src, tgt):
+    """How much text each line's time holds when its own original is the reference (line_ref),
+    as (characters, at most): what ends with the actor's last sound, and what the line's room
+    still takes at natural pace. None for a line without words or speech, and for all of them
+    in a language with no CHARACTER_WEIGHT. `vocals` is the part's separated voices, `spans`
+    the speech found in them."""
+    import soundfile as sf
+
+    each = getattr(LANGUAGES[tgt], "CHARACTER_WEIGHT", None)
+    if not each or not lines:
+        return [None] * len(lines)
+    audio, sr = sf.read(vocals, dtype="float32")
+    found = []
+    for i, (line, span) in enumerate(zip(lines, spans_in(spans, lines))):
+        text = line.get(src, "").strip()
+        frames = clip_frames(audio[int(line["start"] * sr) : int(line["end"] * sr)], sr) if text and span else 0
+        if not frames:
+            found.append(None)
+            continue
+        times = span[1], room(lines, i, length=len(audio) / sr)
+        found.append(tuple(round(weight_for(t, frames, text) / each) for t in times))
+    return found
 
 
 # The "american" voice's engine, IndexTTS 2.5, fixes no length before it speaks. Following

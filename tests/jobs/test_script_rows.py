@@ -147,6 +147,16 @@ class DraftTests(unittest.TestCase):
             ],
         )
 
+    def test_draft_shows_how_long_a_translation_to_write(self):
+        draft = {"lines": [
+            {"start": 1.0, "end": 2.0, "ja": "ただいま", "voice": "anna", "score": 0.71},
+            {"start": 3.0, "end": 4.0, "ja": ""},
+        ]}  # fmt: skip
+        self.assertEqual(
+            script_rows.draft_rows(draft, None, "ja", budgets=[(14, 22), None]).splitlines(),
+            ["1 2 anna | ただいま | ", "#   fits 14 letters, at most 22  voice 0.71", "3 4 ? |  | "],
+        )
+
 
 class CommandTests(unittest.TestCase):
     def setUp(self):
