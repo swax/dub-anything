@@ -36,7 +36,7 @@ class MixReview(unittest.TestCase):
         ]
         self.model = Mock()
         info = SimpleNamespace(language="en", language_probability=0.9)
-        first = SimpleNamespace(words=[SimpleNamespace(word=" One", start=0.1)])
+        first = SimpleNamespace(words=[SimpleNamespace(word=" One", start=0.1, end=0.3)])
         self.model.transcribe.side_effect = [([first], info), ([], info), ([SimpleNamespace(text=" Three.")], info)]
 
     def test_no_retry_by_default(self):
@@ -216,7 +216,7 @@ class FinishedMixes(Job):
         return log.getvalue()
 
     def test_shows_only_what_differs(self):
-        # The neighbour's words at a window's edge don't count, and a crop stands in for an empty window.
+        # Another line's words at the ends don't count, and a line heard right by itself is fine.
         self.save_mix("A parcel. Three", "of them", "", crops={2: "Open it."})
         rows, note, _ = hearings.review(self.name)
         self.assertIsNone(note)
@@ -226,7 +226,7 @@ class FinishedMixes(Job):
         self.assertIn("take: A partial.", text)
         self.assertIn("mix:  of them", text)
         self.assertNotIn("Open it.", text)
-        self.assertIn("1 empty windows, 1 of them recovered", text)
+        self.assertIn("mix: 1 differ, 1 only heard right by themselves", text)
         self.assertIn("Open it.", self.shown(everything=True))
 
     def test_never_shows_an_old_hearing_as_current(self):

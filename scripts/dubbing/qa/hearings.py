@@ -50,15 +50,6 @@ def mix_rows(name, lines):
     return [rows.get((l["start"], l["end"], l["text"])) for l in lines], None
 
 
-def mix_differs(compare, text, heard):
-    """Whether a line sounds different in the mix. A window's edges take in a neighbour's
-    words, so a line heard whole is fine whatever is around it, and extra words at the ends say nothing."""
-    letters = lambda s: "".join(c for c in s.lower() if c.isalnum())  # noqa: E731
-    if letters(text) and letters(text) in letters(heard):
-        return False
-    return any(not note.startswith(("leading extra", "trailing extra")) for note in compare(text, heard)[0])
-
-
 def level_flags(name, lines):
     """{line index: how its level in the mix differs from the original's}, for the ones worth
     a look, and how the typical line does."""
@@ -104,9 +95,11 @@ def review(name, levels=False):
                 row["take_differs"] = bool(row["flags"]) or ratio < 1
         mix = mixes[i]
         if mix:
-            row["mix"] = mix.get("crop", mix["got"])
-            row["mix_empty"] = not mix["got"]
-            row["mix_differs"] = mix_differs(compare, line["text"], row["mix"])
+            row["mix"] = mix["got"]
+            row["mix_differs"] = qa.differs(compare, line["text"], mix["got"])
+            if row["mix_differs"] and "crop" in mix:
+                row["alone"] = mix["crop"]  # its window heard by itself
+                row["mix_differs"] = qa.differs(compare, line["text"], mix["crop"])
         rows.append(row)
     return rows, no_mix, typical
 
@@ -122,7 +115,8 @@ def show(name, rows, no_mix, typical=None, everything=False):
         if row.get("take_differs"):
             print(f"{'':12s}take: {row['take']}{'  [' + '; '.join(row['flags']) + ']' if row['flags'] else ''}")
         if row.get("mix_differs"):
-            print(f"{'':12s}mix:  {row['mix'] or '(nothing)'}")
+            alone = f"  alone: {row['alone'] or '(nothing)'}" if "alone" in row else ""
+            print(f"{'':12s}mix:  {row['mix'] or '(nothing)'}{alone}")
         if row["level"]:
             print(f"{'':12s}level: {row['level']}")
     if not rows:
@@ -130,8 +124,8 @@ def show(name, rows, no_mix, typical=None, everything=False):
         return
     count = lambda key: sum(bool(r.get(key)) for r in rows)  # noqa: E731
     mix = no_mix or (
-        f"mix: {count('mix_differs')} differ, {count('mix_empty')} empty windows, "
-        f"{sum(bool(r.get('mix_empty') and r['mix']) for r in rows)} of them recovered"
+        f"mix: {count('mix_differs')} differ, "
+        f"{sum('alone' in r and not r['mix_differs'] for r in rows)} only heard right by themselves"
     )
     level = f"; level: {typical}" if typical else ""
     print(f"{name}: {len(rows)} lines, takes: {count('flags')} flagged, {count('take_differs')} differ; {mix}{level}")

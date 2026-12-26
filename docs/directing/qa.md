@@ -50,8 +50,8 @@ Missing takes also block. New final receipts are checked again before delivery;
 older final jobs without these receipts stay unchanged until reopened or revised.
 
 - `scripts/qa.py transcribe episode-01` transcribes the finished MP4 in English and lines
-  it up with the script. Word timestamps drift by a line or so in quiet
-  passages, so a word appearing in the neighbouring window is usually fine.
+  it up with the script. Whisper stamps many a line's first word with the sentence before
+  it, so words go to the line that says them, not by their times alone.
   Whisper also invents words on background noise; check `audio.py energy` before
   worrying.
   A mix retaining source-language speech can make full-clip ASR omit whole
@@ -60,8 +60,8 @@ older final jobs without these receipts stay unchanged until reopened or revised
   (or the target language), without VAD. Narrowing the context helps distinguish
   a transcription miss from masked speech; check this before raising the gain
   or replacing a good take.
-  With `--retry-missing`, each empty window gets another hearing of the
-  mixed audio without voice detection, with 0.2 seconds before and 0.3
+  With `--retry-missing`, each line that comes out differently gets another hearing
+  by itself, without voice detection, with 0.2 seconds before and 0.3
   after the window where available. The `crop` row is independent of
   `got`. A nearby voice may be included. Listen before drawing conclusions.
   `--save` keeps the hearings with the mix's hash, for `qa.py hearings`.
@@ -169,8 +169,8 @@ no model, so it is quick to run over a whole film. A hearing belongs to its audi
 one of an older take or mix is reported as missing, not shown. Names,
 homophones and split compounds differ too, and most rows need nothing. Look for
 a changed meaning, a word that comes out differently each time, and a line heard
-well alone but lost in the mix. Words a window catches from its neighbour aren't
-counted. `--levels` adds each window whose level is far from the original's, by the
+well alone but lost in the mix. A line the mix's hearing gets wrong is heard again by
+itself; the report shows both, and only the lines that differ in both. `--levels` adds each window whose level is far from the original's, by the
 thresholds of [the comparison below](#compare-levels-in-the-finished-mix),
 part by part and before the film is assembled. A one-word reply far softer than the
 original is often better kept as the actor said it, with a caption.
