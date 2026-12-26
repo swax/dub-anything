@@ -46,9 +46,10 @@ class Box:
 
     def run(self, script, attempt=0, check=False, **kw):
         kw.setdefault("stdout", subprocess.PIPE)
+        kw.setdefault("stderr", subprocess.PIPE)
         if "input" not in kw and "stdin" not in kw:
             kw["stdin"] = subprocess.DEVNULL
-        done = subprocess.run(self.command(script, attempt), stderr=subprocess.PIPE, **kw)
+        done = subprocess.run(self.command(script, attempt), **kw)
         if check and done.returncode:
             raise TransferError(done.stderr.decode(errors="replace").strip() or f"ssh exit {done.returncode}")
         return done

@@ -53,6 +53,29 @@
 
 ### Direct, test and back up the job
 
+- **Keep the text here and send it.** Write the cast and each part's
+  [rows](../reference/script-format.md#a-script-as-rows) in
+  `work/cloud/jobs/<slug>/` on your machine (`cast.txt`, `parts/NN/script.txt`), where
+  a lost box can't take them. This sends what changed, has the box write and
+  check those parts and mark them ready, and prints its report:
+
+  ```bash
+  python scripts/cloud.py sync <slug> -F <config>
+  ```
+
+  Stopping it leaves the check running there. A file that changed on the box since it was
+  last sent stops the sync before anything is replaced. After a changed `cast.txt`,
+  build the voices on the box first. `--code` also brings the box's checkout to
+  your commit. After a review, change rows in many parts at once with
+  [`dub.py edit`](../reference/script-format.md#change-rows-in-several-parts)
+  `--folder work/cloud/jobs/<slug>`.
+- **Run any script there** with its arguments as you'd give them here, Japanese,
+  quotes and paths included:
+
+  ```bash
+  python scripts/cloud.py on -F <config> scripts/qa.py hearings <slug>-05
+  ```
+
 - **Direct over SSH.** Give every director the rental's SSH config and job path.
   Run full-mix transcription, gap sweeps, frame extraction and other media
   analysis on the rental too. Several local CPU recognizers can saturate the
@@ -62,15 +85,10 @@
   cgroup v1 or v2 root quota. Run
   `audio.py words`, `cast.py voices`, `media.py frames` and
   `qa.py check` on the box, and copy frames and sign previews down to look at
-  them. When uploading a script, copy it to a unique sibling such as
-  `script.<director>.pending` in that part's directory, then rename it to
-  `script.json` on the box with `mv -f`. Readers see a complete script even
-  when another part is being cast during the transfer. `qa.py check`
-  rewrites the script when it moves window edges, so copy the box's version
-  back before you edit it again. A command with quotes inside quotes (a clip
-  list for `cast.py voices add`, Japanese text) goes in a small script: write it on
-  your machine, copy it to the job's `scratch/` on the box and run it with
-  `bash`. `scp` does not expand `{a,b}` or `*` on the box, so to fetch many
+  them. A `script.json` written by hand goes up under another name, such as
+  `script.<director>.pending`, then takes its own with `mv -f`, so readers never see
+  half a script. `qa.py check` moves its windows: copy the box's version
+  back before you edit it again. `scp` does not expand `{a,b}` or `*` on the box, so to fetch many
   frames or sign sheets, `tar` them there and copy the one file (on Windows,
   unpack it with PowerShell's `tar`: Git Bash's takes `C:` for a host name).
 - **Run the tests there.** A PC without VoiceStudio's environment can't run the
@@ -81,9 +99,10 @@
   it with the main checkout's Python. Then commit, push the commit to a branch
   on the box (`git push box:/workspace/dub-anything HEAD:refs/heads/pc`, with
   `GIT_SSH_COMMAND="ssh -F <config>"`) and `git merge --ff-only pc` there: the
-  runner keeps the code it started with, and each tool it starts gets the new.
+  runner keeps the code it started with, and each tool it starts gets the new
+  (`cloud.py sync --code` does both).
 - **Copy each finished script and the cast back as you go** (`voices.json` and
-  `voices/` after each casting change). A box lost before delivery takes
+  `voices/` after each casting change, and any script written there). A box lost before delivery takes
   everything else with it.
 
 ## Deliver and tear down

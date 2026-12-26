@@ -1,10 +1,12 @@
-"""Find rental offers, transfer files and bring completed jobs home."""
+"""Find rental offers, direct a job on a rented box and bring it home."""
 
 from dubbing.cli import dispatch
 
 COMMANDS = {
     "offers": ("cloud.cloud_offers", "Find rental offers and check host locations."),
     "transfer": ("cloud.transfer", "Send or retrieve a file with resumable transfers."),
+    "sync": ("cloud.sync", "Send a job's changed rows to a box and check them there."),
+    "on": ("cloud.remote", "Run one of the repo's scripts on a box."),
     "archive": ("cloud.job_archive", "Pack or install a verified job archive."),
 }
 
