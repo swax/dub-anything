@@ -4,6 +4,7 @@ import argparse
 import pathlib
 import sys
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -68,6 +69,21 @@ class Straddles(unittest.TestCase):
 
     def test_a_cut_in_the_gap_between_words_is_clear(self):
         self.assertEqual(cuts.straddles(self.WORDS, 12.2), [])
+
+
+class Heard(unittest.TestCase):
+    def test_an_invented_phrase_is_shown_but_puts_no_word_at_the_cut(self):
+        word = lambda start, end, text: SimpleNamespace(start=start, end=end, word=text)  # noqa: E731
+        segments = [
+            SimpleNamespace(start=0.5, end=1.0, text=" Hello.", words=[word(0.5, 1.0, " Hello.")]),
+            SimpleNamespace(start=2.0, end=9.0, text=" Thanks for watching!", words=[word(2.0, 9.0, " Thanks")]),
+            SimpleNamespace(start=9.5, end=9.9, text=" Bye.", words=None),
+        ]
+        rows, words = cuts.heard(segments, 100.0, lambda text: "watching" in text)
+        self.assertEqual(words, [(100.5, 101.0, "Hello.")])
+        self.assertEqual(len(rows), 3)
+        self.assertIn("Thanks for watching!  (invented", rows[1])
+        self.assertNotIn("invented", rows[0] + rows[2])
 
 
 class Chart(unittest.TestCase):

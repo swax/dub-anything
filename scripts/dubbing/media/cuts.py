@@ -67,6 +67,23 @@ def straddles(words, cut):
     return [w for w in words if w[0] + EARLY - 0.1 < cut < w[1] + EARLY + 0.1]
 
 
+def heard(segments, start, invented):
+    """What Whisper wrote, a printable row per phrase, and its words with their times in the video.
+
+    A phrase it invents on music or silence (`invented(text)`) is shown but gives no
+    words: it stretches over seconds and would put a word at any cut."""
+    rows, words = [], []
+    for s in segments:
+        text = s.text.strip()
+        stock = invented(text)
+        rows.append(
+            f"  {start + s.start:8.2f}-{start + s.end:8.2f}  {text}" + "  (invented on music or silence)" * stock
+        )
+        if not stock:
+            words += [(start + w.start, start + w.end, w.word.strip()) for w in s.words or []]
+    return rows, words
+
+
 def chart(db, start, cut, each_side=3.0):
     """Rows of level readings, a second a row, with | where the cut falls."""
     rows = []
@@ -92,6 +109,7 @@ def main():
     from dubbing.core import whisper_setup
 
     whisper_setup()  # VoiceStudio's downloaded Whisper + cuDNN 8
+    from dubbing.audio.draft import hallucination
     from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper
 
     hold_gpu_for_whisper()
@@ -107,11 +125,9 @@ def main():
             condition_on_previous_text=False,
             word_timestamps=True,
         )
-        words = []
         print(f"\n== cut {cut:.2f}")
-        for s in segments:
-            print(f"  {start + s.start:8.2f}-{start + s.end:8.2f}  {s.text.strip()}")
-            words += [(start + w.start, start + w.end, w.word.strip()) for w in s.words or []]
+        rows, words = heard(segments, start, lambda text: hallucination(text, args.lang))
+        print("\n".join(rows))
         db = levels(audio)
         print("  level of the mix, dB per 100 ms (| = the cut):")
         print("\n".join(chart(db, start, cut)))
