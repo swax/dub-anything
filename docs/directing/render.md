@@ -80,10 +80,11 @@ without widening it across somebody else's reply.
 
 ### Match level and processing
 
-`--match-level` sets each line's gain from the original actor's level. The
-clip-wide offset is matched fully and each line's deviation by half, so
-whispers stay quieter than shouts. Without it, dialogue comes out about 10 dB
-louder than the film mix.
+`--match-level` sets each line's gain from the original actor's level. How loud a
+take came out is chance (about 2 dB either way) and is undone in full. How far
+the line lies from the actors' typical level counts by half, so whispers stay
+quieter than shouts and can still be heard. Without it, dialogue comes out about
+10 dB louder than the film mix.
 
 The gain also makes up for what the mix takes off. VoiceStudio copies its mono speech
 track into both channels with ffmpeg's own step for that, which costs 3 dB, and gives

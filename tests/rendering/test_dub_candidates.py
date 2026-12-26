@@ -43,10 +43,11 @@ class GainTests(unittest.TestCase):
                         levels.match_gains(".", [dict(line, attenuate_db=invalid)], ["a"], "en")
 
     def gains(self, actor, *takes, peak=None):
-        """The gains for takes of these levels under an actor of the first one."""
+        """The gains for takes of these levels under an actor of the first one, or of a level for each."""
+        spoken = actor if isinstance(actor, list) else [actor] * len(takes)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            sf.write(root / "vocals.wav", np.full(24000, actor, dtype="float32"), 24000, subtype="FLOAT")
+            sf.write(root / "vocals.wav", np.repeat(np.float32(spoken), 24000), 24000, subtype="FLOAT")
             for i, level in enumerate(takes):
                 take = np.full(24000, level, dtype="float32")
                 if peak:
@@ -57,12 +58,20 @@ class GainTests(unittest.TestCase):
                 patch.object(core, "take_wav", side_effect=lambda job, sid, tgt: root / f"{sid}.wav"),
                 contextlib.redirect_stdout(io.StringIO()),
             ):
-                return levels.match_gains(".", [{"start": 0, "end": 1}] * len(takes), range(len(takes)), "en")
+                lines = [{"start": i, "end": i + 1} for i in range(len(takes))]
+                return levels.match_gains(".", lines, range(len(takes)), "en")
 
     def test_a_line_is_as_loud_in_the_mix_as_the_actor(self):
         [gain] = self.gains(0.1, 0.2)
         in_mix = 0.2 * gain * math.sqrt(0.5) * 1.1
         self.assertAlmostEqual(in_mix, 0.1, delta=0.0005)
+
+    def test_a_take_s_own_level_is_undone_and_a_quiet_line_stays_half_as_far_down(self):
+        takes = [0.2, 0.1, 0.15, 0.2]
+        gains = self.gains([0.1, 0.1, 0.1, 0.01], *takes)
+        heard = [20 * math.log10(t * g) - levels.MIX_DB for t, g in zip(takes, gains)]
+        for level, want in zip(heard, (-20, -20, -20, -30)):
+            self.assertAlmostEqual(level, want, delta=0.1)
 
     def test_no_gain_clips_a_take(self):
         [gain] = self.gains(0.6, 0.5, peak=0.9)

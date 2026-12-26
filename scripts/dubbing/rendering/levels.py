@@ -27,28 +27,30 @@ def speech_db(audio):
 
 
 def match_gains(job_id, lines, ids, tgt):
-    """Per-line gain toward the original actor's level: the clip-wide offset is
-    matched fully, each line's deviation from it by half, so whispered lines stay
-    quieter than shouted ones without dropping out."""
+    """Per-line gain toward the original actor's level. How loud a take came out is
+    chance and is undone in full; how far the line lies from the actors' typical
+    level counts by half, so whispered lines stay quieter than shouted ones without
+    dropping out."""
     vocals, sr = sf.read(core.JOBS / job_id / "vocals.wav", dtype="float32")
-    diffs, peaks = [], []
+    spoken, diffs, peaks = [], [], []
     for line, sid in zip(lines, ids):
         clip = core.take_wav(job_id, sid, tgt)
         orig = speech_db(vocals[int(line["start"] * sr) : int(line["end"] * sr)])
         take = sf.read(clip, dtype="float32")[0] if clip.exists() else np.zeros(0, dtype="float32")
         gen = speech_db(take)
+        spoken.append(orig)
         diffs.append(None if orig is None or gen is None else orig - gen + MIX_DB)
         peaks.append(float(np.abs(take).max()) if take.size else 0.0)
-    known = [d for d in diffs if d is not None]
+    known = [orig for orig, diff in zip(spoken, diffs) if diff is not None]
     if not known:
         return [None] * len(lines)
-    offset = float(np.median(known))
+    typical = float(np.median(known))
     gains = []
-    for line, sid, diff, peak in zip(lines, ids, diffs, peaks):
+    for line, sid, orig, diff, peak in zip(lines, ids, spoken, diffs, peaks):
         if diff is None:
             gains.append(None)
             continue
-        target = offset + 0.5 * (diff - offset)
+        target = diff - 0.5 * (orig - typical)
         most = min(2.0, PEAK / peak) if peak else 2.0
         gain = round(float(np.clip(10 ** (target / 20), 0.05, most)), 3)
         # Preserve a deliberately distant voice even when several adjacent lines
