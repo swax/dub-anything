@@ -4,6 +4,7 @@ line falls back to when it isn't (fallback_voice), and what a rendered take
 remembers of all that (reference_settings, reference_signature).
 """
 
+import contextlib
 import hashlib
 import pathlib
 import re
@@ -152,6 +153,22 @@ def source_check_keys(work, lines, dips=False, cast_lines=False):
     ]
 
 
+_kept = None  # what unclean_windows loaded, inside keep_models()
+
+
+@contextlib.contextmanager
+def keep_models():
+    """Load what unclean_windows listens with once for all the parts checked inside: on a
+    feature that is most of a check's time, with the GPU held. Not for a render, whose
+    speech model needs the memory."""
+    global _kept
+    _kept = {}
+    try:
+        yield
+    finally:
+        _kept = None
+
+
 def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
     """Whether each line's window can be its own reference, as (why, cut) per line.
     `why` says why it can't, or is None if it can: speech running on past the
@@ -197,20 +214,24 @@ def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
         spans = [(s["start"] / sr, s["end"] / sr) for s in draft.get_speech_timestamps(audio, opts)]
         from dubbing.runtime.gpulock import hold_gpu
 
-        if whisper_safe.whisper_on_gpu():  # else Whisper and the embeddings both run on the CPU
-            hold_gpu("window check")
-        model = whisper_safe.WhisperModel("Systran/faster-whisper-large-v3", device="auto", compute_type="default")
-        embed = embeddings.embedder()
+        kept = {} if _kept is None else _kept
+        if not kept:
+            if whisper_safe.whisper_on_gpu():  # else Whisper and the embeddings both run on the CPU
+                hold_gpu("window check")
+            whisper = whisper_safe.WhisperModel(
+                "Systran/faster-whisper-large-v3", device="auto", compute_type="default"
+            )
+            kept.update(whisper=whisper, embed=embeddings.embedder(), voices={})
+        model, embed = kept["whisper"], kept["embed"]
         voices = voicecast.load_voices()
         who = lambda v: voices[v].get("register_of", v)  # noqa: E731
-        cast = (
-            {
-                v: embed(draft.decode_audio(str(voicecast.voice_path(v)), sampling_rate=sr))
-                for v in {line["voice"] for line in lines}
-            }
-            if embed
-            else {}
-        )
+        cast = {}
+        for v in {line["voice"] for line in lines} if embed else ():
+            sig = (v, voicecast.voice_sig(v, voices))
+            if sig not in kept["voices"]:
+                clip = draft.decode_audio(str(voicecast.voice_path(v)), sampling_rate=sr)
+                kept["voices"][sig] = embed(clip)
+            cast[v] = kept["voices"][sig]
         # Exclude this part's own lines: a line mustn't vouch for itself.
         cents = (
             embeddings.cast_centroids(embed, {who(v) for v in cast}, exclude=core.part_name(work))

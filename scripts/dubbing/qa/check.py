@@ -36,6 +36,7 @@ import sys
 
 from dubbing import core
 from dubbing.audio import edges, tails
+from dubbing.casting import references
 from dubbing.casting.voicecast import load_voices
 from dubbing.core import base_part, load_json, part_dir
 from dubbing.jobs import directed_script, script_rows
@@ -279,19 +280,22 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="report edge moves without writing them")
     args = ap.parse_args()
     blocked = 0
-    for name in args.parts:
-        must = check(name, apply=not args.dry_run, show_all=args.all)
-        blocked += must != 0
-        if must is None:
-            continue
-        script = CHECKED.get(name)
-        if must:
-            print(
-                f"next: fix the {must} marked !, then scripts/qa.py check {name}" + (" --ready" if args.ready else "")
-            )
-        elif args.ready and script is not None and script["lines"]:
-            directed_script.mark_ready(name, script)  # not a script saved again while this ran
-            print("ready: it renders when dub_anything.py run gets to it")
-        elif script is not None and script["lines"] and not script.get("ready"):
-            print(f"next: nothing to fix; review the rest, then scripts/qa.py check {name} --ready")
+    with references.keep_models():
+        for name in args.parts:
+            sys.stdout.flush()  # a check of many parts goes to a log its reader follows
+            must = check(name, apply=not args.dry_run, show_all=args.all)
+            blocked += must != 0
+            if must is None:
+                continue
+            script = CHECKED.get(name)
+            if must:
+                print(
+                    f"next: fix the {must} marked !, then scripts/qa.py check {name}"
+                    + (" --ready" if args.ready else "")
+                )
+            elif args.ready and script is not None and script["lines"]:
+                directed_script.mark_ready(name, script)  # not a script saved again while this ran
+                print("ready: it renders when dub_anything.py run gets to it")
+            elif script is not None and script["lines"] and not script.get("ready"):
+                print(f"next: nothing to fix; review the rest, then scripts/qa.py check {name} --ready")
     sys.exit(2 if blocked else 0)

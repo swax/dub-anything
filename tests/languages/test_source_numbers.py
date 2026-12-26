@@ -175,6 +175,18 @@ class SourceWindowNumberTests(unittest.TestCase):
         core.save_json(self.work / "refs" / "clean.json", {keys[0]: first, keys[1]: None})
         return keys
 
+    def test_a_check_of_several_parts_loads_its_models_and_voices_once(self):
+        with references.keep_models():
+            self.check()
+            self.lines[0]["end"] = 0.8  # a window not heard yet, as in the next part
+            self.embed.reset_mock()
+            self.check()
+        self.assertEqual(self.model.call_count, 1)
+        self.assertEqual(self.embed.call_count, 1)  # the moved line, no voice again
+        self.lines[0]["end"] = 0.7
+        self.check()
+        self.assertEqual(self.model.call_count, 2)  # a render keeps nothing
+
     def test_digits_and_kanji_pass_the_actual_reference_check_in_both_directions(self):
         self.assertEqual(self.check()[0], (None, None))
         self.lines[0]["ja"], self.heard = self.heard, self.lines[0]["ja"]
