@@ -11,7 +11,9 @@ A half-hour episode in the actor's voice, with signs, took 48 minutes of machine
 work there and 2.3 billed hours with setup and directing: about $0.67 at
 $0.26/hour. A 105-minute film of about 1,450 lines took 5.8 billed hours and $1.44:
 every part was drafted 1.6 hours after renting, all but one had been rendered once
-after 4, and the rest went into corrections. Directing is the bottleneck, and at that rate an idle hour costs
+after 4, and the rest went into corrections. A 110-minute film of about 850 lines on an
+RTX 3090 Ti took 4.5 hours and $1.36. The last 50 minutes were checks and repairs after the
+first delivery. Directing is the bottleneck, and at that rate an idle hour costs
 little, but a box nobody watches bills all night: rent it with the
 [watchdog](recovery.md#if-you-go-away-the-watchdog). Another provider's Ubuntu box works
 the same way from [setup](provisioning.md#set-up-the-box) on (without the watchdog, which uses Vast's
