@@ -25,6 +25,16 @@ class DetectorTests(unittest.TestCase):
         self.assertEqual(times(0.001, 0.06, 0.001), [])  # grain, or a small movement
         self.assertEqual(times(), [])
 
+    def test_the_jerks_of_a_converted_frame_rate_are_not_cuts(self):
+        def times(fps, scores):
+            return [round(t * fps) for t in shots.standing_out([(n / fps, score) for n, score in enumerate(scores)])]
+
+        pan = [0.13, 0.01, 0.005, 0.02, 0.01] * 4  # 24 frames a second made into 30: it jumps every fifth
+        self.assertEqual(times(30, pan), [])
+        self.assertEqual(times(30, [0.0] * 5 + [0.45] + [0.0] * 4 + pan), [5])  # a cut to such a pan
+        self.assertEqual(times(60, [0.12, 0, 0, 0.14, 0] * 6), [])  # each frame shown two or three times
+        self.assertEqual(times(30, [0.0] * 9 + [0.3] + [0.0] * 9 + [0.12] + [0.0] * 9), [9, 19])
+
     def test_slices_overlap_and_a_shared_cut_counts_once(self):
         cuts = (3.0, 9.8, 10.2, 15.0)  # two in the second the slices of a 20-second film share
 

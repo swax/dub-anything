@@ -42,6 +42,8 @@ scene ends in such a pause, while a long pause within one shot is usually the mi
 Shot changes are found by how far a frame stands out from the ones beside it.
 A fixed scene score doesn't travel between films: in a softly coloured one with black
 bars at the sides, real cuts scored 0.22 to 0.32, mostly under the customary 0.3.
+The jerks of a film converted to another frame rate are left out: they come every few
+frames, and a cut scores twice as high as anything within a quarter of a second.
 
 Check the cuts before the parts are encoded and prepped: `scripts/media.py split
 <video> --dry-run` (with the job's `--whole` bounds) prints them and writes

@@ -3,6 +3,7 @@
 Standard library and ffmpeg only: the OCR environment uses it too.
 """
 
+import itertools
 import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -52,15 +53,24 @@ def changes(video, start=0.0, end=None):
     return [t for before, t in zip([-1.0, *found], found) if t - before > 0.01]
 
 
-def standing_out(frames, least=0.1, times=3):
+def standing_out(frames, least=0.1, times=3, reach=0.25):
     """Times of the frames whose change stands out from the frames beside them: (time, scene score) pairs in.
 
     How high a cut scores depends on the picture: 0.22 to 0.32 in one softly coloured film with
     black bars at its sides, where ffmpeg's customary 0.3 missed most cuts, yet no other
-    frame passed 0.08. A flash changes two frames in a row and a pan all of them."""
+    frame passed 0.08. A flash changes two frames in a row and a pan all of them.
+
+    A film converted to another frame rate moves in jerks: in one shown at 30 frames a second, a
+    pan jumped every fifth frame, each jump as far above its neighbours as a cut. They were 1,291
+    of the 1,597 changes found there. So a cut also scores twice as high as anything else within
+    `reach` seconds."""
     scores = [0.0, *(score for _, score in frames), 0.0]
-    return [
-        t
-        for (t, score), before, after in zip(frames, scores, scores[2:])
-        if score >= least and score >= times * max(before, after)
-    ]
+    found = []
+    for i, ((t, score), before, after) in enumerate(zip(frames, scores, scores[2:])):
+        if score < least or score < times * max(before, after):
+            continue
+        around = [*itertools.takewhile(lambda f: t - f[0] < reach, reversed(frames[:i])),
+                  *itertools.takewhile(lambda f: f[0] - t < reach, itertools.islice(frames, i + 1, None))]  # fmt: skip
+        if all(score >= 2 * other for _, other in around):
+            found.append(t)
+    return found
