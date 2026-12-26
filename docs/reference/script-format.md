@@ -39,6 +39,27 @@ the dialogue then stays as it was checked, with the windows `qa.py check` moved.
 changed after the last write, or refused by it, stop `qa.py check` and the `ready`
 mark, so a part never renders an older wording than its rows.
 
+### Change rows in several parts
+
+After a review, `scripts/dub.py edit <slug> <list>` makes every change in one step.
+The list names a part, then each row by its start as it stands and what becomes of it:
+
+```text
+05
+12.4 => ~ Where have you been?
+31.08 => @ 31.3 33.1
+33.4 => @ 33.5 34.9 ~ Come in.
+40.2 => + listen=mumbled; line_ref=false
+44.2 => 44.2 45 anna | ねえ | Say! // 45.1 47 ben | 何? | What is it?
+cap 61 =>
+```
+
+`~` gives a row other words, `@` another window, `+` sets fields (`listen=` clears
+one). Anything else replaces the row, by several with `//` between them or by none.
+A row that isn't there, that two rows start with, or that can't be read stops the
+whole list before a file changes. `--folder` is where `parts/NN/script.txt` are when
+you direct a rented box from another machine. Write and check the parts it names.
+
 ## Spoken lines
 
 - `start`/`end`: the window the English line may occupy.

@@ -15,6 +15,8 @@ prep <video> [--speakers N] [--source ja --target en]
 write <part> ...              build <part>/script.json from <part>/script.txt, a row a line
                               (jobs/script_rows.py); --draft prints the draft as rows
                               to translate, --export turns a script.json into rows
+edit <slug> <list>            change rows in several parts' script.txt from one list
+                              (jobs/row_edits.py)
 fork <part>.us                another voice of a prepped part: a VoiceStudio job
                               over the same media (hard-linked, nothing uploaded
                               or separated again), with the part's transcript
@@ -39,7 +41,7 @@ import pathlib
 import time
 
 from dubbing.core import save_json
-from dubbing.jobs import script_rows
+from dubbing.jobs import row_edits, script_rows
 from dubbing.rendering import client, options, part_setup, renderer
 from dubbing.rendering.lengths import FILL_SPEED, FILL_TOL
 from dubbing.runtime import backend
@@ -72,6 +74,11 @@ def main():
     w.add_argument("--export", action="store_true", help="write script.txt from script.json")
     w.add_argument("--force", action="store_true", help="replace a file these rows didn't write")
     w.set_defaults(fn=script_rows.cmd_write)
+    e = sub.add_parser("edit", help="change rows in several parts' script.txt from one list of edits")
+    e.add_argument("slug")
+    e.add_argument("edits", type=pathlib.Path, help="the list (its format: jobs/row_edits.py)")
+    e.add_argument("--folder", type=pathlib.Path, help="where parts/NN/script.txt are, if not the job's own folder")
+    e.set_defaults(fn=row_edits.cmd_edit)
     f = sub.add_parser("fork")
     f.add_argument("name", help="the voice's copy of a prepped part, <part>.us")
     f.set_defaults(fn=lambda args: part_setup.fork(args.name))
@@ -153,7 +160,7 @@ def main():
     )
     b.set_defaults(fn=renderer.cmd_generate)
     args = p.parse_args()
-    if (args.fn is part_setup.cmd_prep and args.subtitles_only) or args.cmd in ("fork", "write"):
+    if (args.fn is part_setup.cmd_prep and args.subtitles_only) or args.cmd in ("fork", "write", "edit"):
         return args.fn(args)  # ffmpeg, links or text: no model, so no GPU lock
     started = time.perf_counter()
     hold_gpu()  # both ask the backend to run models: transcription, or synthesis
