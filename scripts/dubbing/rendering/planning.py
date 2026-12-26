@@ -131,6 +131,7 @@ class RenderPlan:
         self.reconvert = {r["id"] for r in self.queued if r.get("reconvert")}
         self.fitting_paces = {}  # rejected automatic adjustments can reuse a validated published pace
         self.first_paces = {}  # first takes the backend measured too long, and the speed that should fit them
+        self.first_tries = Counter()  # and how often each has been asked for again
         self.spans = actor_spans(job_id, self.lines) if mode["fill"] else None
         self.ends = [span and span[1] for span in self.spans] if self.spans else None
         for line in self.lines:

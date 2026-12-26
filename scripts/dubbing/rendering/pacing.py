@@ -6,6 +6,7 @@ from dubbing import core
 from dubbing.rendering.lengths import FILL_SPEED, SPEED_EXPONENT, at_speed
 
 REFIT_MARGIN = 0.1  # s; the next take of a line differs from the last by a few tenths at most
+ROLL_REACH = 0.2  # s; and so may fit, when the last ran this far past its room at the same pace
 
 
 def fill_speed(length, end, previous=None, *, power=1.0, measured=True):
@@ -17,14 +18,13 @@ def fill_speed(length, end, previous=None, *, power=1.0, measured=True):
 
 
 def refit_pace(speech, room, speed=1.0):
-    """The speed that brings a take measured at `speech` seconds, asked for at `speed`,
-    REFIT_MARGIN inside its room; fill's fastest when only that much can't be had but
-    the take itself would still fit. None when it wouldn't, or nothing was measured."""
+    """The speed to ask for the next take of a line whose last one, asked for at `speed`,
+    was measured at `speech` seconds: what brings it REFIT_MARGIN inside its room, or
+    fill's fastest when that isn't enough. None when even that would leave it more than
+    ROLL_REACH too long, or when nothing was measured."""
     if any(isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) for x in (speech, room)):
         return None
-    if speech <= 0 or room <= 0 or speed >= FILL_SPEED[1]:
-        return None
-    if at_speed(speech, FILL_SPEED[1] / speed) > room:
+    if speech <= 0 or room <= 0 or at_speed(speech, FILL_SPEED[1] / speed) > room + ROLL_REACH:
         return None
     wanted = speed * (speech / max(room - REFIT_MARGIN, 0.01)) ** (1 / SPEED_EXPONENT)
     return min(round(wanted + 0.005, 2), FILL_SPEED[1])

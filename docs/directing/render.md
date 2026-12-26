@@ -144,10 +144,12 @@ protected onsets as the delivery gates. The first render does allow for it:
 a line with a quiet reference starts fast enough to fit even at the gained
 estimate plus 0.3 s, because one overflowing first take publishes nothing for the
 whole part, and fill re-times the take afterwards. A first take that still runs
-past its room is asked for again at the pace its measured length calls for, once
-a line and for at most four lines. When no pace up to 1.25 would fit it, the part
+past its room is asked for again at the pace its measured length calls for, up to
+twice a line and for at most four lines. One a hair too long at 1.25 already gets
+another roll at that pace, since takes of one line differ by a few tenths of a second.
+When a take stays too long, or runs more than 0.2 s past its room even at 1.25, the part
 stops ("backend rejected timing", `BLOCKED`); shorten the line faithfully, and
-note that its reference was probably quiet.
+note that its reference was probably quiet or slowly spoken.
 
 A matching controlled audition can supply an actual duration before the
 whole part renders. Use that evidence when the predictor is clearly wrong,

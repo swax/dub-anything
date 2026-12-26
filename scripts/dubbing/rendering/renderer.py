@@ -21,8 +21,8 @@ from dubbing.rendering import client, lengths, levels, pacing, planning
 from dubbing.rendering.generation import GenerationOutcome, UnknownTaskOutcome, require_settled_generation
 
 FILL_PASSES = 2  # re-timing passes after the natural-pace render; a third changed nothing in trials
-FRESH_ROLLS = 2  # more tries at a take QA asked for, when the fresh one runs past its room
-FIRST_FITS = 4  # lines of a first render that may be asked for again, faster, before it stops
+FRESH_ROLLS = 2  # more tries at a line's first take, or one QA asked for, when it runs past its room
+FIRST_FITS = 4  # lines of a first render that may be asked for again before it stops
 
 
 def cmd_generate(args):
@@ -237,9 +237,9 @@ class PartRender(planning.RenderPlan):
         its published pace. (Lines on quiet, noisy references vary so much from take
         to take that fill's slowing can overshoot on a different line in every pass.)
         A fresh take QA asked for that runs past its room is rolled again, up to
-        FRESH_ROLLS times, before the part stops for the director. A first take that
-        does is asked for again at the pace its measured length calls for: one line a
-        few hundredths too long would otherwise throw away every take of the part.
+        FRESH_ROLLS times, before the part stops for the director. So is a first take
+        that does, at the pace its measured length calls for: one line a few
+        hundredths too long would otherwise throw away every take of the part.
         Returns the last result (None: a line doesn't fit), the last plan's ids,
         whether anything was synthesized, whether the last rejected re-timing fell
         back to the pace already published, and where the backend's check stopped."""
@@ -285,7 +285,7 @@ class PartRender(planning.RenderPlan):
                     print(f"  L{e.event['segment']:02d}: the fresh take ran past its room; rolling it again")
                 elif pace := self._first_take_pace(e, ids, settings):
                     roll_again = True
-                    print(f"  L{e.event['segment']:02d}: the first take ran past its room; asking for it at {pace:g}")
+                    print(f"  L{e.event['segment']:02d}: the take ran past its room; asking for another at {pace:g}")
             finally:
                 # Failed/cancelled attempts leave the last publication intact.
                 if args._generation is None or not args._generation.unknown():
@@ -367,16 +367,16 @@ class PartRender(planning.RenderPlan):
     def _first_take_pace(self, e, ids, settings):
         """The speed to ask of a line whose first take the backend measured too long,
         kept for the plans to come; None when there is a take to fall back on, the
-        director set the pace, the line had its second chance, or no speed fill allows
-        would fit it (the text or window has to change)."""
+        director set the pace, the line had its FRESH_ROLLS more tries, or no speed fill
+        allows would bring it near (the text or window has to change)."""
         lid = self._rejected_line(e, ids)
         if (
             lid is None
             or not self.mode["fill"]
             or self.american
             or self.only is not None
-            or lid in self.first_paces
-            or len(self.first_paces) >= FIRST_FITS
+            or self.first_tries[lid] >= FRESH_ROLLS
+            or len(self.first_paces.keys() - {lid}) >= FIRST_FITS
             or "speed" in self.lines[e.event["segment"]]
             or core.take_wav(self.job_id, lid, self.tgt).exists()
         ):
@@ -384,6 +384,7 @@ class PartRender(planning.RenderPlan):
         pace = pacing.refit_pace(e.event.get("speech_s"), e.event.get("room_s"), settings[lid].get("speed", 1.0))
         if pace is not None:
             self.first_paces[lid] = pace
+            self.first_tries[lid] += 1
         return pace
 
     def _keep_published_pace(self, e, ids, settings):

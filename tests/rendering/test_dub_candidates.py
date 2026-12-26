@@ -379,14 +379,14 @@ class IncrementalRenderTests(unittest.TestCase):
         self.assertEqual((self.root / "L2.wav").read_bytes(), kept)
         self.assertFalse((self.work / "reroll.json").exists())
 
-    def first_render(self, speech, room, **run):
-        """A first render whose L0 the backend measures at `speech` seconds until asked for faster."""
+    def first_render(self, speech, room, tries=1):
+        """A first render whose L0 the backend measures at `speech` seconds, `tries` times."""
         for lid in ("L0", "L2"):
             (self.root / (lid + ".wav")).unlink()
         self.write("rendered.json", {})
 
         def wait(*args):
-            if "speed" not in self.requests[-1]["segments"][0]:
+            if len(self.requests) <= tries:
                 raise client.BackendTaskError(
                     "task",
                     {
@@ -411,6 +411,18 @@ class IncrementalRenderTests(unittest.TestCase):
         self.assertNotIn("speed", self.requests[1]["segments"][1])
         self.assertTrue((self.root / "L0.wav").exists())
 
+    def test_a_first_take_a_hair_too_long_at_the_fastest_pace_is_rolled_again(self):
+        fastest = lengths.FILL_SPEED[1]
+        self.first_render(1.25, 1.1, tries=renderer.FRESH_ROLLS)
+        paces = [r["segments"][0].get("speed") for r in self.requests[: 1 + renderer.FRESH_ROLLS]]
+        self.assertEqual(paces, [None] + [fastest] * renderer.FRESH_ROLLS)
+        self.assertTrue((self.root / "L0.wav").exists())
+
+    def test_a_first_take_that_stays_too_long_stops_the_part(self):
+        with self.assertRaises(SystemExit):
+            self.first_render(1.25, 1.1, tries=99)
+        self.assertEqual(len(self.requests), 1 + renderer.FRESH_ROLLS)
+
     def test_a_first_take_no_speed_can_fit_blocks_at_once(self):
         with self.assertRaises(SystemExit):
             self.first_render(2.0, 1.1)
@@ -420,7 +432,9 @@ class IncrementalRenderTests(unittest.TestCase):
         self.assertEqual(pacing.refit_pace(1.12, 1.1), 1.18)
         self.assertGreater(pacing.refit_pace(1.12, 1.1, 1.05), 1.18)
         self.assertEqual(pacing.refit_pace(1.25, 1.1), lengths.FILL_SPEED[1])
-        for speech, room, speed in ((1.4, 1.1, 1.0), (1.12, 1.1, lengths.FILL_SPEED[1]), (None, 1.1, 1.0)):
+        # Too long by a hair at the fastest pace already: takes of a line differ by more.
+        self.assertEqual(pacing.refit_pace(1.12, 1.1, lengths.FILL_SPEED[1]), lengths.FILL_SPEED[1])
+        for speech, room, speed in ((1.6, 1.1, 1.0), (1.4, 1.1, lengths.FILL_SPEED[1]), (None, 1.1, 1.0)):
             self.assertIsNone(pacing.refit_pace(speech, room, speed))
 
     def test_unrelated_failed_adjustment_keeps_the_word_reroll_due(self):
