@@ -89,6 +89,7 @@ Use [`DUB_PAUSE_FILE`](../directing/README.md#watch-pause-and-hold) to pause and
 | `scripts/dub.py generate <name> --match-level` | Render `script.json` in the chosen voice (per-line references and fill by default, or `"american"`), levelled against the original actors → MP4 + SRT |
 | `scripts/audio.py convert --pairs <file>` | Convert takes to the actor's timbre (Chatterbox); `scripts/dub.py generate` runs it itself for the `"american"` voice |
 | `scripts/audio.py ambience <part> [--scene]` | Compare a [background repair](../directing/ambience.md) with the original before rendering. |
+| `scripts/audio.py room <part> ...` | List the windows whose background has lost the [sound of the room](../directing/package.md#room-tone), which assembly puts back. |
 | `scripts/audio.py onsets <part> [<t0>:<t1> ...]` | Compare script windows with the start and end of speech in the separated vocals, or list where the voice sounds between the given times. |
 | `scripts/audio.py energy <part> [<t0> <t1>] [--step 0.05]` | Chart loudness by second or inspect a stretch in 50 ms steps to find a shout the VAD missed. |
 | `scripts/audio.py pitch <part>` | Check median pitch per phrase against speaker labels. |

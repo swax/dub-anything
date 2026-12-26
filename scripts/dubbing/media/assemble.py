@@ -22,6 +22,11 @@ Every subtitle track is timed for reading (subtitles.timed): a cue stays up
 long enough to read and closes small gaps to the next, so text doesn't flash,
 but never past the end of the video.
 
+The mixes get two repairs on the way, without rendering anything again: the
+singer held out of the pauses in a script's "voice_free" stretches, and the sound
+of the room put back under lines whose separated background has lost it
+(audio/room_tone.py).
+
 --subtitles is for a job that subtitles the video instead of dubbing it: no
 audio is mixed and no video written, only the subtitle files beside
 <stem>.subtitled.mkv (the name media.py deliver is given): the .en.srt (the
@@ -31,6 +36,7 @@ read SRT alone), the transcript's .srt and, with signs or layout, the styled
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import json
 import math
@@ -38,7 +44,7 @@ import pathlib
 import re
 import subprocess
 
-from dubbing.audio import voice_free
+from dubbing.audio import room_tone, voice_free
 from dubbing.subtitles import ass
 from dubbing.subtitles import reading as subtitles
 from dubbing.core import (
@@ -95,6 +101,15 @@ def part_audio(part, doc, script, target):
     if not mix.exists():
         raise SystemExit(f"{part['name']}: no dub yet ({mix})")
     return mix
+
+
+def repaired(name, mix, script):
+    """A part's mix with the repairs that need no new render. The original stays as it is."""
+    if not script["lines"]:
+        return mix
+    if script.get("voice_free"):
+        mix = voice_free.write(mix, vocals_wav(name), script)
+    return room_tone.restore(mix, name, script)
 
 
 def write_srt(path, cues):
@@ -160,8 +175,8 @@ class Tracks:
 def collect_tracks(source, parts, src, tgt, subtitles_only):
     """Translate part-local times to the selected range before computing reading linger."""
     t0, t1 = parts[0]["start"], parts[-1]["end"]
-    dubs, dubbed, original, signs, subtitle_layout, burned = [], [], [], [], [], []
-    audio_chains = []
+    dubbed, original, signs, subtitle_layout, burned = [], [], [], [], []
+    audio_chains, mixes = [], []
     for p in parts:
         # A part left as it is needs no prep: its own file stands in for the job's.
         doc = load_json(part_dir(p["name"]) / "segments.json") or {"video": p.get("file", source)}
@@ -169,12 +184,9 @@ def collect_tracks(source, parts, src, tgt, subtitles_only):
         if script is None:
             raise SystemExit(f"{p['name']}: no script.json yet")
         if not subtitles_only:
-            mp4 = part_audio(p, doc, script, tgt)
-            if script["lines"] and script.get("voice_free"):
-                mp4 = voice_free.write(mp4, vocals_wav(p["name"]), script)
             duration = p["end"] - p["start"]
-            audio_chains.append(part_audio_chain(len(dubs), duration, script))
-            dubs.append((mp4, duration))
+            audio_chains.append(part_audio_chain(len(mixes), duration, script))
+            mixes.append((p["name"], part_audio(p, doc, script, tgt), script, duration))
         off = p["start"] - t0
         # "captions": speech left in the original (another language already,
         # names, whispers) that still belongs in the subtitles.
@@ -190,6 +202,9 @@ def collect_tracks(source, parts, src, tgt, subtitles_only):
         shown = load_json(part_dir(p["name"]) / "subs.json", {}).get("events", [])
         burned += [{**e, "start": e["start"] + off, "end": e["end"] + off} for e in shown]
 
+    with ThreadPoolExecutor(4) as pool:
+        audio = pool.map(lambda m: repaired(*m[:3]), mixes)
+        dubs = [(path, m[3]) for path, m in zip(audio, mixes)]
     dubbed, original = subtitles.timed(dubbed, tgt, t1 - t0), subtitles.timed(original, src, t1 - t0)
     return Tracks(dubs, audio_chains, dubbed, original, signs, subtitle_layout, burned)
 

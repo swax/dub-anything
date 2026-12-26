@@ -19,7 +19,8 @@ example shows the default fades. The repair fades at spoken window edges
 and leaves pauses between lines alone. No automatic speech filtering is
 applied to the donor.
 
-For a sudden change in room tone, first listen to both separated stems.
+Assembly [puts steady room tone back](package.md#room-tone) by itself. For another
+sudden change in it, first listen to both separated stems.
 When the vocals contain words throughout, look for clean background in a
 nearby stretch of the same shot. Add `"stem":"bed"` and an explicit
 `source` to borrow from the untouched background. The default is

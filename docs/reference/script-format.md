@@ -204,6 +204,13 @@ soundtrack's voices out of the pauses between lines over a stretch, so a song's
 singer doesn't flicker in and out. It changes the delivery and renders nothing (see
 [Package](../directing/package.md#a-song-under-the-dialogue)).
 
+## Room tone
+
+Assembly puts the sound of the room back under lines whose background has lost it.
+A top-level `"room_tone": [{source_start, start, end, gain_db}]` list copies it from elsewhere in
+the part for the windows it names, and `"room_tone": []` turns the repair off for the
+part (see [Package](../directing/package.md#room-tone)).
+
 ## Signs
 
 A top-level `"signs": [{start, end, text, box}]` list translates text in the

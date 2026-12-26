@@ -241,8 +241,9 @@ exploratory thresholds. Speech, music and effects all contribute.
   the distance. Look for deliberate attenuation before proposing a change.
 - For softer lines, check delivery and reference choice before gain. A calm
   reading of a shout still sounds calm when amplified.
-- For quieter gaps, compare the timing of breaths, background voices and
-  other room sounds. A new pause can also be a good performance choice.
+- For quieter gaps, first see whether `scripts/audio.py room <part>` lists the
+  window: assembly [puts the room back](package.md#room-tone) there, after this check. Otherwise
+  compare the timing of breaths, background voices and other room sounds. A new pause can also be a good performance choice.
 
 Without playback, report the measured difference, location and uncertainty.
 Check the picture, source activity, gain log and transcription. Save short

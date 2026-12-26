@@ -23,11 +23,22 @@ after rendering. You can keep captions and translated signs in the script.
 
 ### Room tone
 
-When you can hear the mix, listen across a pause between English lines.
-Separation can remove crowd noise along with a speaker, leaving sudden
-silence under the dub. In a part's `script.json`, an optional top-level
-`room_tone` list can restore short stretches of ambience at assembly time.
-Leave it out unless you have heard a dropout and a suitable source.
+Between the lines the original soundtrack plays, with the hiss, hum and air of the
+place. Inside a window only the separated background does, and the separator
+often takes that air for part of the voice. The room then goes out at every line and
+comes back after it. Assembly puts it back: noise with the spectrum and level
+of the original's quietest moments around the line, only inside windows whose
+background lies 6 dB or more under them ([finding 34](../research/quality.md#finding-34)).
+Nothing between the lines changes and nothing renders again.
+`scripts/audio.py room <part>` lists those windows and both levels.
+
+It adds nothing in a room too quiet to miss, nor in a place louder than
+−40 dBA: noise can't stand in for a crowd or an engine. When you can hear the mix, listen there
+across a pause between English lines. An optional top-level
+`room_tone` list in a part's `script.json` restores short stretches from
+elsewhere in the part. Leave it out unless you have heard a dropout and a
+suitable source. Windows under an entry are left to it, and an empty list turns
+the automatic repair off for the part.
 
 ```json
 {"room_tone": [{"source_start": 3.5, "start": 12.6, "end": 14.8, "gain_db": -14}]}

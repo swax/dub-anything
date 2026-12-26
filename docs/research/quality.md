@@ -205,3 +205,29 @@ nothing to say about them.
 - *What it costs.* Under two seconds a part, with no GPU. The finished film still
   shows about two marked places a part, mostly prayers, laughs and names called
   out. All 73 were heard again, and two of them led to a better script.
+
+<a id="finding-34"></a>
+## 34. The sound of the room under a line
+
+**The separator takes the air of a room for part of the voice, so it goes out
+at every line.** In one film the background of 426 of 820 windows lay 6 dBA or
+more under the quietest moments of the original around them. The room itself
+was at about -59 dBA, some 35 dB below the speech, and the English covers most
+of the loss. The pauses in the English show it: in 36 windows they were
+10 dBA or more quieter than the pauses just outside, in 14 of them 20 dBA, often in
+line after line of one scene. Two other finished dubs, measured without
+A-weighting, have such holes in 1% and 6% of their lines.
+- *What assembly adds.* Noise, shaped band by band to the quietest tenth of the
+  original within 6 s of the window, less what the background kept. In the 63
+  windows that had been 6 dBA or more under the room, the pauses came to
+  its level (median from -10.6 to +0.4 dBA). None is 10 dBA under it any more.
+- *Why noise.* A copied stretch repeats what is in it, and a scene full of talk
+  seldom has a clean one as long as the line. The moments between syllables are enough
+  to measure a spectrum, and noise holds no words.
+- *The level.* The quietest tenth of steady noise lies below its mean, by up to
+  10 dB in a narrow band. Correcting for that as if every frame were a pause came
+  out 1 to 2 dB too loud: speech fills about half of them.
+- *What it leaves.* Places louder than -40 dBA, whose floor is a crowd or
+  traffic. Four windows there are still 6 dBA or more under.
+- *Open.* Levels and spectrograms show an even room. No listener has compared the two
+  versions yet.

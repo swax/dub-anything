@@ -55,6 +55,7 @@ The original finding numbers also identify experiments in the language notes and
 - [28. Sharing separated stems](quality.md#finding-28)
 - [30. Takes in somebody else's pitch](quality.md#finding-30)
 - [33. Speech that no line covers](quality.md#finding-33)
+- [34. The sound of the room under a line](quality.md#finding-34)
 
 ## How the variants were compared
 
@@ -119,6 +120,8 @@ English into Cantonese keeps them too (finding 21), with pronunciation review
 still needed in either mode. `qa.py lines` hears each take once and gives a
 flagged line one fresh take before settling it for the director (finding 22).
 A take far from its actor's pitch counts as flagged (finding 30).
+Assembly puts the sound of the room back under lines whose background has
+lost it (finding 34).
 
 ## Open questions
 
