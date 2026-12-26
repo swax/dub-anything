@@ -168,18 +168,28 @@ class OutsideTests(unittest.TestCase):
         return edges.outside(script, audio)
 
     def test_voice_past_either_edge(self):
-        ((i, edge, at, ms, going),) = self.rows([(1, 2.3, 0.1)], [(1, 2)])
+        ((i, edge, at, ms, going, db),) = self.rows([(1, 2.3, 0.1)], [(1, 2)])
         self.assertEqual((i, edge, at, going), (0, "end", 2, False))
         self.assertAlmostEqual(ms, 300, delta=10)
-        ((_, edge, at, ms, _),) = self.rows([(0.8, 2, 0.1)], [(1, 2)])
+        self.assertAlmostEqual(db, 0, delta=0.5)
+        ((_, edge, at, ms, _, db),) = self.rows([(0.8, 1, 0.03), (1, 2, 0.1)], [(1, 2)])
         self.assertEqual((edge, at), ("start", 1))
         self.assertAlmostEqual(ms, 200, delta=10)
+        self.assertAlmostEqual(db, -10.5, delta=0.5)
+
+    def test_says_where_the_voice_begins_or_stops(self):
+        script = {"lines": [{"start": 60.57, "end": 62.45, "text": "I have good news!"}]}
+        self.assertEqual(
+            edges.outside_text(script, (0, "start", 60.57, 200, False, -1.2)),
+            "L00 start   60.57  the original voice sounds 200 ms before, from 60.37, up to -1 dB  I have good news!",
+        )
+        self.assertIn("sounds 800+ ms on, to 63.25,", edges.outside_text(script, (0, "end", 62.45, 800, True, 0.0)))
 
     def test_a_voice_that_pauses_at_the_edge_and_one_that_never_stops(self):
-        ((_, _, _, ms, going),) = self.rows([(1, 1.98, 0.1), (2.03, 2.4, 0.1)], [(1, 2)])
+        ((_, _, _, ms, going, _),) = self.rows([(1, 1.98, 0.1), (2.03, 2.4, 0.1)], [(1, 2)])
         self.assertAlmostEqual(ms, 400, delta=10)
         self.assertFalse(going)
-        ((_, _, _, ms, going),) = self.rows([(1, 4, 0.1)], [(1, 2)])
+        ((_, _, _, ms, going, _),) = self.rows([(1, 4, 0.1)], [(1, 2)])
         self.assertEqual((ms, going), (800, True))
 
     def test_nothing_for_a_short_faint_or_later_sound(self):
@@ -191,7 +201,7 @@ class OutsideTests(unittest.TestCase):
         self.assertEqual(self.rows(voice, [(1, 2), (2.05, 4)]), [])
         self.assertEqual(self.rows(voice, [(1, 2)], [{"start": 2, "end": 4}]), [])
         self.assertEqual(self.rows(voice, [(1, 2.5), (2, 4)]), [])
-        ((_, _, _, ms, going),) = self.rows(voice, [(1, 2)], [{"start": 2.3, "end": 4}])
+        ((_, _, _, ms, going, _),) = self.rows(voice, [(1, 2)], [{"start": 2.3, "end": 4}])
         self.assertEqual((ms, going), (300, True))
 
 

@@ -50,8 +50,8 @@ hardware's are in [troubleshooting](troubleshooting.md).
   the actor at full level at the cut. It's timing only, so
   the re-render is a re-mix and approved takes stay. `audio.py draft` applies the same
   rule to new drafts. Windows you set by hand bypass it, so run `audio.py edges`
-  after writing a script. A `skip` with a long shift (150–300 ms) and a voice
-  near the line's level at the cut is often the same speaker starting early.
+  after writing a script. In `qa.py check`, a `LEFT?` at a start (150–300 ms, a voice
+  near the line's level) is often the same speaker starting early.
   Confirm it with `audio.py words` (Whisper's start plus ~0.35 s) and move it by
   hand. Leave it when the sound could be someone else, such as a sigh louder
   than the line itself. The fix is best checked by ear on the flagged lines.
@@ -78,8 +78,8 @@ hardware's are in [troubleshooting](troubleshooting.md).
   including captions with empty English text. Review existing overlaps yourself;
   a genuine interruption may need both voices, while an overlong window can
   cut off a short original reply. In a noisy room (a
-  bar, a crowd) the separated vocals keep some background chatter: long `skip`s
-  with a voice at or above the line's level there are the room, not the actor.
+  bar, a crowd) the separated vocals keep some background chatter: a long `LEFT?`
+  with a voice at or above the line's level there is the room, not the actor.
 
 ## Effects and retained audio
 

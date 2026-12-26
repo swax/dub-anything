@@ -9,7 +9,8 @@ audio.py tails and qa.py fit (in each of the job's voices) one at a time. For ea
              write` does); nothing else runs until every row can be read
   structure  what `dub_anything.py ready` would refuse; nothing else runs until it's fixed
   edges      audio.py edges --apply: the windows it moved (script.json is rewritten, so
-             re-read the lines it names before editing them) and the edges it left alone
+             re-read the lines it names before editing them) and the edges it left alone;
+             LEFT? is 100 ms or more of the original voice, still heard past a window
   echo       wet lines found by audio.py tails that have no "effect" yet
   <voice>    qa.py fit in each of the job's voices: flagged lines, each with the reason
              it falls back to the character's reference, and references whose pace or
@@ -20,7 +21,7 @@ A part to subtitle gets its structure and reading speed only.
 Lines marked "!" must be fixed before rendering: structural problems, OVER and
 OVER?, "risk" on a window under 1 s (short English is stretched past what fill
 can recover), and in subtitles FAST, LONG and SPLIT?. The rest are to review, not to
-pad: SHORT?, risk, edges left alone, wet lines, fallbacks, reference reviews.
+pad: SHORT?, LEFT?, risk, edges left alone, wet lines, fallbacks, reference reviews.
 Only what needs a look is printed. --all also lists possible gaps in the
 translation and strong disagreements between a draft voice match and the script.
 
@@ -128,6 +129,10 @@ def check_edges_and_echo(name, work, apply, show_all):
     moved, ends, joins = edges.analyse(name, apply)
     CHECKED[name] = load_json(work / "script.json")  # with its edges moved: what the rest checks
     messages = edges.messages(moved, ends, joins)
+    heard = edges.outside(CHECKED[name], edges.vocals(name))
+    # It follows the voice further than a "skip" or a "note" of the same edge, which it replaces.
+    told = {(f"L{i:02d}", edge) for i, edge, *_ in heard}
+    messages = [(fix, text) for fix, text in messages if fix or tuple(text.split()[1:3]) not in told]
     fixed = [text for fix, text in messages if fix]
     left = [text for fix, text in messages if not fix]
     verb = "moved" if apply else "would move"
@@ -140,6 +145,8 @@ def check_edges_and_echo(name, work, apply, show_all):
     for fix, text in messages:
         if not fix or show_all:
             print(text)
+    for row in heard:
+        print(f"  LEFT? {edges.outside_text(CHECKED[name], row)}")
 
     found = tails.rows(name)
     wet = [r for r in found if r[2] >= tails.WET_MS and not r[1].get("effect")]

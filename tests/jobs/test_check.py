@@ -41,7 +41,7 @@ class Part:
         self.fit_calls = []
         self.edge_calls = []
 
-    def run(self, *args, rows=(), notes=None, reading=()):
+    def run(self, *args, rows=(), notes=None, reading=(), moves=((), (), ()), heard=()):
         def fit_rows(name, predict, short, voice, notes):
             self.fit_calls.append(voice)
             notes.update(notes_by_voice.get(voice, {}))
@@ -52,7 +52,9 @@ class Part:
         with (
             patch.object(core, "WORK", self.root),
             patch.object(check, "job_of", return_value=self.job),
-            patch.object(check.edges, "analyse", side_effect=lambda n, a: self.edge_calls.append(a) or ([], [], [])),
+            patch.object(check.edges, "analyse", side_effect=lambda n, a: self.edge_calls.append(a) or moves),
+            patch.object(check.edges, "vocals"),
+            patch.object(check.edges, "outside", return_value=list(heard)),
             patch.object(check.tails, "rows", return_value=[]),
             patch.object(check.fit, "pace_warnings", return_value=[]),
             patch.object(check.fit, "reading_rows", return_value=list(reading)),
@@ -84,6 +86,19 @@ class MustFixTests(unittest.TestCase):
 
 
 class ReportTests(unittest.TestCase):
+    def test_the_original_voice_past_a_window_replaces_the_note_on_that_edge(self):
+        part = Part(self, LINES)
+        starts = [(1, 3.0, 2.8, "Line 1.", -11.0, False), (2, 6.0, 5.9, "Line 2.", -19.0, False)]
+        ends = [(1, 5.0, 5.1, "Line 1.", -18.0, False)]
+        code, out = part.run("--ready", moves=(starts, ends, []), heard=[(1, "start", 3.0, 210, False, -1.0)])
+        self.assertEqual(code, 0)  # to look at, not to fix
+        self.assertTrue(part.ready())
+        self.assertIn("LEFT? L01 start    3.00  the original voice sounds 210 ms before, from 2.79", out)
+        self.assertNotIn("skip L01", out)
+        self.assertIn("skip L02 start", out)
+        self.assertIn("note L01 end", out)
+        self.assertIn("edges: 0 moved, 2 left alone", out)
+
     def test_draft_voice_disagreement_is_advisory_only_for_one_known_speaker(self):
         part = Part(self, LINES)
         cast = {"speaker": {}, "other": {}, "register": {"register_of": "speaker"}}

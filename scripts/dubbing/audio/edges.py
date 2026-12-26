@@ -49,9 +49,10 @@ the take a little earlier, closer to the actor's mouth.
 on past a window's edge for 100 ms or more: speech the dub leaves in Japanese (or
 the source's language), or a window that ends early. It starts looking up to 50 ms
 from the edge, so it also finds a voice that pauses there for a moment, and it
-stops at the neighbouring windows and captions. It changes nothing: run it over
-the film's finished parts, before their VoiceStudio folders are deleted, and
-listen to the longest ones.
+stops at the neighbouring windows and captions. Each comes with how loud the voice
+gets beside the line and where it begins or stops. It changes nothing. qa.py check
+prints the same places as LEFT? while a part is written; run this over the film's
+finished parts, before their VoiceStudio folders are deleted.
 """
 
 import argparse
@@ -310,8 +311,9 @@ OUTSIDE = 0.8  # s past an edge to follow a voice
 
 def carries_on(past, line):
     """How long a voice sounds on from an edge: (ms, whether it was still sounding at the end
-    of `past`), or None for nothing worth a look. `past` is the level outside the
-    window in 10 ms steps, going away from the edge, and `line` the level inside it."""
+    of `past`, its loudest in dB beside the line's speech), or None for nothing worth a look.
+    `past` is the level outside the window in 10 ms steps, going away from the edge, and
+    `line` the level inside it."""
     if len(past) < 8 or len(line) < 8:
         return None
     speech = max(-44.0, float(np.percentile(line, 90)))
@@ -320,13 +322,14 @@ def carries_on(past, line):
         return None
     # It has stopped once it stays quiet for 50 ms.
     span = next((k for k in range(len(past) - 4) if not loud[k : k + 5].any()), len(past))
-    if span < 10 or loud[:span].sum() < 7 or past[:span].max() < max(-43.0, speech - 14):
+    peak = past[:span].max()
+    if span < 10 or loud[:span].sum() < 7 or peak < max(-43.0, speech - 14):
         return None
-    return span * 10, span == len(past)
+    return span * 10, span == len(past), float(peak) - speech
 
 
 def outside(script, audio):
-    """Where the original voice goes on past a line's window: (i, "start" or "end", time, ms, open)."""
+    """Where the original voice goes on past a line's window: (i, "start" or "end", time, ms, open, dB)."""
     step = SR // 100
 
     def level(a, b, backwards=False):
@@ -354,19 +357,29 @@ def outside(script, audio):
     return rows
 
 
+def vocals(name):
+    """A part's separated voices, as the checks here read them."""
+    return decode_audio(str(vocals_wav(name)), sampling_rate=SR)
+
+
+def outside_text(script, row):
+    i, edge, at, ms, going, db = row
+    where = f"before, from {at - ms / 1000:.2f}" if edge == "start" else f"on, to {at + ms / 1000:.2f}"
+    return (
+        f"L{i:02d} {edge:5} {at:7.2f}  the original voice sounds {ms}{'+' if going else ''} ms {where}, "
+        f"up to {db:+.0f} dB  {script['lines'][i]['text'][:36]}"
+    )
+
+
 def print_outside(names):
     count = 0
     for name in names:
         script = load_json(part_dir(name) / "script.json")
         if not script["lines"]:
             continue
-        audio = decode_audio(str(vocals_wav(name)), sampling_rate=SR)
-        for i, edge, at, ms, going in outside(script, audio):
+        for row in outside(script, vocals(name)):
             count += 1
-            where = "before" if edge == "start" else "after "
-            print(
-                f"  {name} L{i:02d} {at:7.2f}  voice {ms:3d}{'+' if going else ' '} ms {where}  {script['lines'][i]['text'][:44]}"
-            )
+            print(f"  {name} {outside_text(script, row)}")
     print(f"{count} places where the original voice goes on outside a window. Nothing was changed.")
 
 

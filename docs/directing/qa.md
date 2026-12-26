@@ -178,20 +178,25 @@ original is often better kept as the actor said it, with a caption.
 
 `scripts/audio.py edges episode-01 episode-02 --outside` lists where the original
 voice goes on for 100 ms or more past a window's edge, up to the next window or
-caption. Those moments play in the original language. Some are laughs, crowds and
+caption, with how loud it gets beside the line and where it begins or stops. `qa.py
+check` prints the same places as `LEFT?` while you write a part, when moving a window
+costs no render: deal with them there, and run the list over the finished film for the
+windows that moved since. Those moments play in the original language. Some are laughs, crowds and
 breaths that belong there. Others are a phrase that needs its own line or a
 window that closes early. It differs from the edges `qa.py check` leaves alone: it
 follows the voice further and also finds one that pauses for a moment at the
 edge. On one film it listed 80 places; 17 weren't among those `qa.py check` had
-printed. It needs the separated vocals, so run it before cleanup.
+printed then. It needs the separated vocals, so run it before cleanup.
 
 Look at the vocals' loudness and pitch past the edge every 0.1 s to tell them
 apart. A held last syllable stays loud on one steady pitch, straight on from the
 word, and Whisper gives it no word of its own. Its English has finished by then,
 so the actor's vowel comes back after it: extend the window to where the voice
 stops. A soft first word ("ah", "sorry") left before the window needs the same at the
-start. A laugh, a sigh or a crowd comes in bursts, on a changing pitch or after
-a dip: leave it. Where the next line starts at once, put the shared edge on the
+start. To see whether a word is there, transcribe the line from both times:
+`audio.py second <part> 60.36:62.45 60.57:62.45`. A laugh, a sigh or a crowd comes in
+bursts, on a changing pitch or after a dip, and a slap or a door starts at its loudest
+and dies away evenly: leave it. Where the next line starts at once, put the shared edge on the
 quietest moment between them. A voice held across a part cut can't be covered from one
 side, so move the cut or keep that line original. In a lively film more than half
 the places listed can need a wider window. It's timing only, so the approved
