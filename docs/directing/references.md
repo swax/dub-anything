@@ -35,7 +35,10 @@ for the 50 ms pauses speech detection needs: a turn change in fast dialogue,
 or the actor's own tail. The line's original is then cut at the dip. In a
 quick family argument this gave 5 of 13 run-on lines their own reference;
 the rest overlapped for real. Nor is a window clean if Whisper hears
-something other than the line's `ja` (crosstalk), or if the voice is nearer
+something other than the line's `ja` (crosstalk) and neither of the second
+recognizers heard the line there when the part was drafted (`second.json`):
+Whisper alone mishears many short windows
+([finding 31](../research/voice-cloning.md#finding-31)). Nor is it clean if the voice is nearer
 another character. With `cast_lines` (the `render` block's fourth switch) that
 last test needs two votes: the line must be nearer another voice's reference
 *and* nearer another character's cast centroid (its clips plus up to 30 lines

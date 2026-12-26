@@ -23,8 +23,10 @@ listening outcomes are pending; the default repair policy remains unchanged.
 
 ## After that
 
-- **More usable per-line references:** transcripts for long voice clips and
-  kana-aware window checks, where fallback references cause audible problems.
+- **More usable per-line references:** transcripts for long voice clips, where
+  fallback references cause audible problems, and a listening comparison of the
+  voice's clips before windows under two seconds
+  ([finding 32](research/voice-cloning.md#finding-32)).
 - **Pauses inside lines:** preserve internal pauses during fill.
 - **Caption recognition:** better Japanese OCR; use caption colours and name
   brackets as speaker suggestions. Carry actual source-frame timestamps through

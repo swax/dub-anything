@@ -254,6 +254,34 @@ class SourceWindowNumberTests(unittest.TestCase):
         self.heard = "三千六百円で電車は別の駅から出発しました。"
         self.assertIn("heard as", self.check()[0][0])
 
+    def test_a_window_whisper_mishears_is_clean_when_a_second_recognizer_heard_the_line(self):
+        def check(heard, start=0.1, end=0.9, whisper="三千六百円で電車は別の駅から出発しました。"):
+            self.heard = whisper
+            (self.work / "refs" / "clean.json").unlink(missing_ok=True)  # decisions are kept
+            self.transcribe.reset_mock()
+            core.save_json(self.work / "second.json", {"lines": [{"start": start, "end": end, "heard": heard}]})
+            return self.check()[0]
+
+        right = {"reazon": ["", 1.0], "sensevoice": ["3,600円です", 0.2]}
+        self.assertEqual(check(right), (None, None))
+        self.assertIn("heard as", check({"reazon": ["電車が出ます", 0.9]})[0])
+        self.assertIn("heard as", check({"reazon": ["3,700円です", 0.4]})[0])  # another number
+        self.assertIn("heard as", check(right, start=0.8, end=1.9)[0])  # mostly the next line's words
+        self.assertIn("number differs", check(right, whisper="3,700円です。")[0])
+        self.audio[: self.sr] = 0.4
+        self.write_source()
+        self.assertEqual(check(right), ("voice nearer speaker_b", None))
+
+    def test_words_split_over_two_draft_lines_are_joined(self):
+        second = [
+            {"start": 0.1, "end": 0.4, "heard": {"reazon": ["one", 0], "sensevoice": ["uno", 0]}},
+            {"start": 0.5, "end": 0.9, "heard": {"reazon": ["two", 0]}},
+            {"start": 0.8, "end": 1.9, "heard": {"reazon": ["three", 0]}},
+            {"start": 0.3, "end": 0.3, "heard": {"reazon": ["four", 0]}},
+        ]
+        self.assertEqual(references.second_hearings(second, self.lines[0]), ["one two", "uno"])
+        self.assertEqual(references.second_hearings([], self.lines[0]), [])
+
     def test_kanji_heard_as_kana_reads_the_same_and_keeps_its_reference(self):
         self.lines[0]["ja"], self.heard = "南条弘です。", "なんじょうひろしです。"
         self.assertIn("heard as", self.check()[0][0])  # spelled differently, and no reading to compare

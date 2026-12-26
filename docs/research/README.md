@@ -22,6 +22,8 @@ The original finding numbers also identify experiments in the language notes and
 - [13. American English conversion](voice-cloning.md#finding-13)
 - [14. Short gaps in fast dialogue](voice-cloning.md#finding-14)
 - [26. Comparing speech engines](voice-cloning.md#finding-26)
+- [31. Windows Whisper mishears](voice-cloning.md#finding-31)
+- [32. The voice's clips before a short window](voice-cloning.md#finding-32)
 
 ### [Timing and pace](timing.md)
 
@@ -139,8 +141,11 @@ A take far from its actor's pitch counts as flagged (finding 30).
 - **Coverage of per-line references.** Snapping windows to pauses helps. Long
   lines hit OmniVoice's 20 s reference limit next to the voice's clips; using
   fewer clips needs a transcript per clip. The window check compares
-  transcripts as raw text, so kanji against kana counts as a difference, and it
-  only rejects gross mismatches; a kana-aware comparison could be stricter.
+  Japanese by its reading and asks the second recognizers before it rejects a
+  window (finding 31), but it only catches gross mismatches.
+- **Short windows.** A take from a window under two seconds follows the line but
+  sounds less like the character. Putting the voice's clips in front reverses
+  that (finding 32); which one sounds better in a scene needs a listener.
 - **A Japanese recogniser for captions.** `media.py subs` reads captions with
   a PaddleOCR model for Chinese that also reads kana. It confuses a kana with its
   katakana twin and garbles the odd rare kanji. A recogniser trained on

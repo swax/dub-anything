@@ -169,13 +169,26 @@ def keep_models():
         _kept = None
 
 
+def second_hearings(second, line):
+    """What each second recognizer heard where the line's window is: its texts for the
+    draft lines (audio.py second's, from the part's second.json) at least half inside."""
+    a, b = line["start"], line["end"]
+    inside = [
+        x["heard"]
+        for x in second
+        if min(b, x["end"]) - max(a, x["start"]) >= (x["end"] - x["start"]) / 2 and x["end"] > x["start"]
+    ]
+    return [" ".join(heard[name][0] for heard in inside if name in heard) for name in (inside[0] if inside else ())]
+
+
 def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
     """Whether each line's window can be its own reference, as (why, cut) per line.
     `why` says why it can't, or is None if it can: speech running on past the
     window's end (the reference would end mid-sound, which OmniVoice finishes at
     the start of the take), Whisper hearing something else than the line's
-    original words (crosstalk, another voice), or a voice nearer another of the
-    clip's characters. With `dips`, speech running on doesn't count where the voice dips
+    original words (crosstalk, another voice) where no second recognizer heard them
+    either (second_hearings: Whisper alone mishears many short windows), or a voice nearer
+    another of the clip's characters. With `dips`, speech running on doesn't count where the voice dips
     to near silence right at the end (end_dip); `cut` is then where the line's
     reference ends, instead of the window's end. With `cast_lines`, a voice is
     only nearer another character when the characters' cast centroids (their clips
@@ -241,6 +254,20 @@ def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
         review_path = core.bulk_of(work) / "refs" / "source-review.json"
         reviews = core.load_json(review_path, {})
         source_stat = (core.JOBS / job_id / "vocals.wav").stat()
+        second = core.load_json(work / "second.json", {}).get("lines", [])
+
+        def apart(line, heard):
+            """How far a hearing is from the line's words, by spelling or by reading, and both sides' numbers."""
+            (expected, wanted), (observed, numbers) = normalize(core.said(line, src)), normalize(heard)
+            err = cer(bare(expected), bare(observed))
+            if err > LINE_REF_CER and reading:
+                err = min(err, cer(bare(reading(expected)), bare(reading(observed))))
+            return err, wanted, numbers
+
+        def heard_right(line, heard):
+            err, wanted, numbers = apart(line, heard)
+            return err <= LINE_REF_CER and wanted == numbers
+
         for line, key in zip(lines, keys):
             if key in cache:
                 continue
@@ -262,14 +289,10 @@ def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
                     "source": {"job": job_id, "size": source_stat.st_size, "mtime_ns": source_stat.st_mtime_ns},
                     **speech_margins(found, len(x) / sr),
                 }
-                expected, expected_numbers = normalize(core.said(line, src))
-                observed, observed_numbers = normalize(heard)
-                err = cer(bare(expected), bare(observed))
-                if err > LINE_REF_CER and reading:
-                    err = min(err, cer(bare(reading(expected)), bare(reading(observed))))
+                err, expected_numbers, observed_numbers = apart(line, heard)
                 if expected_numbers != observed_numbers:
                     why = f"number differs: {expected_numbers} -> {observed_numbers}"
-                elif err > LINE_REF_CER:
+                elif err > LINE_REF_CER and not any(heard_right(line, h) for h in second_hearings(second, line)):
                     why = f"heard as '{heard}' ({err:.0%} off)"
                 elif b - a >= 0.6 and line.get("line_ref") != SURE:
                     e = embed(x)

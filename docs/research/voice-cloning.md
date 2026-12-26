@@ -146,3 +146,36 @@ recognition, timing, signal levels, listener preference and generation costs
 separate. A later production reference or wording change is a separate
 context, not an improvement to the frozen comparison. The alternate engine
 remains experimental while listening feedback is pending.
+
+<a id="finding-31"></a>
+## 31. Windows Whisper mishears
+
+**A second recognizer can vouch for a window.** In one film of about 780
+lines, 67 fell back to the character's clip only because Whisper heard
+other words in their windows, most of them under two seconds long.
+ReazonSpeech or SenseVoice had heard 37 of those lines right when the parts
+were drafted. A paired trial made three takes of each from its own window and
+three from the fallback, same English and settings. Both said the words about
+equally often (97% against 93% of takes; per line, 32 equal, 3 better and
+2 worse). The takes from the actor's window kept closer to the line's pitch
+(a median 1.9 semitones off, against 3.3) and sounded more like the line, but
+less like the character's voice overall, as every short window does. One in ten
+came out half an octave off, which QA's pitch check catches. So a window
+a second recognizer heard right now counts as clean. The 29 nobody
+heard right stay on the fallback: only 57% of their own-window takes
+came out nearest the right character, against 76% of the vouched ones.
+Decisions already in `refs/clean.json` stay as they are.
+
+<a id="finding-32"></a>
+## 32. The voice's clips before a short window
+
+**A shared prefix buys likeness on short lines and costs delivery.** On 59
+clean windows under two seconds in the same film, takes from the voice's
+clips followed by the window measured as close to the character as the
+fallback's (0.55 and 0.56, against 0.37 from the window alone, where the
+actor's own lines score 0.51). They lay between the two in pitch and in
+likeness to the line itself. They also misread 8% of the lines, as the
+fallback did, where the windows alone misread none; those lines' English had
+already been settled on takes from their windows, which favors them. A
+listener preferred source-only references before (finding 6), so the default
+stays; whether short lines are the exception is for the ear to decide.
