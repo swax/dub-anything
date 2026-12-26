@@ -125,4 +125,4 @@ def cmd_edit(args):
         core.save_text(path, text, newline="\n")
     print(f"{sum(map(len, parts.values()))} edits made in part{'s' * (len(parts) != 1)} {' '.join(parts)}")
     if folder == core.job_dir(args.slug):
-        print(f"next: scripts/dub.py write {' '.join(f'{args.slug}-{nn}' for nn in parts)}")
+        print(f"next: scripts/qa.py check {' '.join(f'{args.slug}-{nn}' for nn in parts)}")

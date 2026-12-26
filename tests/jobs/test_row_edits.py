@@ -99,10 +99,10 @@ class CommandTests(unittest.TestCase):
             cli.main()
         return out.getvalue()
 
-    def test_edits_every_part_and_names_the_ones_to_write(self):
+    def test_edits_every_part_and_names_the_ones_to_check(self):
         out = self.run_edit("05\n1 => ~ Hello!\n4.5 => ~ Hi!\n06\n1 =>\n")
         self.assertIn("3 edits made in parts 05 06", out)
-        self.assertIn("scripts/dub.py write show-05 show-06", out)
+        self.assertIn("scripts/qa.py check show-05 show-06", out)
         self.assertIn("| Hello!\n", self.rows("05").read_text(encoding="utf-8"))
         self.assertNotIn(b"\r", self.rows("05").read_bytes())
         self.assertNotIn("ただいま", self.rows("06").read_text(encoding="utf-8"))

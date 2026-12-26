@@ -121,7 +121,8 @@ American voice needs different wording. Add a `listen` note for every guess.
 Preview signs with `scripts/media.py signs <part> --preview`. For original audio,
 set `"lines": []` and still review the picture.
 
-**Checking a part before it renders:** `scripts/qa.py check <part>` runs the
+**Checking a part before it renders:** `scripts/qa.py check <part>` writes
+`script.json` when the part's [rows](../reference/script-format.md#a-script-as-rows) changed, then runs the
 structural check, `audio.py edges --apply`, `audio.py tails` and `qa.py fit` in each of the
 job's voices in one pass, and prints only what needs a look: `!` on what must
 be fixed (`OVER?`, `risk` on a window under 1 s, a broken script, `FAST`,

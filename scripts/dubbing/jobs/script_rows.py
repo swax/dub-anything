@@ -230,13 +230,51 @@ def stamps(script, text):
 
 
 def unwritten(part, script):
-    """What to fix when script.txt no longer says what script.json was written from: the rows
-    were changed and not written, or refused. Nothing otherwise, or without such rows."""
+    """What to fix when script.txt no longer says what script.json (None: there is none) was
+    written from: the rows were changed and not written, or refused. Nothing otherwise, or
+    without such rows."""
     text = core.read_text(core.part_dir(part) / "script.txt")
-    kept = script.get("rows", "").split(" ")
-    if text is None or len(kept) < 3 or kept[2] == text_stamp(text):
+    kept = ("" if script is None else script.get("rows", "")).split(" ")
+    if text is None or (script is not None and (len(kept) < 3 or kept[2] == text_stamp(text))):
         return []
     return [f"script.txt has changed since script.json was written from it: scripts/dub.py write {part}"]
+
+
+def write(part, force=False):
+    """Build a part's script.json from its rows. Returns it, or raises RowError and writes nothing."""
+    folder = core.part_dir(part)
+    rows, target = folder / "script.txt", folder / "script.json"
+    old, cast = core.load_json(target), load_voices()
+    if not rows.exists():
+        raise RowError(f"no {rows}")
+    text = rows.read_text(encoding="utf-8")
+    script = build(text, pair_of(part), cast)
+    if problems := directed_script.ready_problems(script, cast):
+        raise RowError("\n".join(problems))
+    was = (old or {}).get("rows", "").split(" ")
+    if old is not None and was[0] != stamp(old):
+        if not force:
+            raise RowError(
+                "script.json was edited by hand: --export turns it into rows, --force replaces it with these"
+            )
+        was = []
+    script["rows"] = stamps(script, text)
+    if was[1:2] == script["rows"].split(" ")[1:2]:
+        # Only the text in the picture changed: the dialogue stays as it was checked.
+        script = {**old, **{name: script.get(name) for name in ("signs", "subtitle_layout", "rows")}}
+        script = {name: value for name, value in script.items() if value is not None}
+    core.save_json(target, script)
+    return script
+
+
+def summary(script):
+    """What a script holds, in a line, and the voices it speaks in without a fallback in another."""
+    made = ", ".join(f"{len(script[name])} {name}" for name in LISTS.values() if script.get(name))
+    said = f"{made or 'original audio'}{' (still ready)' if script.get('ready') else ''}"
+    backed = script.get("render", {}).get("fallback_voices", {})
+    if bare := sorted({line["voice"] for line in script["lines"]} - set(backed)):
+        said += f"\n  no fallback voice in the cast for {', '.join(bare)}"
+    return said
 
 
 def rows_of(script, pair, cast):
@@ -374,42 +412,17 @@ def cmd_write(args):
                 print(f"## {part}: {len(draft['lines'])} lines drafted")
                 print(draft_rows(draft, core.load_json(folder / "second.json"), pair[0], *evidence(part)))
                 continue
-            cast = load_voices()
-            old = core.load_json(target)
             if args.export:
+                old = core.load_json(target)
                 if old is None:
                     raise RowError("no script.json")
                 if rows.exists() and not args.force:
                     raise RowError("script.txt exists: --force replaces it")
-                core.save_text(rows, rows_of(old, pair, cast))
+                core.save_text(rows, rows_of(old, pair, load_voices()))
                 print(f"{part}: wrote {rows}")
                 continue
-            if not rows.exists():
-                raise RowError(f"no {rows}")
-            text = rows.read_text(encoding="utf-8")
-            script = build(text, pair, cast)
-            if problems := directed_script.ready_problems(script, cast):
-                raise RowError("\n".join(problems))
-            was = (old or {}).get("rows", "").split(" ")
-            if old is not None and was[0] != stamp(old):
-                if not args.force:
-                    raise RowError(
-                        "script.json was edited by hand: --export turns it into rows, --force replaces it with these"
-                    )
-                was = []
-            script["rows"] = stamps(script, text)
-            if was[1:2] == script["rows"].split(" ")[1:2]:
-                # Only the text in the picture changed: the dialogue stays as it was checked.
-                script = {**old, **{name: script.get(name) for name in ("signs", "subtitle_layout", "rows")}}
-                script = {name: value for name, value in script.items() if value is not None}
-            core.save_json(target, script)
+            print(f"{part}: {summary(write(part, args.force))}")
         except RowError as error:
             failed = True
             print(f"{part}: not written\n  " + str(error).replace("\n", "\n  "))
-            continue
-        made = ", ".join(f"{len(script[name])} {name}" for name in LISTS.values() if script.get(name))
-        print(f"{part}: {made or 'original audio'}{' (still ready)' if script.get('ready') else ''}")
-        backed = script.get("render", {}).get("fallback_voices", {})
-        if bare := sorted({line["voice"] for line in script["lines"]} - set(backed)):
-            print(f"  no fallback voice in the cast for {', '.join(bare)}")
     raise SystemExit(1 if failed else 0)

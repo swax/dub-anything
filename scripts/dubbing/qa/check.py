@@ -5,8 +5,9 @@ Usage: scripts/qa.py check <part> [<part> ...] [--ready] [--all] [--dry-run]
 Run it after writing a part's script.json, instead of running audio.py edges --apply,
 audio.py tails and qa.py fit (in each of the job's voices) one at a time. For each part:
 
-  structure  what `dub_anything.py ready` would refuse, rows in script.txt that were never
-             written to script.json among it; nothing else runs until it's fixed
+  rows       script.json written from script.txt when its rows changed since (as `dub.py
+             write` does); nothing else runs until every row can be read
+  structure  what `dub_anything.py ready` would refuse; nothing else runs until it's fixed
   edges      audio.py edges --apply: the windows it moved (script.json is rewritten, so
              re-read the lines it names before editing them) and the edges it left alone
   echo       wet lines found by audio.py tails that have no "effect" yet
@@ -25,7 +26,7 @@ translation and strong disagreements between a draft voice match and the script.
 
 --ready marks each part ready when nothing must be fixed (as `dub_anything.py
 ready` does), so the run renders it: review the rest first. --dry-run leaves
-the windows as they are. Exit 0 when nothing must be fixed, 2 otherwise.
+the windows and script.json as they are. Exit 0 when nothing must be fixed, 2 otherwise.
 """
 
 import argparse
@@ -172,6 +173,19 @@ def check_voice(name, voice, show_all):
     return len(to_fix)
 
 
+def from_rows(name, script, apply):
+    """The part's script as its rows have it, written now when they changed since: the script,
+    a line on what was written and what is wrong with the rows."""
+    refused = script_rows.unwritten(name, script)
+    if refused and apply:
+        try:
+            script = script_rows.write(name)
+            return script, f"rows: script.json written, {script_rows.summary(script)}", []
+        except script_rows.RowError as error:
+            refused = str(error).splitlines()
+    return script, "", refused
+
+
 def check(name, apply=True, show_all=False):
     """Print one part's report; return how many things must be fixed, or None if it can't be checked."""
     work = part_dir(name)
@@ -179,6 +193,12 @@ def check(name, apply=True, show_all=False):
         print(f"== {name}: a voice's copy, made from {base_part(name)}'s script: check that part")
         return None
     seg, script = load_json(work / "segments.json"), load_json(work / "script.json")
+    script, written, refused = from_rows(name, script, apply)
+    if refused:
+        print(f"== {name}\nrows: {len(refused)} to fix")
+        for problem in refused:
+            print(f"! {problem}")
+        return len(refused)
     original = isinstance(script, dict) and script.get("lines") == []
     if script is None or (seg is None and not original):
         print(f"== {name}: {'not prepped' if seg is None else 'no script.json yet'}")
@@ -190,8 +210,7 @@ def check(name, apply=True, show_all=False):
     voice = render.get("voice", "actor") if isinstance(render, dict) else "actor"
     voices = [] if subs else job["voices"] if job else [voice]
     cast = None if subs else load_voices()
-    problems = script_rows.unwritten(name, script)
-    problems += directed_script.ready_problems(script, cast, american="american" in voices, actor="actor" in voices)
+    problems = directed_script.ready_problems(script, cast, american="american" in voices, actor="actor" in voices)
     if problems:
         print(f"== {name}\nstructure: {len(problems)} to fix")
         for problem in problems:
@@ -199,6 +218,8 @@ def check(name, apply=True, show_all=False):
         return len(problems)
     lines = script["lines"]
     print(f"== {name}: {len(lines)} lines; " + ("subtitles" if subs else ", ".join(voices)))
+    if written:
+        print(written)
     if original:
         print("  original audio: script structure checked")
         return 0

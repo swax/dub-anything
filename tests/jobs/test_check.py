@@ -228,6 +228,42 @@ class ReadyTests(unittest.TestCase):
         self.assertTrue(part.ready())
         self.assertIn("ready:", out)
 
+    def test_changed_rows_are_written_first(self):
+        part = Part(self, LINES)
+        part.script.unlink()
+        rows = part.work / "script.txt"
+        rows.write_text("1 2 speaker | Source. | Hello!\n", encoding="utf-8")
+        code, output = part.run("--ready")
+        self.assertEqual(code, 0)
+        self.assertIn("rows: script.json written, 1 lines", output)
+        self.assertTrue(part.ready())
+        code, output = part.run()
+        self.assertNotIn("rows:", output)  # nothing changed since
+        self.assertTrue(part.ready())
+
+        rows.write_text("1 2 speaker | Source. | Good morning!\n", encoding="utf-8")
+        code, output = part.run("--dry-run")
+        self.assertEqual(code, 2)
+        self.assertIn("! script.txt has changed since script.json was written", output)
+        part.run()
+        self.assertIn("Good morning!", part.script.read_text(encoding="utf-8"))
+        self.assertFalse(part.ready())
+
+    def test_rows_that_cannot_be_read_stop_the_check(self):
+        part = Part(self, LINES)
+        part.script.unlink()
+        rows = part.work / "script.txt"
+        rows.write_text("1 2 speaker | Source. | Hello!\n", encoding="utf-8")
+        part.run("--ready")
+        was = part.script.read_text(encoding="utf-8")
+        rows.write_text("1 2 speaker | Source. | Hello! | sped=1\n3 4 nobody | Source. | Hi!\n", encoding="utf-8")
+        code, output = part.run("--ready")
+        self.assertEqual(code, 2)
+        self.assertIn("rows: 2 to fix\n! row 1: unknown field 'sped'", output)
+        self.assertIn("! row 2: no voice 'nobody' in the cast", output)
+        self.assertEqual(part.script.read_text(encoding="utf-8"), was)
+        self.assertEqual(len(part.fit_calls), 1)  # the first run's
+
     def test_ready_waits_for_the_fixes(self):
         part = Part(self, LINES)
         code, _ = part.run("--ready", rows=[row(0, "OVER?")])

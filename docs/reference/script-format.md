@@ -35,9 +35,9 @@ included, and then writes nothing. `--draft` prints the machine draft in this
 form to translate. A `script.json` that wasn't built from rows, or was edited
 since, is left alone: `--export` turns it into rows first. A new script loses its
 `ready` mark until it is checked again, unless only `sign` or `layout` rows changed:
-the dialogue then stays as it was checked, with the windows `qa.py check` moved. Rows
-changed after the last write, or refused by it, stop `qa.py check` and the `ready`
-mark, so a part never renders an older wording than its rows.
+the dialogue then stays as it was checked, with the windows `qa.py check` moved.
+`qa.py check` writes changed rows itself before it checks them, and stops at rows it can't
+read, so a part is never marked ready with an older wording than its rows.
 
 ### Change rows in several parts
 
@@ -58,7 +58,7 @@ cap 61 =>
 one). Anything else replaces the row, by several with `//` between them or by none.
 A row that isn't there, that two rows start with, or that can't be read stops the
 whole list before a file changes. `--folder` is where `parts/NN/script.txt` are when
-you direct a rented box from another machine. Write and check the parts it names.
+you direct a rented box from another machine. Check the parts it names next.
 
 ## Spoken lines
 
