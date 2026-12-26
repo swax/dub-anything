@@ -62,6 +62,16 @@ hardware's are in [troubleshooting](troubleshooting.md).
   the voices when there is one (see `dips` under [Render](render.md)).
   A shared cut already 20 dB below the line's speech stays put even if a later
   frame is quieter. Repeated checks must not walk along a fading noise floor.
+- **English ahead of the lips = the window opened in the silence before the line.**
+  A take begins with its window. Whisper's times run early, and where the VAD found
+  no onset near them a draft line used to open in that silence, sometimes by a second
+  or more, most often on a short reply after a pause. `audio.py draft` now starts such a line
+  at its voice, and `qa.py check` notes each window whose voice starts 250 ms or more
+  after it opens, with the time to move it to. Move it, unless the speaker is off
+  screen and the English needs the time. `audio.py onsets <part> 71.5:74` lists where
+  the voice sounds between two times, to tell a soft first word from someone else's
+  sound. Look at the end of the window too: the later start leaves the English
+  less time, so shorten it or use the pause after the line.
   A quiet cut still does not identify the speaker: check short interruptions
   against source words and frames before extending either reference.
   Caption windows protect speech kept original: automatic moves stop before crossing them,

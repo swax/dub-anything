@@ -1,8 +1,15 @@
 """Compare each script window with where the original actor's voice actually is.
 
-Usage: scripts/audio.py onsets <name>   Voice activity = 20 ms frames of the separated vocals
-within 25 dB of the clip's loudest speech. Reports the active span found near
-each window, so windows can be snapped to real onsets.
+Usage: scripts/audio.py onsets <name>            each window against the voice near it
+       scripts/audio.py onsets <name> 71.5:74 ...   where the voice sounds in those seconds
+
+Voice activity = 20 ms frames of the separated vocals within 25 dB of the clip's
+loudest speech. Reports the active span found near each window, so windows can be
+snapped to real onsets.
+
+With times, it lists every stretch above -42 dB in them with its loudest frame:
+"72.67-72.89 (-22)". Use it to place a window by hand, or to see which of two
+sounds beside an edge is the line's.
 """
 
 import argparse
@@ -23,13 +30,46 @@ def active_frames(mono, sr):
     return power > np.percentile(power, 99) * 10 ** (-25 / 10)
 
 
+FLOOR_DB = -42.0  # the separated vocals between phrases, with what leaks into them, stay below this
+GAP = 0.08  # s: a shorter dip stays inside a stretch (a stop consonant)
+
+
+def stretches(mono, sr, a, b):
+    """Where the voice sounds in a..b (s): (start, end, loudest frame in dB)."""
+    hop = max(1, sr // 50)
+    first = int(max(0.0, a) * 50)
+    frames = mono[first * hop : int(b * 50) * hop]
+    frames = frames[: len(frames) // hop * hop].reshape(-1, hop)
+    db = 10 * np.log10(np.mean(frames.astype(np.float64) ** 2, axis=1) + 1e-12)
+    heard = np.flatnonzero(db > FLOOR_DB)
+    if not len(heard):
+        return []
+    return [
+        ((first + s[0]) / 50, (first + s[-1] + 1) / 50, float(db[s].max()))
+        for s in np.split(heard, np.flatnonzero(np.diff(heard) > GAP * 50) + 1)
+    ]
+
+
+def times(text):
+    a, b = (float(x) for x in text.split(":"))
+    return a, b
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("name")
+    parser.add_argument(
+        "times", nargs="*", type=times, metavar="a:b", help="list where the voice sounds in these seconds"
+    )
     args = parser.parse_args()
-    lines = core.load_json(core.part_dir(args.name) / "script.json")["lines"]
     audio, sr = sf.read(core.vocals_wav(args.name), dtype="float32")
     mono = audio.mean(axis=1) if audio.ndim > 1 else audio
+    if args.times:
+        for a, b in args.times:
+            found = " ".join(f"{s:.2f}-{e:.2f} ({db:.0f})" for s, e, db in stretches(mono, sr, a, b))
+            print(f"{a:.2f}:{b:.2f}  {found or 'no voice'}")
+        return
+    lines = core.load_json(core.part_dir(args.name) / "script.json")["lines"]
     active = active_frames(mono, sr)
 
     for i, line in enumerate(lines):

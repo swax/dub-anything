@@ -1,5 +1,6 @@
 """Find window edges that cut the actor mid-sound: starts that open after the
-actor has already started speaking, and ends that close before they stop.
+actor has already started speaking, and ends that close before they stop. Also
+find starts that open well before the actor speaks.
 
 Usage: scripts/audio.py edges <name> ... [--apply | --outside]   (after `dub.py prep`; works on script.json)
 
@@ -28,6 +29,12 @@ voice often still dips to near silence for a moment near the boundary, too brief
 for speech detection to call it a pause. When that dip (references.end_dip) isn't at the
 boundary, both windows move to it: it's where one line really ends and the next
 begins, and a per-line reference cut there ends cleanly.
+
+A take begins as its window opens, so a window that opens in the silence before
+the line puts the English ahead of the lips. When the voice is first heard WAIT or
+more after the start, a 'note' gives the time it begins. That move is left to the
+director: a voice off screen may start early, and the sound found can follow a
+first word too soft to count.
 
 Captions mark speech kept in the original audio. New moves cannot cross those
 windows, even when their English text is empty. Existing overlaps are left for
@@ -141,10 +148,37 @@ MIN_SHIFT, MAX_SHIFT, CUT_DB = 0.04, 0.15, -16.0
 MAX_SHIFT_SILENT = 0.40
 SEARCH = 0.45  # how far past an edge to look for where the voice begins or ends
 
+# English that starts this much (s) before the actor is seen to come ahead of the lips.
+WAIT = 0.25
+SOUND_DB = -24.0  # the voice is heard within this many dB of the line's level, a soft first word too
+BLIP, PAUSE = 0.08, 0.2  # s: a sound this short with this long a silence after it isn't where a line starts
+
+
+def voice_start(db, a, b, level):
+    """When the voice is first heard in a..b (s), or None: past a click or the end of
+    somebody else's sound."""
+    power = 10 ** (db[int(a * SR / HOP) : int(b * SR / HOP)] / 10)
+    if len(power) < 4:
+        return None
+    # In 20 ms steps, over a floor where the separated vocals only hold noise.
+    loud = np.convolve(power, np.ones(4) / 4, "valid") > 10 ** (max(level + SOUND_DB, -60.0) / 10)
+    heard = np.flatnonzero(loud)
+    for sound in np.split(heard, np.flatnonzero(np.diff(heard) >= PAUSE * SR / HOP) + 1):
+        if len(sound) >= BLIP * SR / HOP:
+            return a + float(sound[0]) * HOP / SR
+    return None
+
+
+def later_start(db, a, b, level):
+    """Where a window a..b (s) should open when it opens WAIT or more before its voice, else None."""
+    begins = voice_start(db, a, b, level)
+    return round(begins - 0.02, 2) if begins is not None and begins - a >= WAIT else None
+
 
 def analyse(name, apply=False, min_shift=0.015):
     """The edge moves for a part, written to script.json with `apply`: (moved
-    starts, tails at ends, shared boundaries) as (i, old, new, text[, cut, fix])."""
+    starts, tails at ends, shared boundaries) as (i, old, new, text[, cut, fix]).
+    A start that should be later has no cut."""
     path = part_dir(name) / "script.json"
     was = read_text(path)  # the script the moves are measured on: --apply writes over no other
     script = json.loads(was)
@@ -173,6 +207,8 @@ def analyse(name, apply=False, min_shift=0.015):
             moved.append((i, line["start"], round(onset, 2), line["text"], cut, fix))
             if apply and fix:
                 line["start"] = round(onset, 2)
+        elif onset is None and (later := later_start(db, line["start"], line["end"], level)):
+            moved.append((i, line["start"], later, line["text"], None, False))
         nxt = lines[i + 1]["start"] if i + 1 < len(lines) else line["end"] + 1
         if nxt - line["end"] <= 0.05:
             dip = end_dip(db, line["start"], line["end"])
@@ -228,6 +264,15 @@ def messages(moved, tails, joins):
     """What check prints for each edge, as (fix, text): the moves first, then what's left alone."""
     out = []
     for i, old, new, text, cut, fix in moved:
+        if cut is None:
+            out.append(
+                (
+                    False,
+                    f"  note L{i:02d} start {old:7.2f}    the voice starts {(new - old) * 1000:3.0f} ms later, "
+                    f"at {new:.2f}  {text[:40]}",
+                )
+            )
+            continue
         out.append(
             (
                 fix,

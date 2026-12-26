@@ -153,6 +153,22 @@ def snap(p, spans, duration):
     return p
 
 
+def true_start(db, start, end, floor_t):
+    """Where the voice of a phrase really starts. VAD misses soft onsets, and a window
+    that opens mid-sound chops the actor audibly (audio.py edges has the rule). Where it
+    found no onset near Whisper's early start, the phrase would open in the silence
+    before the line, up to a second or more ahead of the lips."""
+    level = edges.line_level(db, start, end)
+    onset, from_silence = edges.voiced_onset(db, start, max(floor_t, start - edges.SEARCH), level) or (None, False)
+    if onset is None:
+        return edges.later_start(db, start, end, level) or start
+    k = int(start * SR / edges.HOP)
+    limit = edges.MAX_SHIFT_SILENT if from_silence else edges.MAX_SHIFT
+    if edges.MIN_SHIFT <= start - onset <= limit and max(db[k - 2 : k]) - level >= edges.CUT_DB:
+        return round(onset, 2)
+    return start
+
+
 def without_repeated_words(phrases):
     """Drop single-word recoveries already heard at the same time in another pass.
 
@@ -328,21 +344,9 @@ def draft(name, cast, model, embed_once):
             elif found and lang == tgt:
                 # The target language stays a question for the director, not a verdict.
                 p["maybe"] = {"lang": lang, "said": " ".join(q["said"] for q in found)}
-    # Start windows at the true attack. VAD misses soft onsets, and a window
-    # that opens mid-sound chops the actor audibly (audio.py edges has the rule).
     db = edges.frames_db(audio)
     for i, p in enumerate(phrases):
-        floor_t = max(phrases[i - 1]["end"] if i else 0.0, p["start"] - edges.SEARCH)
-        level = edges.line_level(db, p["start"], p["end"])
-        onset, from_silence = edges.voiced_onset(db, p["start"], floor_t, level) or (None, False)
-        k = int(p["start"] * SR / edges.HOP)
-        limit = edges.MAX_SHIFT_SILENT if from_silence else edges.MAX_SHIFT
-        if (
-            onset is not None
-            and edges.MIN_SHIFT <= p["start"] - onset <= limit
-            and max(db[k - 2 : k]) - level >= edges.CUT_DB
-        ):
-            p["start"] = round(onset, 2)
+        p["start"] = true_start(db, p["start"], p["end"], phrases[i - 1]["end"] if i else 0.0)
     suggest(name, work, audio, phrases, spans, cast, embed_once)
 
 

@@ -112,6 +112,51 @@ class OriginalSpeechEdgesTests(unittest.TestCase):
         self.assertEqual(second_result["lines"], first_result["lines"])
 
 
+class EarlyWindowTests(unittest.TestCase):
+    """A take starts with its window, so one that opens in silence is ahead of the lips."""
+
+    def later(self, *sounds, window=(1.0, 3.0)):
+        audio = np.zeros(4 * edges.SR, dtype=np.float32)
+        for start, end, level in sounds:
+            audio[int(start * edges.SR) : int(end * edges.SR)] = level
+        db = edges.frames_db(audio)
+        return edges.later_start(db, *window, edges.line_level(db, *window))
+
+    def test_a_window_that_opens_in_silence_gets_the_time_the_voice_starts(self):
+        self.assertAlmostEqual(self.later((1.7, 2.6, 0.1)), 1.68, delta=0.02)
+
+    def test_a_voice_that_starts_with_its_window_is_left_alone(self):
+        self.assertIsNone(self.later((1.15, 2.6, 0.1)))
+        self.assertIsNone(self.later())
+
+    def test_a_soft_first_word_counts_and_a_click_does_not(self):
+        self.assertIsNone(self.later((1.02, 1.14, 0.012), (1.8, 2.6, 0.1)))
+        self.assertAlmostEqual(self.later((1.02, 1.05, 0.1), (1.8, 2.6, 0.1)), 1.78, delta=0.02)
+        # ... unless the line carries on from it.
+        self.assertIsNone(self.later((1.02, 1.05, 0.1), (1.12, 2.6, 0.1)))
+
+    def test_the_check_notes_it_and_moves_nothing(self):
+        audio = np.zeros(4 * edges.SR, dtype=np.float32)
+        audio[int(1.7 * edges.SR) : int(2.6 * edges.SR)] = 0.1
+        line = {"start": 1.0, "end": 2.7, "text": "What was it?"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "sample").mkdir()
+            (root / "sample" / "script.json").write_text(json.dumps({"lines": [line]}), encoding="utf-8")
+            (root / "sample" / "segments.json").write_text('{"job_id": "sample"}', encoding="utf-8")
+            with (
+                patch.object(core, "WORK", root),
+                patch.object(edges, "JOBS", root),
+                patch.object(edges, "decode_audio", return_value=audio),
+            ):
+                moved, ends, joins = edges.analyse("sample", apply=True)
+            kept = json.loads((root / "sample" / "script.json").read_text(encoding="utf-8"))
+        self.assertEqual(kept["lines"], [line])
+        ((fix, text),) = edges.messages(moved, ends, joins)
+        self.assertFalse(fix)
+        self.assertRegex(text, r"note L00 start +1\.00 +the voice starts 6[789]0 ms later, at 1\.6[789]  What was it")
+
+
 class OutsideTests(unittest.TestCase):
     """The original voice going on past a window, which stays audible beside the dub."""
 

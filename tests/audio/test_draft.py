@@ -35,6 +35,27 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(draft.without_repeated_words([first, second, third]), [first, second, third])
 
 
+class TrueStartTests(unittest.TestCase):
+    """Where a phrase starts, once Whisper's early times and the VAD have placed it."""
+
+    def start(self, *sounds, at=1.0, floor=0.0):
+        audio = np.zeros(4 * draft.SR, dtype=np.float32)
+        for start, end in sounds:
+            audio[int(start * draft.SR) : int(end * draft.SR)] = 0.1
+        return draft.true_start(draft.edges.frames_db(audio), at, 3.0, floor)
+
+    def test_an_attack_the_vad_missed_is_taken_in(self):
+        self.assertAlmostEqual(self.start((0.8, 2.5)), 0.78, delta=0.01)
+        self.assertEqual(self.start((0.8, 2.5), floor=0.99), 1.0)
+
+    def test_the_silence_before_a_line_is_left_out(self):
+        self.assertAlmostEqual(self.start((1.9, 2.5)), 1.88, delta=0.02)
+        self.assertEqual(self.start((1.1, 2.5)), 1.0)
+
+    def test_a_phrase_without_a_voice_stays_where_it_is(self):
+        self.assertEqual(self.start(), 1.0)
+
+
 class SavedDraftTests(unittest.TestCase):
     def suggest(self, phrases):
         with tempfile.TemporaryDirectory() as folder:
