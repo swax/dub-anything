@@ -5,6 +5,8 @@ Usage: scripts/media.py frames <out.jpg> <video> <seconds>[:label] ... [--cols 5
 
 One frame per time, stamped with the time and label, tiled into one image.
 Close-ups, visible speech and on-screen name captions help identify speakers.
+--crop x0,y0,x1,y1 (fractions of the picture, as a sign's box) shows only that
+area: whose mouth moves in a wide shot.
 
 --shots takes a frame from the middle of every shot, stamped with the time the shot
 starts: a part at a glance. Read beside the draft, a line belongs to the shot
@@ -68,7 +70,15 @@ def stamp_pil(frame_path, text):
         pass
 
 
-def extract(video, t, text, out, width, drawtext_ok):
+def cropped(box):
+    """--crop as an ffmpeg filter: 'x0,y0,x1,y1', fractions of the picture."""
+    x0, y0, x1, y1 = (float(v) for v in box.split(","))
+    if not (0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1):
+        raise ValueError(box)
+    return f"crop=iw*{x1 - x0:.4f}:ih*{y1 - y0:.4f}:iw*{x0:.4f}:ih*{y0:.4f},"
+
+
+def extract(video, t, text, out, width, drawtext_ok, crop=""):
     """One frame, scaled and stamped. False when the video has none at that time."""
     if drawtext_ok:
         esc_text = text.replace(":", "\\:").replace("'", "")
@@ -76,9 +86,9 @@ def extract(video, t, text, out, width, drawtext_ok):
             f"drawtext={'fontfile=' + FONT + ':' if FONT else ''}text='{esc_text}':x=4:y=4:fontsize=17"
             f":fontcolor=yellow:box=1:boxcolor=black"
         )
-        filters = f"scale={width}:-2,{draw}"
+        filters = f"{crop}scale={width}:-2,{draw}"
     else:
-        filters = f"scale={width}:-2"
+        filters = f"{crop}scale={width}:-2"
     result = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-ss", f"{t:g}", "-i", video, "-frames:v", "1",
                              "-vf", filters, str(out)], capture_output=True, text=True,
                             encoding="utf-8", errors="replace")  # fmt: skip
@@ -118,6 +128,7 @@ def main():
     ap.add_argument("--shots", action="store_true", help="a frame of every shot instead of the given times")
     ap.add_argument("--cols", type=int, help="frames in a row (default 5, or 7 with --shots)")
     ap.add_argument("--width", type=int, help="a frame's width in pixels (default 400, or 220 with --shots)")
+    ap.add_argument("--crop", type=cropped, metavar="X0,Y0,X1,Y1", help="show only this area (0-1)")
     args = ap.parse_args()
     if args.shots == bool(args.times):
         ap.error("give the times to picture, or --shots")
@@ -137,7 +148,7 @@ def main():
     with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
         tmp = pathlib.Path(folder)
         files = [tmp / f"{k:03d}.jpg" for k in range(len(wanted))]
-        there = pool.map(lambda w, f: extract(args.video, *w, f, width, drawtext_ok), wanted, files)
+        there = pool.map(lambda w, f: extract(args.video, *w, f, width, drawtext_ok, args.crop or ""), wanted, files)
         frames = [f for f, ok in zip(files, list(there)) if ok]
         if not frames:
             raise SystemExit("no frames")

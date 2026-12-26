@@ -85,7 +85,9 @@ class VideoTests(unittest.TestCase):
     def test_given_times_keep_working_and_neither_or_both_is_refused(self):
         sheet = self.run_frames(self.folder / "some.jpg", self.video, "0.5:Anna", "2.5", "--width", 100)
         self.assertEqual(self.size(sheet[0]), "500,76")
-        for args in ([], ["0.5", "--shots"]):
+        self.run_frames(self.folder / "part.jpg", self.video, "0.5", "--crop", "0.25,0,0.75,0.5", "--cols", 1)
+        self.assertEqual(self.size(self.folder / "part.jpg"), "400,300")
+        for args in ([], ["0.5", "--shots"], ["0.5", "--crop", "0.5,0,0.2,1"]):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 self.run_frames(self.folder / "no.jpg", self.video, *args)
 
