@@ -57,6 +57,12 @@ in a row can come out as an ordinary English word each time. Respell it by
 syllable for the voice (`"text": "Good morning, Miss Mah-eda."`) and keep the
 usual spelling in `subtitle`. Then check that the recognizer writes the name.
 
+Names read by English rules go wrong in two more ways. A first I can turn into
+"eye", mostly after "to", in one line and not in the next. A last -e can fall
+silent. Write `Eetoma` for Itoma and `Karaneh` for Karane. The recognizer often
+writes the right name over a wrong vowel, so take one odd hearing as a sign to
+compare both spellings in every voice that says the name.
+
 Four more ways a line goes wrong that rewording fixes, seen with an accented
 voice:
 
