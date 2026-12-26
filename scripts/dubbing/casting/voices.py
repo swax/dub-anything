@@ -277,7 +277,7 @@ def score(clip, ranges):
 
 def main():
     args = sys.argv[1:]
-    if args in (["-h"], ["--help"]):
+    if {"-h", "--help"} & set(args):  # before a command waits for the GPU
         print(__doc__)
         return
     cmd = args[0] if args else ""

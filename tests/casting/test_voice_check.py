@@ -49,6 +49,20 @@ class VoiceCheckTests(unittest.TestCase):
         self.assertIn("sample-03 6.00-9.00 (3.0 s)", text.getvalue())
         self.assertEqual(model.transcribe.call_args.args[0], new_audio)
 
+    def test_help_after_a_command_starts_nothing(self):
+        text = io.StringIO()
+        with (
+            patch.object(sys, "argv", ["cast.py voices", "check", "--help"]),
+            patch.object(voices, "check") as check,
+            patch.object(voices, "adopt_job") as adopt,
+            contextlib.redirect_stdout(text),
+        ):
+            voices.main()
+
+        check.assert_not_called()
+        adopt.assert_not_called()
+        self.assertIn("cast.py voices check <key>", text.getvalue())
+
 
 class BuildTests(unittest.TestCase):
     """cast.py voices build: a cast from a text file."""
