@@ -376,7 +376,8 @@ def uncovered(windows, spans, min_len=0.3):
     return gaps
 
 
-# What unscripted() takes for speech: more than SOURCE_VAD does, which leaves out a soft word by itself.
+# What unscripted() takes for speech: more than SOURCE_VAD does, which leaves out a soft word by itself
+# (docs/research/quality.md#finding-33).
 ANY_SPEECH = {"threshold": 0.4, "min_silence_duration_ms": 200, "speech_pad_ms": 0}
 UNDRAFTED = 0.4  # s of speech in no draft phrase that is worth a look: shorter is a breath or a click
 FAINT = -14.0  # dB beside the part's lines: a voice further down than this is a murmur in the background

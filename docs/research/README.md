@@ -54,6 +54,7 @@ The original finding numbers also identify experiments in the language notes and
 - [24. Observing QA decisions](quality.md#finding-24)
 - [28. Sharing separated stems](quality.md#finding-28)
 - [30. Takes in somebody else's pitch](quality.md#finding-30)
+- [33. Speech that no line covers](quality.md#finding-33)
 
 ## How the variants were compared
 

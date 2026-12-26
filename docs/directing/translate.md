@@ -77,7 +77,8 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
   earlier start or a caption. The ones a script misses are those the draft shows badly
   or not at all: a short reply in the middle of someone else's speech, a first word before a
   pause, a call from off screen, a phrase taken for another language or for
-  nonsense. On one film a third of the marked places held dialogue.
+  nonsense. On one film a third of the marked places held
+  dialogue ([finding 33](../research/quality.md#finding-33)).
 - **A question and its short answer can be drafted as one line.** A parent
   asks, a child says one word, and Whisper writes a single sentence. Read a
   draft line that names its own answer with that in mind, and compare the pitch

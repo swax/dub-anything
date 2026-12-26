@@ -180,3 +180,28 @@ more from both, a mother's line in a man's voice or a call an octave up.
   usual pitch it made fewer octave errors than pYIN and five variants of
   YIN on the same lines, and takes about 0.1 s for a line and its take, so
   `audio.py pitch` and `contour` no longer need librosa.
+
+<a id="finding-33"></a>
+## 33. Speech that no line covers
+
+**A directed script leaves words behind, and nobody notices them in the
+scripts.** One film's 32 dialogue parts were directed, rendered and passed QA
+with 31 pieces of dialogue in no line and no caption: replies of a word or
+two, first words before a pause, calls from off screen, and phrases the draft
+held as nonsense or in another language. QA listens to the lines there are, so it had
+nothing to say about them.
+- *What finds them.* Draft phrases that lie mostly outside every window, and
+  detected speech that no phrase covers. On the scripts as they were,
+  the check marked 104 places with `SAID?`, 35 of them dialogue, and listed 143
+  fainter or shorter ones on the line below. It missed two of the 31: a word right
+  against its window, and one spoken very softly.
+- *What marks a place.* Two recognizers agreeing on a real word, or 0.4 s of speech
+  the draft has no phrase for, no more than 14 dB below the part's
+  lines. A recognizer alone hears words in laughter and music. Grunts and
+  hums are agreed on as well, so a word needs three different letters, and a
+  kanji counts for two.
+- *A softer detector.* The detector that finds the edges of a window leaves out a
+  short word by itself. A threshold of 0.4 with pauses from 200 ms finds more of them.
+- *What it costs.* Under two seconds a part, with no GPU. The finished film still
+  shows about two marked places a part, mostly prayers, laughs and names called
+  out. All 73 were heard again, and two of them led to a better script.
