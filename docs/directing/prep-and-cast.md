@@ -252,7 +252,9 @@ line or setting the delivery of unsafe lines.
 Pick only clips bounded by real pauses. `scripts/cast.py voices spans <clip> a-b ...`
 shows the VAD's speech spans around each candidate (CPU, instant): if one runs
 across the boundary into another speaker's line, skip that clip.
-`scripts/cast.py voices add <key> <clip> '<clips>' '<ref_text>'` writes the entry and
+`scripts/cast.py voices build <file>` builds every voice a text file lists, a row a
+voice, fallbacks included, and leaves out one whose clip cuts into speech.
+`scripts/cast.py voices add <key> <clip> '<clips>' '<ref_text>'` writes one entry and
 builds the joined reference, and `scripts/cast.py voices check <key>` transcribes it
 clip by clip. For anyone with less than 3 s of clean speech (walk-ons, a single
 whisper), or for a line that's a name, keep the original audio and put the

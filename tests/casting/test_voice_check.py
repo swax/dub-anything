@@ -46,3 +46,58 @@ class VoiceCheckTests(unittest.TestCase):
         self.assertIn("ref_text: current", text.getvalue())
         self.assertIn("sample-03 6.00-9.00 (3.0 s)", text.getvalue())
         self.assertEqual(model.transcribe.call_args.args[0], new_audio)
+
+
+class BuildTests(unittest.TestCase):
+    """cast.py voices build: a cast from a text file."""
+
+    ROWS = """
+# the neighbours
+anna | sample-01 1.0-4.0 6-8; sample-02 2-3.5 | 一つ。二つ。三つ。
+anna_fb | sample-01 6-8 | 二つ。 | fallback-of=anna
+ben | sample-02 5-7 | 切れた。
+cleo | sample-02 5-7 | 切れてない。 | sure
+"""
+    SPEECH = {"sample-01": [(1.0, 3.9), (6.0, 7.9)], "sample-02": [(2.0, 3.4), (4.0, 6.5)]}
+
+    def build(self, rows, cast, replace=False):
+        def update(change):
+            return change(cast)
+
+        with (
+            patch.object(voices, "speech", side_effect=self.SPEECH.get),
+            patch.object(voices, "load_voices", side_effect=lambda: dict(cast)),
+            patch.object(voices, "update_voices", side_effect=update),
+            patch.object(voices, "voice_wav", return_value="x.wav"),
+            patch.object(voices, "script_files", return_value=[]),
+            contextlib.redirect_stdout(io.StringIO()) as printed,
+        ):
+            done = voices.build(voices.listed(rows), replace)
+        return done, printed.getvalue()
+
+    def test_builds_the_listed_voices_and_leaves_out_a_cut_one(self):
+        cast = {}
+        done, said = self.build(self.ROWS, cast)
+        self.assertFalse(done)
+        self.assertEqual(sorted(cast), ["anna", "anna_fb", "cleo"])
+        self.assertEqual(cast["anna"]["from"], "sample-01")
+        self.assertEqual(cast["anna"]["clips"], [[1.0, 4.0], [6.0, 8.0], ["sample-02", 2.0, 3.5]])
+        self.assertEqual((cast["anna_fb"]["register_of"], cast["anna_fb"]["register"]), ("anna", "conversation"))
+        self.assertIn("sample-02 5.00-7.00 cuts into speech: 4.00-6.50", said)
+
+    def test_built_again_it_only_adds_what_is_new(self):
+        cast = {}
+        self.build(self.ROWS, cast)
+        done, said = self.build(self.ROWS.replace("ben | sample-02 5-7", "ben | sample-02 3.7-7"), cast)
+        self.assertTrue(done)
+        self.assertEqual(said.count("s of clips"), 1)  # ben alone
+        changed = self.ROWS.replace("6-8 | 二つ", "6-7.95 | 二つ")
+        self.assertIn("anna_fb exists already", self.build(changed, cast)[1])
+        self.assertEqual(cast["anna_fb"]["clips"], [[6.0, 8.0]])
+        self.build(changed, cast, replace=True)
+        self.assertEqual(cast["anna_fb"]["clips"], [[6.0, 7.95]])
+
+    def test_every_unreadable_row_is_named(self):
+        with self.assertRaises(SystemExit) as stop:
+            voices.listed("anna | sample-01 4-1 | text\nben | sample-01 1-2\ncleo | sample-01 1-2 | text | odd\n")
+        self.assertEqual([m.split(":")[0] for m in str(stop.exception).splitlines()], ["row 1", "row 2", "row 3"])
