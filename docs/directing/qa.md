@@ -80,9 +80,11 @@ older final jobs without these receipts stay unchanged until reopened or revised
     semitones or more from both the actor's line and the actor's usual pitch
     ([finding 30](../research/quality.md#finding-30)). It gets up to
     two fresh takes, the second from the voice's own clips if the first two came
-    from the actor's line. When they fail too, look at the reference: a clip of excited
-    speech pulls every take made from it along. An actor putting on a voice
-    can trip it too; leave those to the listener
+    from the actor's line. When they fail too, reword the line: a musing "I
+    wonder" is often murmured low from any clip and a one-word exclamation shouted
+    high, where a direct question or a full stop comes out at the usual pitch. If other lines on the
+    same clip go the same way, it's the clip: excited speech pulls every take made
+    from it along. An actor putting on a voice can trip it too; leave those to the listener
 
   Numbers, units, contractions and "Dr." are normalized, so formatting doesn't
   count as a failure. In an English hearing, a price like `¥50` is read as
