@@ -45,16 +45,19 @@ from dubbing.core import JOBS, adopt_job, langs, load_json, part_dir, script_fil
 SR = 16000
 
 
-def spans(clip, ranges):
+def speech(clip):
+    """Where the VAD hears speech in a clip's separated vocals: (start, end) pairs in seconds."""
     from faster_whisper.audio import decode_audio
     from faster_whisper.vad import VadOptions, get_speech_timestamps
 
     seg = load_json(part_dir(clip) / "segments.json")
     audio = decode_audio(str(JOBS / seg["job_id"] / "vocals.wav"), sampling_rate=SR)
-    found = [
-        (s["start"] / SR, s["end"] / SR)
-        for s in get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=120, speech_pad_ms=30))
-    ]
+    options = VadOptions(min_silence_duration_ms=120, speech_pad_ms=30)
+    return [(s["start"] / SR, s["end"] / SR) for s in get_speech_timestamps(audio, options)]
+
+
+def spans(clip, ranges):
+    found = speech(clip)
     for rng in ranges:
         a, b = (float(x) for x in rng.split("-"))
         near = [(s, e) for s, e in found if e > a - 1.5 and s < b + 1.5]

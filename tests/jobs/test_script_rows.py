@@ -129,6 +129,24 @@ class DraftTests(unittest.TestCase):
             ],
         )
 
+    def test_draft_shows_pauses_shots_and_speech_no_line_holds(self):
+        draft = {"lines": [
+            {"start": 1.0, "end": 4.0, "ja": "ただいま おかえり"},
+            {"start": 6.0, "end": 7.0, "ja": "どうだい"},
+        ]}  # fmt: skip
+        spans = [(1.0, 1.9), (2.05, 2.4), (2.9, 4.05), (4.6, 5.2), (5.5, 5.6), (6.0, 7.0), (8.0, 9.5)]
+        self.assertEqual(
+            script_rows.draft_rows(draft, None, "ja", spans, [0.0, 2.62, 4.02, 6.95, 8.4]).splitlines(),
+            [
+                "1 4 ? | ただいま おかえり | ",
+                "#   speech 1.00-2.40, 2.90-4.05  shot 0.0, 2.6",
+                "#   speech 4.60-5.20 is in no line  shot 4.0",
+                "6 7 ? | どうだい | ",
+                "#   shot 4.0",
+                "#   speech 8.00-9.50 is in no line  shot 7.0, 8.4",
+            ],
+        )
+
 
 class CommandTests(unittest.TestCase):
     def setUp(self):
