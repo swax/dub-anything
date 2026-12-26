@@ -39,7 +39,9 @@ something other than the line's `ja` (crosstalk), or if the voice is nearer
 another character. With `cast_lines` (the `render` block's fourth switch) that
 last test needs two votes: the line must be nearer another voice's reference
 *and* nearer another character's cast centroid (its clips plus up to 30 lines
-cast to it in the show's other parts, as `audio.py draft` scores them). A short
+cast to it in the show's other parts, as `audio.py draft` scores them; each part keeps
+its lines' embeddings in `refs/vectors.json`, so later checks don't compute them
+again). A short
 reference can miss most of a character's range: in one anime whose young voices
 all scored about 0.5 against each other, the references alone sent 45% of the
 lines to their fallback, a whole confession included ("nearer" a girl who had

@@ -16,15 +16,18 @@ from dubbing.core import (
     VOICE_SUFFIX,
     base_part,
     borrowed_casts,
+    bulk_of,
     job_of,
     load_json,
     part_dir,
     script_files,
+    update_json,
     voices_dir,
 )
 from dubbing.runtime.gpulock import hold_gpu
 
 SR = 16000
+MODEL = "wespeaker-voxceleb-resnet34-LM"
 
 PYANNOTE_TORCHAUDIO = ("AudioMetaData", "info", "list_audio_backends")
 
@@ -78,18 +81,14 @@ def embedder():
     torch.serialization.add_safe_globals([torch.torch_version.TorchVersion, Problem, Resolution, Specifications])
     ckpt = []
     for base in (HF_CACHE, str(pathlib.Path.home() / ".cache" / "huggingface" / "hub")):
-        ckpt = glob.glob(
-            os.path.join(
-                base, "models--pyannote--wespeaker-voxceleb-resnet34-LM", "snapshots", "*", "pytorch_model.bin"
-            )
-        )
+        ckpt = glob.glob(os.path.join(base, f"models--pyannote--{MODEL}", "snapshots", "*", "pytorch_model.bin"))
         if ckpt:
             break
     if not ckpt:
         try:
             from huggingface_hub import snapshot_download
 
-            p = snapshot_download("pyannote/wespeaker-voxceleb-resnet34-LM")
+            p = snapshot_download(f"pyannote/{MODEL}")
             ckpt = glob.glob(os.path.join(p, "pytorch_model.bin"))
         except Exception:
             pass
@@ -128,6 +127,49 @@ def cached_embedder(embed, limit=1024):
     return cached
 
 
+class PartVectors:
+    """The embeddings of spans of one part's separated voices, kept in its
+    refs/vectors.json for as long as those voices stay the same. Every check, draft and
+    render compares its part with the lines of all the others: decoding those each time
+    took a feature's checks longer than anything else, with the GPU held."""
+
+    def __init__(self, embed, name):
+        self.embed, self.audio, self.new = embed, None, {}
+        seg = load_json(part_dir(name) / "segments.json")
+        self.wav = JOBS / seg["job_id"] / "vocals.wav" if seg else None
+        if not self.wav or not self.wav.exists():
+            self.wav = None
+            return
+        stat = self.wav.stat()
+        self.path = bulk_of(part_dir(name)) / "refs" / "vectors.json"
+        self.source = {"model": MODEL, "job": seg["job_id"], "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
+        self.kept = self.spans(load_json(self.path))
+
+    def spans(self, stored):
+        return stored["spans"] if stored and stored.get("source") == self.source else {}
+
+    def of(self, start, end):
+        """The embedding from start to end (seconds), or None without separated voices."""
+        if self.wav is None:
+            return None
+        key = f"{start:.3f}-{end:.3f}"
+        if key not in self.kept:
+            if self.audio is None:
+                from faster_whisper.audio import decode_audio
+
+                self.audio = decode_audio(str(self.wav), sampling_rate=SR)
+            vector = self.embed(self.audio[int(start * SR) : int(end * SR)])
+            self.kept[key] = self.new[key] = [round(float(x), 6) for x in vector]
+        return np.array(self.kept[key], dtype=np.float32)
+
+    def save(self):
+        if self.new:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            # Another tool may have added its own meanwhile.
+            merged = lambda stored: {"source": self.source, "spans": {**self.spans(stored), **self.new}}  # noqa: E731
+            update_json(self.path, merged, indent=None)
+
+
 def cast_centroids(embed, keys, exclude=None, per_voice=30):
     """Mean embedding per cast voice, from its reference clips plus every line
     already cast to it in other clips' script.json. The directed parts of a show
@@ -136,15 +178,15 @@ def cast_centroids(embed, keys, exclude=None, per_voice=30):
     character."""
     from faster_whisper.audio import decode_audio
 
-    voices, audio, samples = load_voices(), {}, {}
+    voices, parts, samples = load_voices(), {}, {}
     base = {k: s.get("register_of", k) for k, s in voices.items()}
 
-    def vocals(clip):
-        if clip not in audio:
-            seg = load_json(part_dir(clip) / "segments.json")
-            wav = JOBS / seg["job_id"] / "vocals.wav" if seg else None
-            audio[clip] = decode_audio(str(wav), sampling_rate=SR) if wav and wav.exists() else None
-        return audio[clip]
+    def vector(clip, start, end):
+        if isinstance(clip, np.ndarray):
+            return embed(clip)
+        if clip not in parts:
+            parts[clip] = PartVectors(embed, clip)
+        return parts[clip].of(start, end)
 
     wanted = [k for k in voices if base[k] == k and (not keys or k in keys)]
     borrowing = borrowed_casts()
@@ -158,8 +200,8 @@ def cast_centroids(embed, keys, exclude=None, per_voice=30):
         if borrowing:
             ref = voice_path(key)
             if ref.parent != voices_dir() and ref.is_file():
-                audio[ref] = decode_audio(str(ref), sampling_rate=SR)
-                items.append((ref, 0, len(audio[ref]) / SR))
+                recording = decode_audio(str(ref), sampling_rate=SR)
+                items.append((recording, 0, len(recording) / SR))
                 continue
         items.extend(voice_clips(spec))
     for name, script in script_files():
@@ -178,15 +220,15 @@ def cast_centroids(embed, keys, exclude=None, per_voice=30):
                 samples.setdefault(who, []).append((name, line["start"], line["end"]))
     cents = {}
     for key, items in samples.items():
-        vecs = [
-            embed(vocals(clip)[int(a * SR) : int(b * SR)])
-            for clip, a, b in sorted(items, key=lambda s: s[1] - s[2])[:per_voice]
-            if vocals(clip) is not None and b - a >= 0.5
-        ]
+        longest = sorted(items, key=lambda s: s[1] - s[2])[:per_voice]
+        vecs = [vector(clip, a, b) for clip, a, b in longest if b - a >= 0.5]
+        vecs = [v for v in vecs if v is not None]
         if vecs:
             c = np.mean(vecs, axis=0)
             cents[key] = c / np.linalg.norm(c)
             cast_centroids.counts[key] = len(vecs)
+    for part in parts.values():
+        part.save()
     return cents
 
 

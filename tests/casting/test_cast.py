@@ -39,6 +39,59 @@ class BatchEmbeddingTests(unittest.TestCase):
         self.assertEqual(len(calls), 5)
 
 
+class PartVectorTests(unittest.TestCase):
+    """The lines of a show's other parts are embedded once, not again for every check."""
+
+    def setUp(self):
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.wav = self.root / "voicestudio" / "abc" / "vocals.wav"
+        self.wav.parent.mkdir(parents=True)
+        self.wav.write_bytes(b"voices")
+        self.part = self.root / "scene-02"
+        core.save_json(self.part / "segments.json", {"job_id": "abc"})
+        self.direct((1.0, 2.5), (3.0, 5.0))
+        self.embedded = []
+        for patched in (
+            patch.object(cast.embeddings, "JOBS", self.root / "voicestudio"),
+            patch.object(cast.embeddings, "part_dir", side_effect=lambda name: self.root / name),
+            patch.object(cast.embeddings, "load_voices", return_value={"hero": {}}),
+            patch.object(cast.embeddings, "borrowed_casts", return_value={}),
+            patch.object(cast.embeddings, "script_files", return_value=[("scene-02", self.part / "script.json")]),
+        ):
+            self.enterContext(patched)
+        audio = np.arange(6 * cast.embeddings.SR, dtype=np.float32)
+        self.decode = self.enterContext(patch("faster_whisper.audio.decode_audio", return_value=audio))
+
+    def direct(self, *windows):
+        lines = [{"voice": "hero", "start": a, "end": b} for a, b in windows]
+        core.save_json(self.part / "script.json", {"lines": lines})
+
+    def centroid(self):
+        def embed(samples):
+            self.embedded.append((samples[0] / cast.embeddings.SR, len(samples) / cast.embeddings.SR))
+            return np.array([len(samples), samples[0]]) / np.hypot(len(samples), samples[0])
+
+        return cast.embeddings.cast_centroids(embed, {"hero"}, exclude="scene-01")["hero"]
+
+    def test_a_second_check_decodes_and_embeds_nothing(self):
+        first = self.centroid()
+        self.assertEqual(self.embedded, [(3.0, 2.0), (1.0, 1.5)])
+        np.testing.assert_allclose(self.centroid(), first, atol=1e-5)
+        self.assertEqual((self.decode.call_count, len(self.embedded)), (1, 2))
+
+    def test_only_a_moved_window_is_embedded_again(self):
+        self.centroid()
+        self.direct((1.0, 2.5), (3.25, 5.0))
+        self.centroid()
+        self.assertEqual(self.embedded[2:], [(3.25, 1.75)])
+
+    def test_voices_separated_again_are_heard_again(self):
+        self.centroid()
+        self.wav.write_bytes(b"other voices")
+        self.centroid()
+        self.assertEqual(self.embedded[2:], self.embedded[:2])
+
+
 class CastJobSelectionTests(unittest.TestCase):
     def test_incomplete_neighbor_script_does_not_interrupt_speaker_suggestions(self):
         with tempfile.TemporaryDirectory() as directory:
