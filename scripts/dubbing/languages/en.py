@@ -122,6 +122,7 @@ COLLOQUIAL = {
     "kinda": "kind of",
     "sorta": "sort of",
     "dunno": "do not know",
+    "alright": "all right",
 }
 
 

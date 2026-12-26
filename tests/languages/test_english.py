@@ -64,6 +64,7 @@ class EnglishHearings(unittest.TestCase):
 
     def test_spelling_of_an_exclamation(self):
         self.assertEqual(en.compare("Damn it, come on!", "Dammit, come on!"), ([], 1.0))
+        self.assertEqual(en.compare("All right, I will.", "Alright, I will."), ([], 1.0))
         self.assertTrue(en.compare("Damn it!", "Dammit, no!")[0])
 
 
