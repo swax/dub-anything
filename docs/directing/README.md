@@ -127,7 +127,7 @@ set `"lines": []` and still review the picture.
 structural check, `audio.py edges --apply`, `audio.py tails` and `qa.py fit` in each of the
 job's voices in one pass, and prints only what needs a look: `!` on what must
 be fixed (`OVER?`, `risk` on a window under 1 s, a window that runs past the part's end, a broken script, `FAST`,
-`LONG` and `SPLIT?` in subtitles), the rest to review (`SHORT?`, `LEFT?`, edges left alone, wet
+`LONG` and `SPLIT?` in subtitles), the rest to review (`SHORT?`, `LEFT?`, `SAID?`, edges left alone, wet
 lines, the lines falling back to the character's reference and why). It
 rewrites any windows moved by `audio.py edges`, so re-read those lines before editing them.
 Fix, run it again, and `scripts/qa.py check <part> --ready` marks the part ready

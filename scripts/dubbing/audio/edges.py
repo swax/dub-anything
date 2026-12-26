@@ -50,18 +50,21 @@ on past a window's edge for 100 ms or more: speech the dub leaves in Japanese (o
 the source's language), or a window that ends early. It starts looking up to 50 ms
 from the edge, so it also finds a voice that pauses there for a moment, and it
 stops at the neighbouring windows and captions. Each comes with how loud the voice
-gets beside the line and where it begins or stops. It changes nothing. qa.py check
-prints the same places as LEFT? while a part is written; run this over the film's
+gets beside the line and where it begins or stops. It also lists speech in no line
+and no caption at all (SAID?, from unscripted()). It changes nothing. qa.py check
+prints the same places while a part is written; run this over the film's
 finished parts, before their VoiceStudio folders are deleted.
 """
 
 import argparse
 import json
+from difflib import SequenceMatcher
 
 import numpy as np
 
-from dubbing.casting.references import DIP_DB, end_dip
-from dubbing.core import JOBS, load_json, part_dir, read_text, save_text_unchanged, vocals_wav
+from dubbing.casting.references import DIP_DB, bare, end_dip
+from dubbing.core import JOBS, langs, load_json, part_dir, read_text, save_text_unchanged, vocals_wav
+from dubbing.rendering.lengths import speech_spans
 
 # Load the job cache settings before faster-whisper imports huggingface_hub.
 from faster_whisper.audio import decode_audio
@@ -357,9 +360,101 @@ def outside(script, audio):
     return rows
 
 
+def uncovered(windows, spans, min_len=0.3):
+    """The stretches of speech `spans` that no window holds (windows in time order)."""
+    gaps = []
+    for a, b in spans:
+        cur = a
+        for w in windows:
+            if w["end"] <= cur or w["start"] >= b:
+                continue
+            if w["start"] - cur >= min_len:
+                gaps.append((cur, w["start"]))
+            cur = max(cur, w["end"])
+        if b - cur >= min_len:
+            gaps.append((cur, b))
+    return gaps
+
+
+# What unscripted() takes for speech: more than SOURCE_VAD does, which leaves out a soft word by itself.
+ANY_SPEECH = {"threshold": 0.4, "min_silence_duration_ms": 200, "speech_pad_ms": 0}
+UNDRAFTED = 0.4  # s of speech in no draft phrase that is worth a look: shorter is a breath or a click
+FAINT = -14.0  # dB beside the part's lines: a voice further down than this is a murmur in the background
+
+
+def is_word(text):
+    """Whether a hearing is more than a hum or a grunt (うん, はい, "oh"): three different letters,
+    where a kanji or a Korean syllable counts for two."""
+    return sum(2 if "\u3400" <= c <= "\u9fff" or "\uac00" <= c <= "\ud7a3" else 1 for c in set(bare(text))) >= 3
+
+
+def unscripted(script, audio, spans, draft=None, second=None, pair=("ja", "en"), beside=()):
+    """Speech in no line and no caption: [{"start", "end", "db", "heard", "said"}], in time order.
+
+    `spans` is where speech was detected. The draft's phrases hold words too short or soft for
+    the detector, too, with what the second recognizers heard (`second`). "heard" has every
+    text there is, Whisper's first, and "said" marks the places to listen to: words that two
+    recognizers agree on, or speech the draft holds no phrase for. `beside` is what outside()
+    found, which is listed with its line."""
+    source, target = pair
+    lines, cues = script["lines"], script["lines"] + script.get("captions", [])
+    taken = [(c["start"], c["end"]) for c in cues]
+    taken += [(at - ms / 1000, at) if edge == "start" else (at, at + ms / 1000) for _, edge, at, ms, *_ in beside]
+    db = frames_db(audio)
+    usual = float(np.median([line_level(db, l["start"], l["end"]) for l in lines]))
+    opinions = {(o["start"], o["end"]): o for o in (second or {}).get("lines", [])}
+    seconds = lambda pieces: sum(b - a for a, b in pieces)  # noqa: E731
+    rows = []
+
+    def left(speech, shortest):
+        return uncovered([{"start": a, "end": b} for a, b in sorted(taken)], speech, shortest)
+
+    def add(pieces, heard, said):
+        level = max(line_level(db, a, b) for a, b in pieces) - usual
+        rows.append(
+            {"start": pieces[0][0], "end": pieces[-1][1], "db": level, "heard": heard, "said": said and level >= FAINT}
+        )
+
+    for phrase in (draft or {}).get("lines", []):
+        a, b = phrase["start"], phrase["end"]
+        if phrase.get("lang") == target:
+            taken.append((a, b))  # understood as it is
+            continue
+        speech = [(max(a, s), min(b, e)) for s, e in spans if s < b and e > a] or [(a, b)]
+        out = left(speech, 0.02)
+        if not out or seconds(out) < seconds(speech) / 2:
+            continue
+        text = phrase.get(source, "")
+        # A phrase drafted across a pause: its words can all be in the line at one end of it.
+        near = "".join(c.get(source, "") for c in cues if c["start"] < b and c["end"] > a)
+        if near and SequenceMatcher(None, bare(text), bare(near)).ratio() >= 0.6:
+            continue
+        opinion = opinions.get((a, b))
+        if opinion and opinion.get(source) == text:
+            others = [heard for heard, _ in opinion["heard"].values()]
+            agreed = opinion["flag"] or any(apart <= 0.5 for _, apart in opinion["heard"].values())
+        else:
+            others, agreed = [], not phrase.get("suspect")
+        # Where the other two outvote Whisper, its own text is a mishearing.
+        words = others if opinion and opinion["flag"] else [text]
+        add(out, [text, *others], agreed and any(map(is_word, words)))
+        taken.append((a, b))
+    for a, b in left(spans, UNDRAFTED):
+        add([(a, b)], [], True)
+    return sorted(rows, key=lambda r: r["start"])
+
+
 def vocals(name):
     """A part's separated voices, as the checks here read them."""
     return decode_audio(str(vocals_wav(name)), sampling_rate=SR)
+
+
+def left_outside(name, script):
+    """What a part's dub leaves of the original voice: outside()'s rows and unscripted()'s."""
+    audio, folder = vocals(name), part_dir(name)
+    beside = outside(script, audio)
+    drafted = [load_json(folder / f) for f in ("draft.json", "second.json")]
+    return beside, unscripted(script, audio, speech_spans(vocals_wav(name), ANY_SPEECH), *drafted, langs(name), beside)
 
 
 def outside_text(script, row):
@@ -371,16 +466,37 @@ def outside_text(script, row):
     )
 
 
+def unscripted_text(row):
+    heard = " | ".join(row["heard"]) if row["heard"] else "not in the draft"
+    return f"{row['start']:7.2f}-{row['end']:7.2f}  in no line, {row['db']:+.0f} dB  {heard}"
+
+
+def hear_again(name, rows):
+    """A part's name and stretches, as audio.py second takes them."""
+    return " ".join([name, *(f"{r['start']:.2f}:{r['end']:.2f}" for r in rows)])
+
+
 def print_outside(names):
-    count = 0
+    past, said, again = 0, 0, []
     for name in names:
         script = load_json(part_dir(name) / "script.json")
         if not script["lines"]:
             continue
-        for row in outside(script, vocals(name)):
-            count += 1
+        beside, alone = left_outside(name, script)
+        alone = [r for r in alone if r["said"]]
+        past, said = past + len(beside), said + len(alone)
+        for row in beside:
             print(f"  {name} {outside_text(script, row)}")
-    print(f"{count} places where the original voice goes on outside a window. Nothing was changed.")
+        for row in alone:
+            print(f"  {name} SAID? {unscripted_text(row)}")
+        if alone:
+            again.append(hear_again(name, alone))
+    if again:
+        print(f"hear those again: scripts/audio.py second {' '.join(again)}")
+    print(
+        f"{past} places where the original voice goes on past a window, {said} where it speaks in no line or caption. "
+        "Nothing was changed."
+    )
 
 
 def check(name, apply=False, min_shift=0.015):

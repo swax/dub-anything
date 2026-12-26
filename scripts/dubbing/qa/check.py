@@ -11,6 +11,8 @@ audio.py tails and qa.py fit (in each of the job's voices) one at a time. For ea
   edges      audio.py edges --apply: the windows it moved (script.json is rewritten, so
              re-read the lines it names before editing them) and the edges it left alone;
              LEFT? is 100 ms or more of the original voice, still heard past a window
+  unscripted SAID? is speech in no line or caption that two recognizers agree on or the
+             draft has no phrase for; the shorter, fainter or doubtful ones are on one line
   echo       wet lines found by audio.py tails that have no "effect" yet
   <voice>    qa.py fit in each of the job's voices: flagged lines, each with the reason
              it falls back to the character's reference, and references whose pace or
@@ -21,9 +23,9 @@ A part to subtitle gets its structure and reading speed only.
 Lines marked "!" must be fixed before rendering: structural problems, OVER and
 OVER?, "risk" on a window under 1 s (short English is stretched past what fill
 can recover), and in subtitles FAST, LONG and SPLIT?. The rest are to review, not to
-pad: SHORT?, LEFT?, risk, edges left alone, wet lines, fallbacks, reference reviews.
-Only what needs a look is printed. --all also lists possible gaps in the
-translation and strong disagreements between a draft voice match and the script.
+pad: SHORT?, LEFT?, SAID?, risk, edges left alone, wet lines, fallbacks, reference reviews.
+Only what needs a look is printed. --all also lists strong disagreements between a
+draft voice match and the script.
 
 --ready marks each part ready when nothing must be fixed (as `dub_anything.py
 ready` does), so the run renders it: review the rest first. --dry-run leaves
@@ -31,7 +33,6 @@ the windows and script.json as they are. Exit 0 when nothing must be fixed, 2 ot
 """
 
 import argparse
-import math
 import sys
 
 from dubbing import core
@@ -40,7 +41,6 @@ from dubbing.casting import references
 from dubbing.casting.voicecast import load_voices
 from dubbing.core import base_part, load_json, part_dir
 from dubbing.jobs import directed_script, script_rows
-from dubbing.languages import LANGUAGES, pair_of
 from dubbing.qa import fit
 from dubbing.rendering.lengths import fit_rows, part_length
 
@@ -80,40 +80,6 @@ def cast_disagreements(draft, script, cast):
                 break
 
 
-def source_gap_words(segments, script):
-    """Group plausible word timings clear of both spoken lines and original-audio captions."""
-    words = []
-    for segment in segments.get("segments", []):
-        for word in segment.get("words") or []:
-            start, end, text = word.get("start"), word.get("end"), word.get("text")
-            if not isinstance(start, (int, float)) or not isinstance(end, (int, float)) or not isinstance(text, str):
-                continue
-            # Aligners sometimes stretch one syllable across a long silence.
-            if 0 <= start < end <= start + 2.2 and text.strip():
-                words.append((start, end, text.strip()))
-    if not words:
-        return
-    words.sort()
-    cues = sorted((cue["start"], cue["end"]) for key in ("lines", "captions") for cue in script.get(key, []))
-    joiner = LANGUAGES[pair_of(segments)[0]].JOIN
-    previous_end = 0.0
-    # The final open interval includes words after the last cue.
-    for next_start, next_end in [*cues, (math.inf, math.inf)]:
-        if next_start - previous_end >= 0.8:
-            found = [
-                (a, b, text)
-                for a, b, text in words
-                if a >= previous_end - 0.12
-                and b <= next_start + 0.12
-                and previous_end + 0.1 < (a + b) / 2 < next_start - 0.1
-            ]
-            if found:
-                phrase = joiner.join(word for _, _, word in found)
-                if any(char.isalnum() for char in phrase):
-                    yield found[0][0], max(end for _, end, _ in found), phrase
-        previous_end = max(previous_end, next_end)
-
-
 def show(rows, show_all):
     """Print (mark, text, notes) rows that need a look (all with show_all), "!" on the ones to fix."""
     for marked, text, extra in rows:
@@ -123,6 +89,20 @@ def show(rows, show_all):
                 print(f"      {note}")
 
 
+def show_unscripted(name, rows):
+    """Print the speech that is in no line or caption: the likely words first, the rest on one line."""
+    said, rest = [r for r in rows if r["said"]], [r for r in rows if not r["said"]]
+    if not rows:
+        return
+    print(f"unscripted: {len(said)} to listen to, {len(rest)} short, faint or doubtful")
+    for row in said:
+        print(f"  SAID? {edges.unscripted_text(row)}")
+    if rest:
+        print("  also " + "; ".join(f"{r['start']:.2f} {(r['heard'] or ['?'])[0][:16]}" for r in rest))
+    if said:
+        print(f"  hear them again: scripts/audio.py second {edges.hear_again(name, said)}")
+
+
 CHECKED = {}  # part -> its script as it was checked, which is the one --ready marks
 
 
@@ -130,7 +110,7 @@ def check_edges_and_echo(name, work, apply, show_all):
     moved, ends, joins = edges.analyse(name, apply)
     CHECKED[name] = load_json(work / "script.json")  # with its edges moved: what the rest checks
     messages = edges.messages(moved, ends, joins)
-    heard = edges.outside(CHECKED[name], edges.vocals(name))
+    heard, alone = edges.left_outside(name, CHECKED[name])
     # It follows the voice further than a "skip" or a "note" of the same edge, which it replaces.
     told = {(f"L{i:02d}", edge) for i, edge, *_ in heard}
     messages = [(fix, text) for fix, text in messages if fix or tuple(text.split()[1:3]) not in told]
@@ -148,6 +128,7 @@ def check_edges_and_echo(name, work, apply, show_all):
             print(text)
     for row in heard:
         print(f"  LEFT? {edges.outside_text(CHECKED[name], row)}")
+    show_unscripted(name, alone)
 
     found = tails.rows(name)
     wet = [r for r in found if r[2] >= tails.WET_MS and not r[1].get("effect")]
@@ -267,8 +248,6 @@ def check(name, apply=True, show_all=False):
                 f"  cast review L{i:02d} {start:.2f}-{end:.2f}: directed {actor}, "
                 f"draft favored {best} ({score:.2f}, next {runner_up:.2f})"
             )
-        for start, end, phrase in source_gap_words(seg, CHECKED[name]):
-            print(f"  source gap {start:.2f}-{end:.2f}: {phrase}")
     return must
 
 

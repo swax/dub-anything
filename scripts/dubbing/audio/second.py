@@ -3,7 +3,8 @@
 Usage (needs sherpa-onnx, so run it in its own env):
   uv run --no-project --python 3.12 --with sherpa-onnx --with soundfile --with scipy
       --with pykakasi --with huggingface_hub python scripts/audio.py second <clip> [<clip> ...] [--script] [--all]
-  ... scripts/audio.py second <clip> <t0>:<t1> [<t0>:<t1> ...]      any stretches of the clip
+  ... scripts/audio.py second <clip> <t0>:<t1> [<t0>:<t1> ...] [<clip> <t0>:<t1> ...]
+                                                              any stretches of the clip before them
 It runs on the CPU, so it can run beside GPU work (drafting, rendering).
 
 Runs the two recognisers the part's source language names (its segments.json's
@@ -126,23 +127,29 @@ def main():
         "targets",
         nargs="+",
         metavar="clip",
-        help="one or more clips (the models load once), or one clip followed by t0:t1 stretches",
+        help="one or more clips (the models load once), each with the t0:t1 stretches to hear in it, if not its lines",
     )
     ap.add_argument("--script", action="store_true", help="check script.json instead of draft.json")
     ap.add_argument("--all", action="store_true", help="print every line, not just flagged ones")
     args = ap.parse_args()
-    clips = [t for t in args.targets if ":" not in t]
-    spans = [t for t in args.targets if ":" in t]
-    if spans and len(clips) != 1:
-        ap.error("t0:t1 stretches need exactly one clip")
+    if ":" in args.targets[0]:
+        ap.error("t0:t1 stretches follow their clip")
+    clips = []
+    for target in args.targets:
+        if ":" in target:
+            clips[-1][1].append(target)
+        else:
+            clips.append((target, []))
     recs = {}
-    for clip in clips:
+    for clip, spans in clips:
         lang = source_lang(clip)
         if lang not in LANGUAGES or not LANGUAGES[lang].SECOND_OPINIONS:
             print(f"{clip}: no second opinions for {lang}")
             continue
         if lang not in recs:
             recs[lang] = recognisers(lang)
+        if spans and len(clips) > 1:
+            print(f"== {clip}")
         check(clip, spans, recs[lang], lang, args.script, args.all)
 
 

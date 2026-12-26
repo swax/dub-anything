@@ -217,21 +217,6 @@ def settle(phrases):
     return phrases
 
 
-def uncovered(phrases, spans, min_len=0.3):
-    gaps = []
-    for a, b in spans:
-        cur = a
-        for p in phrases:
-            if p["end"] <= cur or p["start"] >= b:
-                continue
-            if p["start"] - cur >= min_len:
-                gaps.append((cur, p["start"]))
-            cur = max(cur, p["end"])
-        if b - cur >= min_len:
-            gaps.append((cur, b))
-    return gaps
-
-
 def on_screen(subs, p):
     """Captions (from media.py subs) shown during a phrase; song markers left out."""
     return [e for e in subs if e["text"] != "♪" and e["start"] < p["end"] + 0.3 and e["end"] > p["start"] - 0.3]
@@ -300,7 +285,7 @@ def draft(name, cast, model, embed_once):
     phrases = settle([snap(p, spans, duration) for p in transcribe(model, audio, language=src)])
     # Focused passes (with 1 s of context) over speech the full pass skipped;
     # keep only the words that land in the gap.
-    for a, b in uncovered(phrases, spans):
+    for a, b in edges.uncovered(phrases, spans):
         lo, hi = max(0.0, a - 1.0), min(duration, b + 1.0)
         for p in transcribe(model, audio[int(lo * SR) : int(hi * SR)], lo, language=src):
             words = [w for w in p["words"] if a - 0.2 <= (w[0] + w[1]) / 2 + EARLY <= b + 0.2]
@@ -416,7 +401,7 @@ def suggest(name, work, audio, phrases, spans, cast, embed_once):
         print("captions outside every line (missed speech, or a caption shown early/late):")
         for e in missed:
             print(f"    {e['start']:7.2f}-{e['end']:7.2f}  {caption(e)}")
-    gaps = uncovered(phrases, spans)
+    gaps = edges.uncovered(phrases, spans)
     if gaps:
         print("speech not in any line (hums/laughs, or missed words):", " ".join(f"{a:.2f}-{b:.2f}" for a, b in gaps))
     lines = [

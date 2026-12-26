@@ -72,6 +72,28 @@ class SecondOpinionTests(unittest.TestCase):
         self.check(spans=["0.5:1.5"])
         self.assertFalse((self.work / "second.json").exists())
 
+    def test_each_clip_is_heard_at_the_stretches_after_it(self):
+        def run(*targets):
+            with (
+                patch.object(second, "source_lang", return_value="ja"),
+                patch.object(second, "recognisers", return_value={"one": None, "two": None}) as loaded,
+                patch.object(second, "check") as check,
+                patch.object(sys, "argv", ["audio.py second", *targets]),
+                contextlib.redirect_stdout(io.StringIO()) as printed,
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                second.main()
+            self.assertEqual(loaded.call_count, 1)  # the models, once for all the clips
+            return [call.args[:2] for call in check.call_args_list], printed.getvalue()
+
+        calls, printed = run("film-01", "1:2", "3.5:4", "film-02", "0.5:1")
+        self.assertEqual(calls, [("film-01", ["1:2", "3.5:4"]), ("film-02", ["0.5:1"])])
+        self.assertEqual(printed, "== film-01\n== film-02\n")
+        self.assertEqual(run("film-01", "film-02")[0], [("film-01", []), ("film-02", [])])
+        self.assertEqual(run("film-01", "1:2"), ([("film-01", ["1:2"])], ""))
+        with self.assertRaises(SystemExit):
+            run("1:2", "film-01")
+
 
 if __name__ == "__main__":
     unittest.main()

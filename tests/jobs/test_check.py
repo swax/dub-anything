@@ -41,7 +41,7 @@ class Part:
         self.fit_calls = []
         self.edge_calls = []
 
-    def run(self, *args, rows=(), notes=None, reading=(), moves=((), (), ()), heard=()):
+    def run(self, *args, rows=(), notes=None, reading=(), moves=((), (), ()), heard=(), alone=()):
         def fit_rows(name, predict, short, voice, notes):
             self.fit_calls.append(voice)
             notes.update(notes_by_voice.get(voice, {}))
@@ -53,8 +53,7 @@ class Part:
             patch.object(core, "WORK", self.root),
             patch.object(check, "job_of", return_value=self.job),
             patch.object(check.edges, "analyse", side_effect=lambda n, a: self.edge_calls.append(a) or moves),
-            patch.object(check.edges, "vocals"),
-            patch.object(check.edges, "outside", return_value=list(heard)),
+            patch.object(check.edges, "left_outside", return_value=(list(heard), list(alone))),
             patch.object(check.tails, "rows", return_value=[]),
             patch.object(check.fit, "pace_warnings", return_value=[]),
             patch.object(check.fit, "reading_rows", return_value=list(reading)),
@@ -126,32 +125,21 @@ class ReportTests(unittest.TestCase):
             list(check.cast_disagreements({"lines": [{**match, "alt": "previous"}]}, {"lines": LINES}, cast)), []
         )
 
-    def test_full_report_shows_words_between_cues_without_blocking_ready(self):
-        def timed(start, end, text):
-            return {"start": start, "end": end, "text": text}
-
-        words = [
-            timed(0.2, 0.6, "Before"),
-            timed(1.2, 1.8, "covered"),
-            timed(2.2, 2.6, "captioned"),
-            timed(3.1, 3.3, "Wait"),
-            timed(3.4, 3.7, "here"),
-            timed(4.9, 5.3, "across"),
-            timed(6.2, 6.6, "After"),
-            timed(7, 12, "stretched"),
-            {"text": "untimed"},
+    def test_speech_in_no_line_is_listed_without_blocking_ready(self):
+        part = Part(self, LINES)
+        alone = [
+            {"start": 2.2, "end": 2.6, "db": 1.2, "heard": ["Wait here", "Wait", "Wait here"], "said": True},
+            {"start": 5.1, "end": 5.3, "db": -3.0, "heard": ["Mm"], "said": False},
+            {"start": 8.2, "end": 8.9, "db": -20.0, "heard": [], "said": False},
         ]
-        lines = [{**LINES[0], "start": 1, "end": 2}, {**LINES[1], "start": 5, "end": 6}]
-        part = Part(self, lines, segments={"source_lang": "en", "segments": [{"words": words}, {}]})
-        part.script.write_text(json.dumps({"lines": lines, "captions": [{"start": 1.8, "end": 2.9, "text": "Yes."}]}))
-        code, output = part.run("--all", "--ready")
+        code, out = part.run("--ready", alone=alone)
         self.assertEqual(code, 0)
         self.assertTrue(part.ready())
-        self.assertIn("source gap 0.20-0.60: Before", output)
-        self.assertIn("source gap 3.10-3.70: Wait here", output)
-        self.assertIn("source gap 6.20-6.60: After", output)
-        self.assertEqual(output.count("source gap"), 3)
-        self.assertNotIn("source gap", part.run()[1])
+        self.assertIn("unscripted: 1 to listen to, 2 short, faint or doubtful\n", out)
+        self.assertIn("  SAID?    2.20-   2.60  in no line, +1 dB  Wait here | Wait | Wait here\n", out)
+        self.assertIn("  also 5.10 Mm; 8.20 ?\n", out)
+        self.assertIn("  hear them again: scripts/audio.py second sample-01 2.20:2.60\n", out)
+        self.assertNotIn("unscripted", part.run()[1])
 
     def test_flags_are_marked_and_unflagged_lines_left_out(self):
         part = Part(self, LINES)

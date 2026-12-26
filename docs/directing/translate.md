@@ -68,12 +68,21 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
   a later sentence across a long quiet gap. When one word appears to span that
   gap, inspect source energy and focused hearings on both sides before placing
   the boundary or assigning the response.
-- In the full `qa.py check --all` report, `source gap` gives the word times of
-  possible speech between directed lines and captions. A quiet lead-in or
-  plea can survive in Japanese just before the English starts. Check the
-  original mix and the separated waveform before extending the line. Laughter,
-  recognizer drift and words invented over music can produce the same flag.
-- A `cast review` in that report gives a draft phrase that fits inside one
+- **Leave no speech behind by accident.** Under `unscripted`, `qa.py check` lists the
+  speech that is in no line and no caption, and so plays in the original language.
+  `SAID?` marks words that two recognizers agree on, and speech the draft has no
+  phrase for. Shorter, fainter or doubtful sounds follow on one line. Read all of
+  them, and hear the marked ones again with the command printed below them. Laughs,
+  hums, prayers and names can stay as they are. A word needs a line, an
+  earlier start or a caption. The ones a script misses are those the draft shows badly
+  or not at all: a short reply in the middle of someone else's speech, a first word before a
+  pause, a call from off screen, a phrase taken for another language or for
+  nonsense. On one film a third of the marked places held dialogue.
+- **A question and its short answer can be drafted as one line.** A parent
+  asks, a child says one word, and Whisper writes a single sentence. Read a
+  draft line that names its own answer with that in mind, and compare the pitch
+  of its pieces on both sides of the pause.
+- A `cast review` in the full `qa.py check --all` report gives a draft phrase that fits inside one
   directed turn and strongly favors another speaker. Compare mouth movement
   through the phrase and independent samples of both voices. The person in
   the foreground may be listening to someone behind them. If the disputed

@@ -180,10 +180,12 @@ thresholds of [the comparison below](#compare-levels-in-the-finished-mix),
 part by part and before the film is assembled. A one-word reply far softer than the
 original is often better kept as the actor said it, with a caption.
 
-`scripts/audio.py edges episode-01 episode-02 --outside` lists where the original
-voice goes on for 100 ms or more past a window's edge, up to the next window or
-caption, with how loud it gets beside the line and where it begins or stops. `qa.py
-check` prints the same places as `LEFT?` while you write a part, when moving a window
+`scripts/audio.py edges episode-01 episode-02 --outside` lists what the dub leaves of the
+original voice. It shows where a voice goes on for 100 ms or more past a window's edge, up to the next window or
+caption, with how loud it gets beside the line and where it begins or stops. It also shows the speech
+in no line or caption at all (`SAID?`, see [Pauses and handoffs](translate.md#pauses-and-handoffs)) and ends with
+the command that hears all of that again. `qa.py
+check` prints the same places as `LEFT?` and `SAID?` while you write a part, when moving a window
 costs no render: deal with them there, and run the list over the finished film for the
 windows that moved since. Those moments play in the original language. Some are laughs, crowds and
 breaths that belong there. Others are a phrase that needs its own line or a

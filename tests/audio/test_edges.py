@@ -205,5 +205,97 @@ class OutsideTests(unittest.TestCase):
         self.assertEqual((ms, going), (300, True))
 
 
+class UnscriptedTests(unittest.TestCase):
+    """Speech that no line and no caption covers, which plays in the original language."""
+
+    LINE = {"start": 1.0, "end": 2.0, "voice": "a", "ja": "おはようございます", "text": "Good morning."}
+
+    def rows(self, spans, phrases=(), captions=(), beside=(), faint=(), flag=False):
+        """What is left of `spans` beside the one line. `phrases` are (start, end, Whisper's text, the other
+        texts with how far each is from it, more fields); `flag`: the others agree against Whisper."""
+        audio = np.zeros(10 * edges.SR, dtype=np.float32)
+        for start, end in [(1.0, 2.0), *spans]:
+            audio[int(start * edges.SR) : int(end * edges.SR)] = 0.002 if (start, end) in faint else 0.1
+        draft, second = [], []
+        for start, end, text, others, more in phrases:
+            draft.append({"start": start, "end": end, "ja": text, **more})
+            if others:
+                heard = {f"r{i}": list(o) for i, o in enumerate(others)}
+                second.append({"start": start, "end": end, "ja": text, "flag": flag, "heard": heard})
+        script = {"lines": [self.LINE], "captions": list(captions)}
+        speech = sorted([(1.0, 2.0), *spans])
+        return edges.unscripted(script, audio, speech, {"lines": draft}, {"lines": second}, beside=beside)
+
+    def test_speech_the_draft_has_no_phrase_for(self):
+        (row,) = self.rows([(4.0, 4.6), (6.0, 6.3)])  # the second is too short to be a word
+        self.assertEqual((row["start"], row["end"], row["heard"], row["said"]), (4.0, 4.6, [], True))
+        self.assertAlmostEqual(row["db"], 0, delta=0.5)
+        self.assertEqual(edges.unscripted_text(row), "   4.00-   4.60  in no line, +0 dB  not in the draft")
+
+    def test_words_two_recognizers_agree_on_are_marked(self):
+        others = [("待って", 0.0), ("まって", 0.4)]
+        (row,) = self.rows([(4.0, 4.3)], [(4.0, 4.4, "待って", others, {})])
+        self.assertEqual((row["heard"], row["said"]), (["待って", "待って", "まって"], True))
+        # Nobody agrees, a hum everybody hears, and a voice far down in the background.
+        apart = [("さあ", 1.0), ("だって", 0.8)]
+        self.assertFalse(self.rows([(4.0, 4.3)], [(4.0, 4.4, "待って", apart, {})])[0]["said"])
+        self.assertFalse(self.rows([(4.0, 4.3)], [(4.0, 4.4, "うん", [("うん", 0.0)], {})])[0]["said"])
+        self.assertFalse(self.rows([(4.0, 4.6)], [(4.0, 4.6, "待って", others, {})], faint=[(4.0, 4.6)])[0]["said"])
+
+    def test_the_other_two_outvote_whisper(self):
+        both = [("待って", 1.0), ("まって", 1.0)]
+        self.assertTrue(self.rows([(4.0, 4.3)], [(4.0, 4.4, "が", both, {})], flag=True)[0]["said"])
+        hums = [("うん", 1.0), ("ん", 1.0)]
+        self.assertFalse(self.rows([(4.0, 4.3)], [(4.0, 4.4, "ご視聴ありがとう", hums, {})], flag=True)[0]["said"])
+
+    def test_a_word_too_soft_for_the_detector_is_still_found(self):
+        (row,) = self.rows([], [(4.0, 4.4, "時間", [("時間", 0.0)], {})])
+        self.assertEqual((row["start"], row["end"], row["heard"]), (4.0, 4.4, ["時間", "時間"]))
+
+    def test_without_second_opinions_the_draft_s_words_count(self):
+        self.assertTrue(self.rows([(4.0, 4.3)], [(4.0, 4.4, "待って", (), {})])[0]["said"])
+        self.assertFalse(self.rows([(4.0, 4.3)], [(4.0, 4.4, "待って", (), {"suspect": True})])[0]["said"])
+
+    def test_nothing_where_a_line_or_a_caption_has_it(self):
+        self.assertEqual(self.rows([]), [])
+        self.assertEqual(self.rows([(4.0, 4.6)], captions=[{"start": 3.9, "end": 4.7, "text": "Wait!"}]), [])
+        # Mostly inside the line: its edges are outside()'s to judge, and so is a voice that runs on from it.
+        self.assertEqual(self.rows([], [(0.8, 2.0, "おはようございます", (), {})]), [])
+        self.assertEqual(self.rows([(2.0, 2.6)], beside=[(0, "end", 2.0, 600, False, 0.0)]), [])
+        # Already in the language of the dub.
+        self.assertEqual(self.rows([(4.0, 4.6)], [(4.0, 4.6, "Thank you", (), {"lang": "en"})]), [])
+
+    def test_a_phrase_drafted_across_a_pause_keeps_its_words_in_the_line(self):
+        (row,) = self.rows([(4.0, 7.0)], [(1.0, 7.0, "おはようございます", (), {})])
+        self.assertEqual((row["start"], row["end"], row["heard"]), (4.0, 7.0, []))
+
+    def test_a_kanji_counts_for_two_letters(self):
+        for text in ("時間", "寒い", "どうも", "엄마", "wait"):
+            self.assertTrue(edges.is_word(text), text)
+        for text in ("うん", "はい", "ハハハ", "嗯", "네", "oh", "", "?"):
+            self.assertFalse(edges.is_word(text), text)
+
+    def test_the_list_over_a_film_ends_with_how_to_hear_them(self):
+        (row,) = self.rows([(4.0, 4.6)])
+        found = {"film-01": ([], [row]), "film-02": ([(0, "end", 2.0, 300, False, 0.0)], [{**row, "said": False}])}
+        printed = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(edges, "part_dir", lambda name: pathlib.Path(tmp) / name),
+            patch.object(edges, "left_outside", lambda name, script: found[name]),
+            contextlib.redirect_stdout(printed),
+        ):
+            for name in ("film-00", *found):
+                (pathlib.Path(tmp) / name).mkdir()
+                lines = [] if name == "film-00" else [self.LINE]  # kept in the original altogether
+                (pathlib.Path(tmp) / name / "script.json").write_text(json.dumps({"lines": lines}), encoding="utf-8")
+            edges.print_outside(["film-00", *found])
+        said = printed.getvalue()
+        self.assertIn("  film-01 SAID?    4.00-   4.60  in no line, +0 dB  not in the draft\n", said)
+        self.assertIn("  film-02 L00 end      2.00  the original voice sounds 300 ms on", said)
+        self.assertIn("hear those again: scripts/audio.py second film-01 4.00:4.60\n1 places where", said)
+        self.assertIn("past a window, 1 where it speaks in no line or caption", said)
+
+
 if __name__ == "__main__":
     unittest.main()
