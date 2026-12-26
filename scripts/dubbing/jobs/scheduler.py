@@ -52,10 +52,15 @@ def run_job(args, job):
     seen, new_block, held_logged, unreadable = set(), False, None, {}
     while True:
         job_tools.pause_checkpoint()
-        preparation.second(job, ps)
-        signs = preparation.signs(job, ps)
         busy = blocked = False
         for p in ps:
+            # At every part: a pass over twenty ready ones takes an hour.
+            signs = preparation.background(job, ps)
+            # The first ready part renders at once, so the director can check the voices.
+            # Then the missing drafts come before the other renders: the GPU has as much to
+            # do either way, but the director can't write a part that isn't drafted.
+            if busy and preparation.draft_rest(job, ps) == "failed":
+                return 2
             try:
                 if not job_state.ready(p) or not (job_state.original_only(p) or job_state.drafted(p)):
                     continue
@@ -90,8 +95,7 @@ def run_job(args, job):
             if not args.watch or time.time() - since >= UNREADABLE_GRACE:
                 blocked = new_block = True
         if not busy:
-            # Preparation fills the time no ready part needs: renders never wait for
-            # the rest of the video to be prepped.
+            # Nothing is ready to render: prepare the next batch.
             step = preparation.prepare_step(job, ps)
             if step == "failed":
                 return 2

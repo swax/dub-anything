@@ -78,8 +78,7 @@ and on what may be cloned or shared are final.
    [Cast](docs/directing/prep-and-cast.md) with frames, embeddings and dialogue.
    For long films direct the first two or three parts, then follow
    [parallel directing](docs/directing/parallel.md) to assign batches to subagents.
-   Hold ready marks until the last drafts. Reconcile voices, wording and signs
-   yourself before release.
+   Reconcile voices, wording and signs yourself before you mark a part ready.
 4. Direct from `draft.json` and the second recognizers' log. End each window
    in a pause with nobody else inside it. Give each guess a `listen` note.
    Use `text_us` for American-only wording, `lines: []` for original audio.

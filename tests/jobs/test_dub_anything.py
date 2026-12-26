@@ -749,6 +749,54 @@ class WatchBlockTests(unittest.TestCase):
         self.assertEqual(result, 2)
         self.assertEqual(calls.count("sample-02"), 4)  # idle, its render step, final, and the pass that stops
 
+    def run_with_a_missing_draft(self, prepared="busy"):
+        """Run three parts, the last without a draft. Returns (exit code, the steps in order)."""
+        drafts, steps = {"sample-01", "sample-02"}, []
+
+        def advance(job, name):
+            steps.append(name)
+            return "busy" if steps.count(name) == 1 else "final"
+
+        def prepare(job, ps):
+            if len(drafts) == len(ps):
+                return "done"
+            steps.append("draft")
+            drafts.add("sample-03")
+            return prepared
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(core, "WORK", pathlib.Path(tmp)),
+            patch.object(job_state, "load_job", return_value={"slug": "sample", "voices": ["actor"]}),
+            patch.object(backend, "ensure", return_value=True),
+            patch.object(preparation, "split", return_value=True),
+            patch.object(job_state, "parts", return_value=[{"name": f"sample-0{n}"} for n in (1, 2, 3)]),
+            patch.object(job_state, "save_job"),
+            patch.object(preparation, "second", side_effect=lambda job, ps: steps.append("second")),
+            patch.object(job_state, "ready", side_effect=lambda p: p["name"] != "sample-03"),
+            patch.object(job_state, "original_only", return_value=False),
+            patch.object(job_state, "drafted", side_effect=lambda p: p["name"] in drafts),
+            patch.object(preparation, "variant", side_effect=lambda job, p, voice: p["name"]),
+            patch.object(progress, "advance", side_effect=advance),
+            patch.object(fingerprints, "finished", return_value=False),
+            patch.object(preparation, "prepare_step", side_effect=prepare),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            return scheduler.cmd_run(types.SimpleNamespace(slug="sample", watch=False)), steps
+
+    def test_missing_drafts_come_before_the_second_render(self):
+        result, steps = self.run_with_a_missing_draft()
+        self.assertEqual(result, 0)
+        work = [s for s in steps if s != "second"]
+        self.assertEqual(work[:5], ["sample-01", "sample-01", "draft", "sample-02", "sample-02"])
+        # The second recognisers follow the new draft at once, not after the other renders.
+        self.assertEqual(steps[steps.index("draft") + 1], "second")
+
+    def test_a_failed_draft_stops_the_run_before_more_renders(self):
+        result, steps = self.run_with_a_missing_draft(prepared="failed")
+        self.assertEqual(result, 2)
+        self.assertNotIn("sample-02", steps)
+
     def test_a_failed_scan_stops_the_watch_once_nothing_else_is_left(self):
         with patch.object(preparation, "signs", return_value="failed"):
             result, calls = self.run_two_parts(

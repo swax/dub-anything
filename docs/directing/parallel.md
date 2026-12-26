@@ -27,9 +27,10 @@ part ready, and keep the notes current as they report new characters or words.
 
 ## Schedule the GPU
 
-Hold the ready marks until the last parts are drafted: a ready part renders before any more prep, so
-early ready marks starve the directors still waiting for drafts, while the GPU
-stays just as busy either way. The directors' `audio.py words`, `qa.py fit` and `cast.py voices` calls
+Mark each part ready once you have read it. The runner renders the first one at once,
+so you can check the voices early. Then it drafts every part that still needs it before it renders
+more: no director waits behind the renders, and the GPU stays just as busy either way.
+The directors' `audio.py words`, `qa.py fit` and `cast.py voices` calls
 queue for the same GPU lock as the machine (in one film, parts rendered at a
 third of their pace, 28 against 10 minutes a part, while seven directors
 worked), so have them re-listen to the stretches in doubt, not whole parts.

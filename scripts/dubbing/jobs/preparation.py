@@ -132,6 +132,16 @@ def prepare_step(job, ps):
     return "busy"
 
 
+def draft_rest(job, ps):
+    """Prepare every part that has no draft yet, the second recognisers following each
+    batch. Returns 'done' or 'failed'."""
+    step = "busy" if prep_chunk(ps) else "done"
+    while step == "busy":
+        step = prepare_step(job, ps)
+        second(job, ps)
+    return step
+
+
 def collect_second(job):
     """Record a finished secondary transcription without starting another batch."""
     proc = job_tools.SECOND_RUN.get(job["slug"])
@@ -201,6 +211,14 @@ def signs(job, ps):
     if text not in job.get("problems", []):
         job_state.problem(job, text)
     return "failed"
+
+
+def background(job, ps):
+    """What runs on the CPU beside the renders: the second opinions of new drafts, then
+    the scan for signs. Each call collects what has ended and starts what is due.
+    Returns signs()'s answer."""
+    second(job, ps)
+    return signs(job, ps)
 
 
 def variant(job, p, voice):

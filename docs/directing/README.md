@@ -91,8 +91,9 @@ stays on, so every part is still scanned for text to translate.
 ## Watch, pause and hold
 
 Start `scripts/dub_anything.py run <slug> --watch` in the background.
-The first draft arrives on its own. The runner prepares the rest in groups of four,
-runs `audio.py second` on the CPU and gives ready renders priority over further prep.
+The first draft arrives on its own. The runner prepares the rest in groups of four
+and runs `audio.py second` on the CPU. The first ready part renders at once; the
+others wait until every part is drafted.
 Follow `scripts/dub_anything.py status <slug>` and `work/jobs/<slug>/bulk/logs/`.
 
 To pause a long run at a completed tool step, set `DUB_PAUSE_FILE` to an absolute
