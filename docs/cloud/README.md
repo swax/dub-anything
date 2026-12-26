@@ -66,8 +66,8 @@ The account may be shared with agents working on other projects, and
 
 - **Label at rental:** `--label dub-anything/<slug>`, with the job's slug. For a
   box rented without one: `vastai label instance <id> dub-anything/<slug>`.
-- **Act only on your own label.** `vastai show instances --label
-  dub-anything/<slug>` finds yours. Never stop, reboot, relabel or destroy a box
+- **Act only on your own label.** `scripts/cloud.py box <slug>` finds yours, with its
+  state, SSH address and cost so far. Never stop, reboot, relabel or destroy a box
   with another label or none (`--label ''` lists those). If one looks
   abandoned, tell the user rather than touching it.
 - **Destroy by ID, after checking its label,** and destroy rather than stop when

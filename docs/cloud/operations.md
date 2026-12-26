@@ -143,9 +143,12 @@
    receipt as `delivered.remote_published` and record the verified local paths in
    `delivered.published.path` and `delivered.published.files`. Update the
    report's movie link. Delete the archive once it is installed.
-3. Check the box's label, then `vastai destroy instance <id> -y`, and confirm with
-   `vastai show instances`. Without `-y` the CLI asks for confirmation and, with
-   no one to answer, aborts. Everything `cleanup` would delete goes with the box.
+3. `scripts/cloud.py box <slug> --destroy`: it takes the box by its label, refuses
+   while the film named in the archive's receipt isn't on this machine with that hash,
+   and confirms the box is gone. By hand: check the label, `vastai destroy instance
+   <id> -y`, and look at `vastai show instances` (without `-y` the CLI asks for
+   confirmation and, with no one to answer, aborts). Everything `cleanup` would
+   delete goes with the box.
 4. Note the delivered path, its hash, the instance ID and what it cost in the
    job's `NOTES.md` (`vastai show invoices-v1 --charges -s <rental date> -e
    <the day after>`: the CLI fails on a start date given alone, and on
