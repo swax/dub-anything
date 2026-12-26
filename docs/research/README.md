@@ -51,6 +51,7 @@ The original finding numbers also identify experiments in the language notes and
 - [23. Short-line candidates](quality.md#finding-23)
 - [24. Observing QA decisions](quality.md#finding-24)
 - [28. Sharing separated stems](quality.md#finding-28)
+- [30. Takes in somebody else's pitch](quality.md#finding-30)
 
 ## How the variants were compared
 
@@ -114,6 +115,7 @@ French into English (finding 29).
 English into Cantonese keeps them too (finding 21), with pronunciation review
 still needed in either mode. `qa.py lines` hears each take once and gives a
 flagged line one fresh take before settling it for the director (finding 22).
+A take far from its actor's pitch counts as flagged (finding 30).
 
 ## Open questions
 

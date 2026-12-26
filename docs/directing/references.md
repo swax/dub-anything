@@ -124,6 +124,12 @@ through the same small set of translated lines in context, then keep the
 approved fallback consistent through the scene. Clean per-line Japanese
 references still supply their own original performance.
 
+`qa.py check` and `qa.py fit` warn when a reference is 4 semitones or more above or
+below its character's lines in the job: a sales pitch, a scolding or a whisper is easily
+taken for ordinary speech while cutting clips, and every short line made from it
+comes out that way. Find a clip nearer the pitch the warning names
+(`audio.py pitch <part>` prints it for each phrase).
+
 Treat casting and fallback selection as separate decisions. A clean sample that
 establishes the speaker's identity still needs a generated audition before it
 becomes a recurring fallback. For an unreviewed recurring voice, try a small set

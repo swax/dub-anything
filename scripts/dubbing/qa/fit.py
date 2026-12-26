@@ -16,7 +16,8 @@ quiet-reference estimation before writing fuller text. Do not invent padding;
 check the actual take after rendering. `dub.py generate` prints the same table
 for the failing lines when a line overflows.
 It first warns about any voice whose reference is much faster or slower than
-its speaker's lines: lines on that reference inherit its pace (OmniVoice only).
+its speaker's lines, or higher or lower: lines on that reference inherit its pace
+and its pitch (OmniVoice only).
 
 A part to subtitle (prepped with --subtitles-only), or any part with --read,
 gets its subtitles' reading speed instead (subtitles.rows): each line's
@@ -35,6 +36,7 @@ from dubbing import core
 from dubbing.casting.references import fallback_voice
 from dubbing.casting.voicecast import load_voices, voice_clips
 from dubbing.core import load_json, part_dir, said, script_files
+from dubbing.qa import take_pitch
 from dubbing.rendering import lengths
 from dubbing.subtitles import reading as subtitles
 
@@ -57,6 +59,38 @@ def reading_text(row):
     )
 
 
+def references_used(script, voices):
+    """{the voice whose clips a line falls back to: the voices of those lines} in a part."""
+    used = {}
+    for line in script["lines"]:
+        selected = fallback_voice(line, script.get("render", {}), voices)
+        used.setdefault(selected, set()).add(line["voice"])
+    return used
+
+
+def pitch_warnings(name, tolerance=4.0):
+    """A take is as high as its reference. An excited clip (a sales pitch, a scolding)
+    makes every short line that falls back to it come out as somebody else's."""
+    voices = load_voices()
+    script = load_json(part_dir(name) / "script.json")
+    if take_pitch.measure(name, script["lines"]) is None:
+        return []
+    usual = take_pitch.usual(name)
+    out = []
+    for key, sources in sorted(references_used(script, voices).items()):
+        known = sorted(source for source in sources if source in usual)
+        hz = take_pitch.of_reference(voices[key]) if known and key in voices else None
+        for source in known if hz else ():
+            away = take_pitch.semitones(hz, usual[source])
+            if abs(away) >= tolerance:
+                out.append(
+                    f"pitch: {key}'s reference is at {hz:.0f} Hz, {source} usually at {usual[source]:.0f} "
+                    f"({away:+.0f} semitones); lines on the reference will come out {'high' if away > 0 else 'low'}. "
+                    "Pick clips of ordinary speech."
+                )
+    return out
+
+
 def pace_warnings(name, tolerance=0.15):
     """A voice's reference sets the pace of every line that falls back to it, and
     part of every per-line reference. A clip said faster than the speaker usually
@@ -66,12 +100,8 @@ def pace_warnings(name, tolerance=0.15):
     src = core.langs(name)[0]  # a voice's lines are all its show's, in one language
     scripts = [load_json(p) for _, p in script_files()]
     script = load_json(part_dir(name) / "script.json")
-    references = {}
-    for line in script["lines"]:
-        selected = fallback_voice(line, script.get("render", {}), voices)
-        references.setdefault(selected, set()).add(line["voice"])
     out = []
-    for key, sources in sorted(references.items()):
+    for key, sources in sorted(references_used(script, voices).items()):
         spec = voices.get(key)
         if not spec:
             continue
@@ -133,7 +163,7 @@ def main():
         return
 
     if not american(args.name, args.voice):
-        for warning in pace_warnings(args.name):
+        for warning in pace_warnings(args.name) + pitch_warnings(args.name):
             print(warning)
     total_chars = total_secs = 0.0
     for row in lengths.fit_rows(args.name, predict=True, short=True, voice=args.voice):

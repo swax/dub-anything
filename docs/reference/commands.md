@@ -86,14 +86,14 @@ Use [`DUB_PAUSE_FILE`](../directing/README.md#watch-pause-and-hold) to pause and
 | `scripts/audio.py ambience <part> [--scene]` | Compare a [background repair](../directing/ambience.md) with the original before rendering. |
 | `scripts/audio.py onsets <part> [<t0>:<t1> ...]` | Compare script windows with the start and end of speech in the separated vocals, or list where the voice sounds between the given times. |
 | `scripts/audio.py energy <part> [<t0> <t1>] [--step 0.05]` | Chart loudness by second or inspect a stretch in 50 ms steps to find a shout the VAD missed. |
-| `scripts/audio.py pitch <part>` | Check median pitch per phrase against speaker labels. Requires librosa. |
-| `scripts/audio.py contour <part> <start> <end>` | Inspect changes in pitch and loudness during a passage. Requires librosa. |
+| `scripts/audio.py pitch <part>` | Check median pitch per phrase against speaker labels. |
+| `scripts/audio.py contour <part> <start> <end>` | Inspect changes in pitch and loudness during a passage. |
 
 ## Review and QA
 
 | Command | Purpose |
 |---|---|
-| `scripts/qa.py lines <name> ... [--reroll]` | Transcribe each rendered line alone (Japanese compared by its reading in kana, Spanish without accents); flag leaked, dropped or garbled words and flipped meanings; queue fresh takes |
+| `scripts/qa.py lines <name> ... [--reroll]` | Transcribe each rendered line alone (Japanese compared by its reading in kana, Spanish without accents); flag leaked, dropped or garbled words, flipped meanings and takes in somebody else's pitch; queue fresh takes |
 | `scripts/qa.py transcribe <name> [--retry-missing] [--save]` | Transcribe the finished dub back and line it up with the script; `--save` keeps the hearings for `qa.py hearings` |
 | `scripts/qa.py watch <slug> [--wait]` | Run `qa.py transcribe` on each part's finished mix as it becomes final, once per mix, beside the renders |
 | `scripts/qa.py hearings <name> ... [--all] [--levels]` | The lines heard differently from the script, in the take and in the mix, side by side; `--levels` adds windows far louder or softer than the original. No model |

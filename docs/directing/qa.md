@@ -76,6 +76,12 @@ older final jobs without these receipts stay unchanged until reopened or revised
     or "seventy" as "forty" (so is any number heard as another)
   - words a voice can't say
   - lines that came out silent
+  - a take that says it right in somebody else's voice: its pitch is 6
+    semitones or more from both the actor's line and the actor's usual pitch
+    ([finding 30](../research/quality.md#finding-30)). It gets a fresh take like
+    the others. When two fail, look at the reference: a clip of excited
+    speech pulls every take made from it along. An actor putting on a voice
+    can trip it too; leave those to the listener
 
   Numbers, units, contractions and "Dr." are normalized, so formatting doesn't
   count as a failure. In an English hearing, a price like `¥50` is read as

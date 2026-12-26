@@ -9,6 +9,7 @@ Full-mix QA (qa.py transcribe) hides problems that show up clearly per line:
     as "can't": any change in negation is flagged, and so is a number heard as
     another, which a long line otherwise hides)
   - words a voice can't say, and silent takes
+  - a take that says it right in somebody else's voice, by its pitch (take_pitch.py)
 Takes are heard in the part's target language and compared as its module in
 languages/ says (compare). Both sides are normalized first, so digits and
 spelling don't count as failures: English and Spanish word by word (numbers
@@ -21,8 +22,9 @@ the per-line reference) is flagged too.
 the next `dub.py generate` gives them fresh takes. That fixes random glitches,
 but a word a voice can't say needs rewording. A fresh take can also come out
 worse, so each take a re-roll replaces is kept (<part>/takes/), and the
-next check puts the best one back if the new take transcribes worse; the next
-`generate` then re-mixes it without synthesizing anything.
+next check puts the best one back if the new take transcribes worse, or says it
+as well further from the actor's pitch; the next `generate` then re-mixes it
+without synthesizing anything.
 What Whisper heard in each take is kept by the take's hash (<part>/heard.json),
 so a check after a round of fresh takes only listens to the takes that changed;
 with none changed, Whisper isn't even loaded. On the CPU it listens in int8 (Ear),
@@ -57,14 +59,17 @@ from dubbing.core import (
 from dubbing.fileops import file_sha256, take_fingerprint as file_sha
 from dubbing.languages import LANGUAGES
 from dubbing.casting.voicecast import line_id, load_voices
+from dubbing.qa import take_pitch
 
 whisper_setup()
 from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper, whisper_on_gpu  # noqa: E402
 
 
-def better(a, b):
-    """Whether take a transcribes better than take b: no flags first, then the closer match."""
-    return (not a["notes"], a["ratio"]) > (not b["notes"], b["ratio"])
+def rank(take):
+    """Orders a line's takes, the best highest: the right words first, then the actor's
+    pitch, then the closer match. Among those with wrong words, the closer match first."""
+    said = not take["notes"]
+    return said, 0 if said else take["ratio"], -take["off"], take["ratio"]
 
 
 def comparable_settings(settings):
@@ -154,6 +159,7 @@ def check(name, ear, show_all, reroll, only=None, observations=None):
     rolls = load_json(rolls_path, {})
     flagged, restored = [], []
     voices = load_voices()
+    actors = take_pitch.Actors(name, lines)
     for i, line in enumerate(lines):
         if only is not None and i not in only:
             continue
@@ -170,9 +176,12 @@ def check(name, ear, show_all, reroll, only=None, observations=None):
         cost_before = {k: getattr(ear, k, 0.0) for k in cost_fields} if observer is not None else {}
         got = listen(wav, key)
         notes, ratio = LANGUAGES[tgt].compare(line["text"], got)
+        off, pitch = actors.off(i, wav)
         take = {
             "notes": notes,
             "ratio": round(ratio, 3),
+            "off": off,  # semitones, when it's too far from the actor's pitch
+            "pitch": pitch,
             "got": got,
             "sha": fingerprint,
             "settings": rendered.get(lid, {}),
@@ -201,9 +210,10 @@ def check(name, ear, show_all, reroll, only=None, observations=None):
         # candidates with today's rules before choosing or restoring a take.
         for k in earlier:
             notes_now, ratio_now = LANGUAGES[tgt].compare(line["text"], k["got"])
-            k.update(notes=notes_now, ratio=round(ratio_now, 3))
-        best = max(earlier, key=lambda k: (not k["notes"], k["ratio"]), default=None)
-        if best and better(best, take):
+            off, pitch = actors.off(i, takes / k["file"])
+            k.update(notes=notes_now, ratio=round(ratio_now, 3), off=off, pitch=pitch)
+        best = max(earlier, key=rank, default=None)
+        if best and rank(best) > rank(take):
             shutil.copy2(takes / best["file"], wav)
             if best.get("src"):
                 shutil.copy2(takes / best["src"], src)
@@ -213,13 +223,18 @@ def check(name, ear, show_all, reroll, only=None, observations=None):
             print(
                 f"L{i:02d} {line['start']:7.2f} put back an earlier take (match {best['ratio']:.2f} "
                 f"over {take['ratio']:.2f}: {best['got']!r})"
+                + (f"; the fresh one: {take['pitch']}" if take["off"] else "")
             )
             take, notes, got = best, best["notes"], best["got"]
+        said = not notes
+        notes = notes + ([f"pitch: {take['pitch']}"] if take["off"] else [])
         if notes:
             flagged.append({"id": lid, "start": line["start"], "text": line["text"], "got": got})
+            if take["off"]:
+                flagged[-1]["pitch"] = take["pitch"]
             seed = take["settings"].get("seed")
             tries = sum(k.get("reconverted", 0) for k in kept.get(lid, []) if k["settings"].get("seed") == seed)
-            if reroll and lid in converted and src.exists() and tries < RECONVERTS:
+            if reroll and not said and lid in converted and src.exists() and tries < RECONVERTS:
                 engine_got = listen(src, f"{model_tag}:{tgt}:{file_sha(src)}")
                 if not LANGUAGES[tgt].compare(line["text"], engine_got)[0]:
                     flagged[-1]["reconvert"] = True
@@ -244,7 +259,8 @@ def check(name, ear, show_all, reroll, only=None, observations=None):
             if reroll and not flagged[-1].get("reconvert"):
                 if SETTLE_TAKES and failed >= SETTLE_TAKES:
                     flagged[-1]["settled"] = True
-                    notes = notes + [f"failed on {failed} takes: not re-rolled (reword it, or leave it to the ear)"]
+                    advice = "look at its reference" if said else "reword it"
+                    notes = notes + [f"failed on {failed} takes: not re-rolled ({advice}, or leave it to the ear)"]
                 else:
                     rolls[rkey] = rolls.get(rkey, 0) + 1
         if observer is not None:

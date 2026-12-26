@@ -135,3 +135,34 @@ diarisation run on the Roformer vocals. On a 35-second test clip, prep took
 models no longer need a backend restart: unloading them leaves about
 0.8 GB reserved, unchanged after four preps in a row. A render over attached
 stems mixed their background in as before.
+
+<a id="finding-30"></a>
+## 30. Takes in somebody else's pitch
+
+**A clone sometimes says its line right in somebody else's voice, and the
+pitch shows it.** Transcribing a take can't: the words are correct. On a
+film with 20 cloned voices, 881 takes were measured against their actors.
+Most were within 2 semitones of either the actor's own line or the pitch the
+actor usually speaks at, whichever was nearer (median 1.4); 47 (5%) were 6 or
+more from both, a mother's line in a man's voice or a call an octave up.
+- *Why 6 semitones.* The speaker embeddings, which know nothing of the limit,
+  score takes up to 6 semitones away about as they score the closest ones
+  (0.42-0.47 against the actor). Beyond it they fall to 0.35, which that many
+  ordinary takes would do by chance once in 10,000 draws. The embeddings
+  alone can't do the job: most lines are one or two seconds, where a good
+  take is often nearer another character.
+- *A fresh take changes the pitch.* Between two takes of the same line it
+  moved a median 2.8 semitones, and over 5 in a quarter of them, so most of these
+  are bad rolls rather than voices the engine can't do. `qa.py lines` gives
+  them one fresh take, as it does wrong words, and keeps the nearer
+  of the two when both say the line.
+- *A reference in an unusual pitch is a different fault.* One character's
+  fallback clip was a sales pitch, 5 semitones above his conversation, and
+  every short line made from it came out that high; rolling again gives the
+  same. `qa.py check` compares each reference with the character's lines
+  before anything is rendered and warns from 4 semitones.
+- *The tracker.* Normalised autocorrelation in NumPy, 40 ms steps, taking the
+  shortest period that fits nearly as well as the best. Against each actor's
+  usual pitch it made fewer octave errors than pYIN and five variants of
+  YIN on the same lines, and takes about 0.1 s for a line and its take, so
+  `audio.py pitch` and `contour` no longer need librosa.

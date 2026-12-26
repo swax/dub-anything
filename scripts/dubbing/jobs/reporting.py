@@ -66,7 +66,8 @@ def report(job, ps, quiet=False):
             elif st.get("stage") != "final":
                 problems.append(f"{name} ({VOICE_LABEL[voice]}): not finished ({st.get('stage', 'not rendered')})")
             for r in load_json(part_dir(name) / "reroll-left.json", []):
-                flags[voice].append((p["start"] + r["start"], r["text"], r.get("got", "")))
+                heard = f'heard as "{r.get("got", "")}"' + (f"; pitch: {r['pitch']}" if r.get("pitch") else "")
+                flags[voice].append((p["start"] + r["start"], r["text"], heard))
             seg = load_json(part_dir(name) / "segments.json")
             if seg and st.get("stage") == "final":
                 lines = load_json(part_dir(name) / "script.json")["lines"]
@@ -88,12 +89,10 @@ def report(job, ps, quiet=False):
         if flags[voice]:
             md += [
                 f"Still flagged by QA after a fresh take ({VOICE_LABEL[voice]}): names Whisper doesn't know "
-                "and near-misses, or garbles:",
+                "and near-misses, garbles, or a take far from its actor's pitch:",
                 "",
             ]
-            md += [f'- {job_state.film_time(t)} "{text}" heard as "{got}"' for t, text, got in sorted(flags[voice])] + [
-                ""
-            ]
+            md += [f'- {job_state.film_time(t)} "{text}" {heard}' for t, text, heard in sorted(flags[voice])] + [""]
     if not listen and not any(flags.values()):
         md += ["Nothing flagged.", ""]
     md += ["## Numbers", ""]

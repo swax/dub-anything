@@ -56,8 +56,6 @@ environment. Record a custom interpreter in the machine or job notes.
   - `media.py signs` (text in the picture to translate) on any machine:
     `uv run --no-project --python 3.12 --with rapidocr --with onnxruntime python scripts/media.py signs <clip>`
     (a job's slug in place of the clip reads all of its parts that haven't been read yet)
-  - For pitch, run `uv run --no-project --python 3.12 --with librosa --with soundfile python scripts/audio.py pitch <part>`.
-    For a specific stretch, replace `pitch <part>` with `contour <part> <start> <end>`.
   - `audio.py convert` (the `"american"` voice), which `scripts/dub.py generate` starts
     itself: it needs uv on PATH and a Chatterbox clone in `vendor/chatterbox`
     (see [models](models.md)).

@@ -10,7 +10,8 @@ audio.py tails and qa.py fit (in each of the job's voices) one at a time. For ea
              re-read the lines it names before editing them) and the edges it left alone
   echo       wet lines found by audio.py tails that have no "effect" yet
   <voice>    qa.py fit in each of the job's voices: flagged lines, each with the reason
-             it falls back to the character's reference, and references whose pace is off
+             it falls back to the character's reference, and references whose pace or
+             pitch is off
 
 A part to subtitle gets its structure and reading speed only.
 
@@ -158,7 +159,7 @@ def check_voice(name, voice, show_all):
         + (f", {fallbacks} on the character's reference" if fallbacks else "")
     )
     if not fit.american(name, voice):
-        for warning in fit.pace_warnings(name):
+        for warning in fit.pace_warnings(name) + fit.pitch_warnings(name):
             print(f"  {warning}")
     show(
         [

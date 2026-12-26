@@ -97,6 +97,87 @@ class KeptTakeTests(unittest.TestCase):
         self.assertEqual(self.last_summary, {"flagged": 1, "restored": 1})
 
 
+class RankTests(unittest.TestCase):
+    def take(self, notes=(), ratio=1.0, off=0):
+        return {"notes": list(notes), "ratio": ratio, "off": off}
+
+    def test_words_outrank_pitch_and_pitch_outranks_a_closer_match(self):
+        right_far, right_near = self.take(off=9), self.take(ratio=0.95)
+        self.assertGreater(lineqa.rank(right_near), lineqa.rank(right_far))
+        self.assertGreater(lineqa.rank(right_far), lineqa.rank(self.take(["match 0.50"], 0.5)))
+        self.assertGreater(lineqa.rank(self.take(off=7)), lineqa.rank(right_far))
+        self.assertGreater(
+            lineqa.rank(self.take(["match 0.70"], 0.7, off=9)), lineqa.rank(self.take(["match 0.50"], 0.5))
+        )
+
+
+class PitchTests(unittest.TestCase):
+    """A take that says its line right, in somebody else's pitch."""
+
+    LINE = {"voice": "speaker_a", "text": "Hello there.", "start": 0.0, "end": 1.0}
+
+    def check(self, work, wav, off, heard="Hello there."):
+        """qa.py lines --reroll with each file's distance from the actor given by its bytes."""
+
+        class Actors:
+            def __init__(self, name, lines):
+                pass
+
+            def off(self, i, path):
+                away = off.get(path.read_bytes(), 0)
+                return away, f"{away} semitones above the actor" if away else None
+
+        output = io.StringIO()
+        with (
+            patch.object(core, "WORK", work.parent),
+            patch.object(lineqa, "langs", return_value=("ja", "en")),
+            patch.object(lineqa, "line_id", return_value="line"),
+            patch.object(lineqa, "take_wav", return_value=wav),
+            patch.object(lineqa.take_pitch, "Actors", Actors),
+            patch.object(lineqa.sf, "info", return_value=types.SimpleNamespace(duration=1.0)),
+            contextlib.redirect_stdout(output),
+        ):
+            summary = lineqa.check("clip", lambda wav, lang: heard, False, True)
+        flagged = json.loads((work / "reroll.json").read_text(encoding="utf-8")) if summary["flagged"] else []
+        return summary, flagged, output.getvalue()
+
+    def test_gets_one_fresh_take_and_the_nearer_one_is_kept(self):
+        off = {b"first": 8, b"near": 0, b"further": 11}
+        for fresh, kept, left in ((b"near", b"near", 0), (b"further", b"first", 1)):
+            with self.subTest(fresh=fresh), tempfile.TemporaryDirectory() as tmp:
+                work = pathlib.Path(tmp) / "clip"
+                work.mkdir()
+                (work / "segments.json").write_text('{"job_id": "job"}', encoding="utf-8")
+                (work / "script.json").write_text(json.dumps({"lines": [self.LINE]}), encoding="utf-8")
+                wav = pathlib.Path(tmp) / "take.wav"
+                wav.write_bytes(b"first")
+                summary, flagged, printed = self.check(work, wav, off)
+                self.assertEqual(summary, {"flagged": 1, "restored": 0})
+                self.assertEqual(flagged[0]["pitch"], "8 semitones above the actor")
+                self.assertNotIn("settled", flagged[0])
+                self.assertIn("pitch: 8 semitones above the actor", printed)
+                wav.write_bytes(fresh)
+                summary, flagged, printed = self.check(work, wav, off)
+                self.assertEqual(wav.read_bytes(), kept)
+                self.assertEqual(summary["flagged"], left)
+                if left:
+                    self.assertTrue(flagged[0]["settled"])
+                    self.assertIn("look at its reference", printed)
+
+    def test_wrong_words_still_say_so_beside_the_pitch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp) / "clip"
+            work.mkdir()
+            (work / "segments.json").write_text('{"job_id": "job"}', encoding="utf-8")
+            (work / "script.json").write_text(json.dumps({"lines": [self.LINE]}), encoding="utf-8")
+            wav = pathlib.Path(tmp) / "take.wav"
+            wav.write_bytes(b"first")
+            _, flagged, printed = self.check(work, wav, {b"first": 8}, heard="Yellow bear.")
+            self.assertEqual(flagged[0]["got"], "Yellow bear.")
+            self.assertIn("match", printed)
+            self.assertIn("pitch: 8 semitones", printed)
+
+
 class EarTests(unittest.TestCase):
     """Whisper on the CPU (an AMD GPU, a Mac) hears in int8; on the GPU as before."""
 
