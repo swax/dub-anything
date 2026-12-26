@@ -20,7 +20,8 @@ number, true, a list), else as text. A misspelt field stops the part, with its r
 
 Written for you: the render settings of a new actor part, each used voice's fallback
 from the cast (cast.py voices add --fallback-of), and a `take` for a line its voice
-says again in the same words. The part is not marked ready: qa.py check does that.
+says again in the same words. The part is not marked ready: qa.py check does that. When only
+`sign` or `layout` rows changed, the dialogue stays as it is, with its ready mark.
 
 script.json keeps a stamp of the rows it came from. One without it, or edited since
 (a window moved by audio.py edges doesn't count), is only replaced with --force;
@@ -214,6 +215,13 @@ def stamp(script):
     return json_sha256(content)[:12]
 
 
+def stamps(script):
+    """What script.json remembers of the rows it was built from: their stamp, and one of
+    all but the text in the picture, with the window times as written."""
+    heard = {k: v for k, v in script.items() if k not in ("signs", "subtitle_layout", "ready", "rows")}
+    return f"{stamp(script)} {json_sha256(heard)[:12]}"
+
+
 def rows_of(script, pair, cast):
     """script.json's content as rows that build() turns back into it."""
     source = pair[0]
@@ -364,18 +372,25 @@ def cmd_write(args):
             script = build(rows.read_text(encoding="utf-8"), pair, cast)
             if problems := directed_script.ready_problems(script, cast):
                 raise RowError("\n".join(problems))
-            if old is not None and old.get("rows") != stamp(old) and not args.force:
-                raise RowError(
-                    "script.json was edited by hand: --export turns it into rows, --force replaces it with these"
-                )
-            script["rows"] = stamp(script)
+            was = (old or {}).get("rows", "").split(" ")
+            if old is not None and was[0] != stamp(old):
+                if not args.force:
+                    raise RowError(
+                        "script.json was edited by hand: --export turns it into rows, --force replaces it with these"
+                    )
+                was = []
+            script["rows"] = stamps(script)
+            if was[1:] == script["rows"].split(" ")[1:]:
+                # Only the text in the picture changed: the dialogue stays as it was checked.
+                script = {**old, **{name: script.get(name) for name in ("signs", "subtitle_layout", "rows")}}
+                script = {name: value for name, value in script.items() if value is not None}
             core.save_json(target, script)
         except RowError as error:
             failed = True
             print(f"{part}: not written\n  " + str(error).replace("\n", "\n  "))
             continue
         made = ", ".join(f"{len(script[name])} {name}" for name in LISTS.values() if script.get(name))
-        print(f"{part}: {made or 'original audio'}")
+        print(f"{part}: {made or 'original audio'}{' (still ready)' if script.get('ready') else ''}")
         backed = script.get("render", {}).get("fallback_voices", {})
         if bare := sorted({line["voice"] for line in script["lines"]} - set(backed)):
             print(f"  no fallback voice in the cast for {', '.join(bare)}")

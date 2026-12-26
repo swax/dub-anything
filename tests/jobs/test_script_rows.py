@@ -194,6 +194,24 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(self.rows.read_text(encoding="utf-8"), "1 2 anna | ただいま | Hi, I'm home!\n")
         self.assertEqual(self.write(force=True)[0], 0)
 
+    def test_new_signs_keep_the_dialogue_as_it_was_checked(self):
+        line, sign = "1 2 anna | ただいま | I'm home!\n", "sign 1 3 0.4,0.1,0.6,0.2 | 駅 | Station\n"
+        self.write()
+        checked = self.load()
+        checked["ready"] = True
+        checked["lines"][0]["start"] = 1.12  # audio.py edges moved a window
+        self.script.write_text(json.dumps(checked), encoding="utf-8")
+        for rows, signs in ((line + sign, 1), (line + sign.replace("Station", "The station"), 1), (line, 0)):
+            self.rows.write_text(rows, encoding="utf-8")
+            code, said = self.write()
+            self.assertEqual((code, "still ready" in said), (0, True))
+            self.assertEqual(self.load()["lines"], checked["lines"])
+            self.assertEqual(len(self.load().get("signs", [])), signs)
+        self.rows.write_text(line.replace("1 2", "0.9 2"), encoding="utf-8")  # a window moved in the rows
+        self.write()
+        self.assertEqual(self.load()["lines"][0]["start"], 0.9)
+        self.assertNotIn("ready", self.load())
+
     def test_an_unreadable_row_writes_nothing(self):
         self.rows.write_text("1 2 anna | ただいま | I'm home! | sped=1\n", encoding="utf-8")
         code, said = self.write()
