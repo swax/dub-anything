@@ -13,6 +13,7 @@ from unittest.mock import patch
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
 from dubbing import core
 from dubbing.jobs import script_rows
+from dubbing.rendering import cli
 
 PAIR = ("ja", "en")
 CAST = {
@@ -186,6 +187,17 @@ class CommandTests(unittest.TestCase):
         self.rows.write_text("3 2 anna | ただいま | I'm home!\n", encoding="utf-8")
         self.assertEqual(self.write()[0], 1)
         self.assertFalse(self.script.exists())
+
+    def test_writing_never_waits_for_the_gpu(self):
+        with (
+            patch.object(cli, "hold_gpu") as hold,
+            patch.object(sys, "argv", ["dub.py", "write", "sample-01", "--draft"]),
+            contextlib.redirect_stderr(io.StringIO()),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.suppress(SystemExit),
+        ):
+            cli.main()
+        hold.assert_not_called()
 
     def test_names_the_voices_without_a_fallback(self):
         self.rows.write_text("1 2 anna | ただいま | I'm home!\n3 4 ben | おう | Hey.\n", encoding="utf-8")

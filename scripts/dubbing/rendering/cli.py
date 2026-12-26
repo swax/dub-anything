@@ -153,8 +153,8 @@ def main():
     )
     b.set_defaults(fn=renderer.cmd_generate)
     args = p.parse_args()
-    if (args.fn is part_setup.cmd_prep and args.subtitles_only) or args.cmd == "fork":
-        return args.fn(args)  # ffmpeg, or links: no model, so no GPU lock
+    if (args.fn is part_setup.cmd_prep and args.subtitles_only) or args.cmd in ("fork", "write"):
+        return args.fn(args)  # ffmpeg, links or text: no model, so no GPU lock
     started = time.perf_counter()
     hold_gpu()  # both ask the backend to run models: transcription, or synthesis
     if args.fn is not renderer.cmd_generate:

@@ -101,6 +101,20 @@ class SplitPreparationTests(unittest.TestCase):
         self.assertTrue(result)
         self.assertEqual(len(steps), 1)
 
+    def test_drafted_parts_get_their_second_opinions_while_the_rest_encodes(self):
+        self.prepared("sample-01")
+        (self.work / "sample-01" / "draft.json").write_text("{}", encoding="utf-8")
+        with (
+            patch.object(job_tools, "SECOND_RUN", {}) as running,
+            patch.object(preparation, "logs_dir", return_value=self.folder),
+            patch.object(preparation.subprocess, "Popen") as start,
+        ):
+            start.return_value.poll.return_value = None
+            self.split(SplitRun(self.folder, [[FIRST], [FIRST, SECOND]]))
+            running["sample"][2].close()
+        start.assert_called_once()
+        self.assertEqual(start.call_args.args[0][-2:], ["second", "sample-01"])
+
     def test_signs_wait_until_the_split_is_over(self):
         self.prepared("sample-01")
         (self.work / "sample-01" / "draft.json").write_text("{}", encoding="utf-8")

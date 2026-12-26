@@ -41,9 +41,12 @@ def split(job):
         early = True  # until there's a reason to leave the rest to the ordinary loop
         while run.running():
             early = early and not job_tools.pause_requested()
-            # The text in the picture is read last, once the director has the drafts.
             ps = job_state.parts_so_far(job) if early else []
-            step = prepare_step(job, ps, signs=False) if ps and not recut(before, ps) else "done"
+            ps = [] if recut(before, ps) else ps
+            # The second recognisers follow each batch of drafts: the director needs both together.
+            second(job, ps)
+            # The text in the picture is read last, once the director has the drafts.
+            step = prepare_step(job, ps, signs=False) if ps else "done"
             early = early and step != "failed"
             if step != "busy":
                 time.sleep(2)
