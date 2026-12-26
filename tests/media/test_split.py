@@ -42,6 +42,33 @@ class CutPlanTests(unittest.TestCase):
             cuts = plan_cuts(self.audio, 1000, [(2, 14)], 0.04, 3, ["0-5"])
         self.assertEqual(cuts, [0, 5, 8, 11, 14, 17, 20])
 
+    def test_a_shot_change_stands_out_from_the_frames_beside_it(self):
+        def times(*scores):
+            return split.standing_out(list(enumerate(scores)))
+
+        self.assertEqual(times(0.0, 0.01, 0.24, 0.02, 0.01), [2])  # a soft picture's cut
+        self.assertEqual(times(0.0, 0.01, 0.5, 0.45, 0.01), [])  # a flash: on, then off
+        self.assertEqual(times(0.2, 0.22, 0.25, 0.21), [])  # a pan
+        self.assertEqual(times(0.001, 0.06, 0.001), [])  # grain, or a small movement
+        self.assertEqual(times(), [])
+
+    def test_shot_changes_are_read_in_overlapping_slices_in_film_time(self):
+        cuts = (9.8, 10.2, 15.0)  # one in the second the two slices of a 20-second film share
+
+        def run(command, **_):
+            if command[0] == "ffprobe":
+                return subprocess.CompletedProcess(command, 0, "20.0\n")
+            start, length = (float(command[command.index(flag) + 1]) for flag in ("-ss", "-t"))
+            frames = [i / 5 for i in range(101) if start <= i / 5 < start + length]
+            return subprocess.CompletedProcess(command, 0, "".join(
+                f"frame:{n}    pts:{n}       pts_time:{t - start:g}\n"
+                f"lavfi.scene_score={0.31 if n and any(abs(t - c) < 0.01 for c in cuts) else 0.004:.6f}\n"
+                for n, t in enumerate(frames)
+            ))  # fmt: skip
+
+        with patch("subprocess.run", side_effect=run), patch("os.cpu_count", return_value=4):
+            self.assertEqual(split.shot_changes("film.mp4"), list(cuts))
+
     def test_hardware_fallback_and_stage_specific_quality(self):
         with patch("subprocess.run") as run:
             self.assertEqual(video_args("h264_nvenc"), ["-c:v", "h264_nvenc", "-cq", "19"])
@@ -59,6 +86,7 @@ class CutPlanTests(unittest.TestCase):
         with (
             patch.object(split, "frame_duration", return_value=0.04),
             patch.object(split, "detect_pauses", return_value=(np.ones(20 * split.SR), [])),
+            patch.object(split, "shot_changes", return_value=[]),
             patch("subprocess.run") as run,
         ):
             with patch.object(sys, "argv", args + ["--dry-run"]):

@@ -50,14 +50,20 @@ def pause_cut(audio, rate, start, end):
     return cut, 10 * float(np.log10(max(powers) / min(around)))
 
 
-def choose_pause(audio, rate, gaps, calm=1.5):
+def choose_pause(audio, rate, gaps, calm=1.5, shots=()):
     """Of the pauses near a cut's target, the one to cut in: (start, end, cut, loudness).
 
     The longest pause that holds nothing as loud as the speech around it, if one lasts
-    `calm` seconds; else the longest of them all, whose loudness then asks for a review."""
-    scored = [(a, b, *pause_cut(audio, rate, a, b)) for a, b in gaps]
-    quiet = [s for s in scored if s[3] is not None and s[3] < 0 and s[1] - s[0] >= calm]
-    return max(quiet or scored, key=lambda s: s[1] - s[0])
+    `calm` seconds; else the longest of them all, whose loudness then asks for a review.
+    A pause with a shot change to cut on (shot_cut) counts double: a scene ends in one,
+    while a long pause within a single shot is the middle of a scene."""
+    scored = []
+    for a, b in gaps:
+        cut, loud = pause_cut(audio, rate, a, b)
+        shot = shot_cut(audio, rate, a, b, shots)
+        scored.append(((b - a) * (1 if shot is None else 2), (a, b, cut if shot is None else shot, loud)))
+    quiet = [s for s in scored if s[1][3] is not None and s[1][3] < 0 and s[1][1] - s[1][0] >= calm]
+    return max(quiet or scored, key=lambda s: s[0])[1]
 
 
 def shot_cut(audio, rate, start, end, shots):
@@ -99,11 +105,10 @@ def quiet_cut(audio, rate, target, radius):
     return best / rate if power(best) < power(center) / 4 else target
 
 
-def plan_cuts(audio, rate, gaps, frame, step, whole=(), shots=None):
+def plan_cuts(audio, rate, gaps, frame, step, whole=(), shots=()):
     """Return frame-aligned cut times including zero and the exact end of the audio.
 
-    `shots(start, end)` gives the picture's shot changes in a stretch: a cut goes onto one
-    inside its pause (shot_cut) when there is one.
+    `shots` are the times of the picture's shot changes, to cut on where a pause holds one.
 
     Print the same review notes for a dry run and an encode. A long pause can
     straddle a protected boundary, or its quietest point can be the last cut.
@@ -143,11 +148,9 @@ def plan_cuts(audio, rate, gaps, frame, step, whole=(), shots=None):
         while (lo, hi) not in protected and t < hi - step / 2:
             near = [g for g in gaps if abs((g[0] + g[1]) / 2 - t) <= radius and cuts[-1] < (g[0] + g[1]) / 2 < hi]
             if near:
-                a, b, cut, loud = choose_pause(audio, rate, near)
+                a, b, cut, loud = choose_pause(audio, rate, near, shots=shots)
                 reason = f"pause {b - a:4.2f}s"
-                shot = shot_cut(audio, rate, a, b, shots(a, b)) if shots else None
-                if shot is not None:
-                    cut = shot
+                if cut in shots:
                     reason += ", on a shot change"
                 if loud is not None and loud >= 0:
                     reason += f", sound in it {loud:+.0f} dB against the speech around it; review this cut"

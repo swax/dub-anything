@@ -69,21 +69,21 @@ class ShotCutTests(unittest.TestCase):
     def test_nothing_to_compare_with_keeps_the_audio_choice(self):
         self.assertIsNone(shot_cut(np.zeros(9000), 1000, 2, 8, [5]))
 
-    def test_plan_cuts_on_the_shot_change_and_asks_only_about_its_pause(self):
+    def test_plan_cuts_on_the_shot_change(self):
         audio = np.concatenate([scene(8, 0.3), scene(4, 0.01), scene(8, 0.3)])
-        asked = []
-
-        def shots(start, end):
-            asked.append((start, end))
-            return [11.0]
-
         with contextlib.redirect_stdout(io.StringIO()) as printed:
-            cuts = plan_cuts(audio, 1000, [(8, 12)], 0.04, 10, shots=shots)
+            cuts = plan_cuts(audio, 1000, [(8, 12)], 0.04, 10, shots=[3, 11.0, 15])
         self.assertEqual(cuts, [0, 11.0, 20])
-        self.assertEqual(asked, [(8, 12)])
         self.assertIn("on a shot change", printed.getvalue())
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(plan_cuts(audio, 1000, [(8, 12)], 0.04, 10), [0, 10, 20])
+
+    def test_a_scene_break_beats_a_somewhat_longer_pause_in_one_shot(self):
+        audio = np.concatenate([scene(2, 0.3), scene(3, 0.01), scene(2, 0.3), scene(5, 0.01), scene(2, 0.3)])
+        gaps = [(2, 5), (7, 12)]
+        self.assertEqual(choose_pause(audio, 1000, gaps)[:3], (7, 12, 9.5))
+        self.assertEqual(choose_pause(audio, 1000, gaps, shots=[3.0])[:3], (2, 5, 3.0))
+        self.assertEqual(choose_pause(audio, 1000, gaps, shots=[3.0, 10.0])[:3], (7, 12, 10.0))
 
 
 class QuietCutTests(unittest.TestCase):
