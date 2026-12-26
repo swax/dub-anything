@@ -127,6 +127,14 @@ class LineReferenceCacheTests(unittest.TestCase):
         ):
             self.assertEqual(references.line_refs(self.work, "sample", [self.line], ["L00"], prefix=False), {})
 
+    def test_a_reference_whose_takes_came_out_in_the_wrong_pitch_is_given_up(self):
+        own, _ = self.reference(prefix=False)
+        core.save_json(references.off_pitch_file(self.work), {references.reference_name(own): "8 semitones below"})
+        with self.assertRaises(KeyError):
+            self.reference(prefix=False)
+        self.line["line_ref"] = "sure"
+        self.assertEqual(self.reference(prefix=False)[0], own)
+
     def test_an_unknown_line_ref_value_is_refused(self):
         self.line["line_ref"] = "sure"
         self.assertEqual(self.reference(prefix=False)[1], "Example source.")

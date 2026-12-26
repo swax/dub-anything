@@ -9,7 +9,9 @@ Full-mix QA (qa.py transcribe) hides problems that show up clearly per line:
     as "can't": any change in negation is flagged, and so is a number heard as
     another, which a long line otherwise hides)
   - words a voice can't say, and silent takes
-  - a take that says it right in somebody else's voice, by its pitch (take_pitch.py)
+  - a take that says it right in somebody else's voice, by its pitch (take_pitch.py).
+    After two such takes from the actor's own line, the next is made from the voice's
+    clips: a short or muttered line is often too little to copy a voice from
 Takes are heard in the part's target language and compared as its module in
 languages/ says (compare). Both sides are normalized first, so digits and
 spelling don't count as failures: English and Spanish word by word (numbers
@@ -58,6 +60,7 @@ from dubbing.core import (
 )
 from dubbing.fileops import file_sha256, take_fingerprint as file_sha
 from dubbing.languages import LANGUAGES
+from dubbing.casting.references import off_pitch_file
 from dubbing.casting.voicecast import line_id, load_voices
 from dubbing.qa import take_pitch
 
@@ -157,6 +160,8 @@ def check(name, ear, show_all, reroll, only=None, observations=None):
     # Fresh takes each flagged line has had, per way of making it (rolls_key).
     rolls_path = takes / "rolls.json"
     rolls = load_json(rolls_path, {})
+    off_pitch = load_json(off_pitch_file(work), {})
+    given_up = len(off_pitch)
     flagged, restored = [], []
     voices = load_voices()
     actors = take_pitch.Actors(name, lines)
@@ -254,11 +259,18 @@ def check(name, ear, show_all, reroll, only=None, observations=None):
             # Failed on SETTLE_TAKES takes: a word the voice can't say or a name Whisper
             # doesn't know, which further rolls rarely change. It stays flagged for the
             # report and the director, but gets no more fresh takes. A wrong pitch is more
-            # often chance, and gets one more.
+            # often chance, and gets one more: from the voice's clips, when the actor's
+            # own line gave two of them.
             rkey = rolls_key(lid, take["settings"])
             failed = 1 + rolls.get(rkey, 0)
+            own = take["settings"].get("line_ref")
             if reroll and not flagged[-1].get("reconvert"):
-                if SETTLE_TAKES and failed >= (PITCH_TAKES if said else SETTLE_TAKES):
+                if said and own and failed >= SETTLE_TAKES:
+                    off_pitch[own] = take["pitch"]
+                    notes = notes + [
+                        f"failed on {failed} takes from the actor's line: the next is from the voice's clips"
+                    ]
+                elif SETTLE_TAKES and failed >= (PITCH_TAKES if said else SETTLE_TAKES):
                     flagged[-1]["settled"] = True
                     advice = "look at its reference" if said else "reword it"
                     notes = notes + [f"failed on {failed} takes: not re-rolled ({advice}, or leave it to the ear)"]
@@ -299,6 +311,9 @@ def check(name, ear, show_all, reroll, only=None, observations=None):
         save_json(kept_path, kept)
     if rolls:
         save_json(rolls_path, rolls)
+    if len(off_pitch) > given_up:
+        off_pitch_file(work).parent.mkdir(parents=True, exist_ok=True)
+        save_json(off_pitch_file(work), off_pitch)
     if restored:
         save_json(work / "rendered.json", rendered)
         if converted:

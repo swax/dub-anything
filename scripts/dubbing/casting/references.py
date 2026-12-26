@@ -62,10 +62,22 @@ def fallback_voice(line, mode, voices=None):
     return selected
 
 
+def reference_name(path):
+    """What a take's settings call the per-line reference it was made from: its window,
+    cut and audio, without the line's id, which changes with the English."""
+    return pathlib.Path(path).stem.split("_", 1)[1]
+
+
+def off_pitch_file(work):
+    """Where qa.py lines notes the per-line references whose takes came out in somebody
+    else's pitch twice, by reference_name: line_refs doesn't use them again."""
+    return core.bulk_of(work) / "refs" / "off-pitch.json"
+
+
 def reference_settings(line, mode, own=None):
     """Cache identity of the actual audio reference, including fallback changes."""
     if own:
-        return {"line_ref": pathlib.Path(own[0]).stem.split("_", 1)[1]}
+        return {"line_ref": reference_name(own[0])}
     selected = fallback_voice(line, mode)
     return (
         {"fallback_voice": selected, "fallback_sig": voicecast.voice_sig(selected)} if selected != line["voice"] else {}
@@ -263,8 +275,9 @@ def line_refs(
     voice steady. Lines with a hall or handset effect or "line_ref": false keep the voice's
     reference, as do lines whose window isn't clean (unclean_windows; with `dips`,
     a window whose speech runs on into a near-silent dip is clean, and its
-    original is cut at the dip) and lines too long to fit OmniVoice's limit with
-    the clips. Returns {id: (path, transcript)}; the path records the window,
+    original is cut at the dip), lines too long to fit OmniVoice's limit with
+    the clips and, unless their "line_ref" is "sure", those whose takes came out in the
+    wrong pitch twice (off_pitch_file). Returns {id: (path, transcript)}; the path records the window,
     cut and voice-audio fingerprint, which dub.py saves with the take. Rebuilding
     a voice must not reuse a cached reference containing its old audio.
     With prefix=False (or a line's ref_prefix=False), use only that line's
@@ -286,6 +299,7 @@ def line_refs(
     repeated = {key for key, count in Counter(ids).items() if count > 1}
     checks = unclean_windows(work, job_id, lines, ids, dips, cast_lines)
     reviews = core.load_json(refs_dir / "source-review.json", {})
+    off_pitch = core.load_json(off_pitch_file(work), {})
     keys = source_check_keys(work, lines, dips, cast_lines) if reviews else [None] * len(lines)
     source_stat = (core.JOBS / job_id / "vocals.wav").stat()
     source = {"job": job_id, "size": source_stat.st_size, "mtime_ns": source_stat.st_mtime_ns}
@@ -345,6 +359,9 @@ def line_refs(
                 f"Repeated line {i} would share a per-line source reference; add distinct take values to its occurrences"
             )
         path = refs_dir / f"{i}_{line['start']:.2f}-{line['end']:.2f}{f'_{cut:.2f}' if cut else ''}_{reference_sig}.wav"
+        if reference_name(path) in off_pitch and line.get("line_ref") != SURE:
+            note(k, "line ref skipped", "two takes from it came out in the wrong pitch")
+            continue
         if not path.exists():
             sf.write(path, audio, sr)
         refs[i] = (str(path), transcript)

@@ -171,6 +171,25 @@ class PitchTests(unittest.TestCase):
                     self.assertTrue(flagged[0]["settled"])
                     self.assertIn("look at its reference", printed)
 
+    def test_after_two_takes_from_the_actor_s_line_the_next_is_from_the_voice_s_clips(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp) / "clip"
+            work.mkdir()
+            (work / "segments.json").write_text('{"job_id": "job"}', encoding="utf-8")
+            (work / "script.json").write_text(json.dumps({"lines": [self.LINE]}), encoding="utf-8")
+            (work / "rendered.json").write_text('{"line": {"line_ref": "0.00-1.00_own1"}}', encoding="utf-8")
+            wav = pathlib.Path(tmp) / "take.wav"
+            off = {b"first": 8, b"further": 11}
+            given_up = lineqa.off_pitch_file(work)
+            for take, noted in ((b"first", False), (b"further", True)):
+                wav.write_bytes(take)
+                with patch.object(core, "WORK", work.parent):
+                    _, flagged, printed = self.check(work, wav, off)
+                self.assertNotIn("settled", flagged[0])
+                self.assertEqual(given_up.exists(), noted)
+            self.assertEqual(list(json.loads(given_up.read_text(encoding="utf-8"))), ["0.00-1.00_own1"])
+            self.assertIn("the next is from the voice's clips", printed)
+
     def test_wrong_words_still_say_so_beside_the_pitch(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = pathlib.Path(tmp) / "clip"
