@@ -9,9 +9,9 @@ the director can distinguish evidence from an assumed spoken transcript.
 Some recordings carry the broadcaster's closed captions burned into the picture:
 the exact dialogue, often the speaker's name in brackets, "≪" for a voice off
 screen, and a colour of its own for each main character. This reads them with
-PaddleOCR's PP-OCRv5 models (RapidOCR on onnxruntime, GPU when available), the
-recogniser the part's source language names (OCR in languages/<code>.py: the
-Chinese one, which reads kana and Latin letters too, or the Korean one):
+PaddleOCR's models (RapidOCR on onnxruntime, GPU when available), the
+recogniser the part's source language names (OCR in languages/<code>.py: PP-OCRv6's
+small one, which reads Chinese, kana and Latin letters, or PP-OCRv5's Korean or Latin one):
 
 1. Frames are sampled over the whole picture (4 a second). A frame that barely
    differs from the last one read reuses its reading.

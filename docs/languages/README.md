@@ -48,7 +48,7 @@ pykakasi through `kana.py`).
 | `THANKS` | Whole phrases Whisper writes on a breath, a laugh or crowd noise ("thanks"). Real thanks are common, so only a recovered phrase that says nothing else is suspect. May be empty | `audio.py draft` |
 | `SECOND_OPINIONS` | Two sherpa-onnx recognisers, `{family: Hugging Face repo}`, the family one that `audio.py second` builds (`parakeet`, `canary`, `sensevoice`, `reazon`, `zipformer`, `zipformer_ctc`). `{}` for none | `audio.py second` |
 | `units(text)` | What two transcripts are compared by: a list of words, or a string of characters (the edit distance runs over its items) | `audio.py second` |
-| `OCR` | The recogniser that reads captions and signs in the language: RapidOCR's PP-OCRv5 `(LangRec, ModelType)`, `("CH", "SERVER")` for Chinese, Japanese, English and Spanish, `("LATIN", "MOBILE")` for French, `("KOREAN", "MOBILE")` for Korean | `media.py subs`, `media.py signs` |
+| `OCR` | The recogniser that reads captions and signs in the language: RapidOCR's `(OCRVersion, LangRec, ModelType)`, `("PPOCRV6", "CH", "SMALL")` for Chinese, Japanese, English and Spanish, `("PPOCRV5", "LATIN", "MOBILE")` for French, `("PPOCRV5", "KOREAN", "MOBILE")` for Korean | `media.py subs`, `media.py signs` |
 | `VOICES` | The render voices a dub into the language can have: `("actor",)`, plus `"american"` for English | `dub_anything.py new`, `dub.py` |
 | `JOIN` | What joins Whisper's segments of a take: `" "`, or `""` for a language written without spaces | `qa.py lines` |
 | `compare(want, got)` | QA's check of a take's transcript against its line: `(notes, similarity)`, one note per problem (`match 0.71`, `negation differs`, `number differs: ...`), none when it passes | `qa.py lines` |
@@ -111,8 +111,9 @@ isn't there.
      drafted part and read what they write: Korean's Zipformer writes no spaces
      at all, which `units` has to allow for.
    - `OCR`: the RapidOCR recogniser that reads the language's script
-     (`rapidocr.LangRec`; PP-OCRv5 has Chinese, which reads kana and Latin
-     letters too, Korean, Latin, Cyrillic, Greek, Thai and others).
+     (`rapidocr.OCRVersion`, `LangRec` and `ModelType`; PP-OCRv6's small one
+     reads Chinese, kana and Latin letters, and PP-OCRv5 has Korean, Latin,
+     Cyrillic, Greek, Thai and others).
    - `compare`: normalize both sides so spelling doesn't count. Write numbers
      the way Whisper may hear them, in every reading that matters (English
      reads 1979 in three ways). List the negations and number words, so a
@@ -130,7 +131,7 @@ isn't there.
    OmniVoice's length rule holds for the pair too (`qa.py fit` against the rendered
    takes).
 3. **What the tools can't do yet.** The OCR for burned-in captions and signs
-   (`media.py subs`, `media.py signs`) reads the scripts PP-OCRv5 has a recogniser for,
+   (`media.py subs`, `media.py signs`) reads the scripts PaddleOCR has a recogniser for,
    Latin letters not always with their accents. The American voice is English
    only. Note anything else that falls short.
 4. **The directing notes.** Start `<code>.md` here, with what differs when

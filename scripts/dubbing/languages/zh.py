@@ -37,7 +37,7 @@ SECOND_OPINIONS = {
     "zipformer_ctc": "csukuangfj/sherpa-onnx-zipformer-ctc-zh-int8-2025-07-03",
     "sensevoice": "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17",
 }
-OCR = ("CH", "SERVER")
+OCR = ("PPOCRV6", "CH", "SMALL")
 
 
 def units(text):

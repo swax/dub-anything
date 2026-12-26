@@ -18,9 +18,10 @@ SECOND_OPINIONS = {
     "reazon": "reazon-research/reazonspeech-k2-v2",  # trained on Japanese TV
     "sensevoice": "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17",
 }
-# The reader of captions and signs (media.py subs, media.py signs): PP-OCRv5's Chinese recogniser
-# (RapidOCR's LangRec and ModelType), which reads kana too.
-OCR = ("CH", "SERVER")
+# The reader of captions and signs (media.py subs, media.py signs): RapidOCR's OCRVersion, LangRec and
+# ModelType. PP-OCRv6's small recogniser reads kana too. On film cards, brush lettering and small print it
+# read as well as PP-OCRv5's server model or better, in 0.02 s a box on the CPU against more than a second.
+OCR = ("PPOCRV6", "CH", "SMALL")
 UNIT_PUNCT = "、。,.!?！？…・「」『』()（）ー〜~-—:：;；\"' 　"
 SOURCE_CHECK_VERSION = "ja-numbers-readings-v6"
 

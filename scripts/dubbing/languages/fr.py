@@ -29,7 +29,7 @@ SECOND_OPINIONS = {
     "canary": "csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8",
 }
 # The reader of captions and signs: PP-OCRv5's Latin recogniser, which knows the accents.
-OCR = ("LATIN", "MOBILE")
+OCR = ("PPOCRV5", "LATIN", "MOBILE")
 
 
 def plain(text):

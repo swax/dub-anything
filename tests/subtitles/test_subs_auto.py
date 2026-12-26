@@ -47,8 +47,9 @@ class AutomaticTextTests(unittest.TestCase):
 
 
 class EngineTests(unittest.TestCase):
-    def test_models_are_fetched_and_loaded_under_one_lock(self):
-        events = []
+    def engine(self, lang):
+        """The reader for one language, the params it was built with, and what happened while it loaded."""
+        events, built = [], {}
 
         @contextlib.contextmanager
         def lock(path):
@@ -59,6 +60,7 @@ class EngineTests(unittest.TestCase):
         class Reader:
             def __init__(self, params):
                 events.append("reader")
+                built.update(params)
                 self.use_det = self.use_cls = self.use_rec = True
 
             def __call__(self, img, use_det=None, use_cls=None, use_rec=None):
@@ -73,20 +75,31 @@ class EngineTests(unittest.TestCase):
             preload_dlls=Mock(),
             get_available_providers=lambda: ["CPUExecutionProvider"],
         )
-        names = types.SimpleNamespace(PPOCRV5="v5")
         enum = type("Enum", (dict,), {"MOBILE": "mobile", "__missing__": lambda self, key: key})()
-        rapid = types.SimpleNamespace(LangRec=enum, ModelType=enum, OCRVersion=names, RapidOCR=Reader)
+        rapid = types.SimpleNamespace(LangRec=enum, ModelType=enum, OCRVersion=enum, RapidOCR=Reader)
         with (
             patch.dict(sys.modules, {"onnxruntime": onnx, "rapidocr": rapid}),
             patch.object(captions, "exclusive_lock", lock),
         ):
-            reader, cuda = captions.engine("ja")
+            reader, cuda = captions.engine(lang)
+        return reader, cuda, built, events
+
+    def test_models_are_fetched_and_loaded_under_one_lock(self):
+        reader, cuda, _, events = self.engine("ja")
         reader(None)
-        self.assertIsInstance(reader, Reader)
         self.assertFalse(cuda)
         self.assertEqual(
             events, ["lock", "reader", (True, False, False), (False, False, True), "unlock", (True, True, True)]
         )
+
+    def test_the_detector_comes_from_the_recognisers_release(self):
+        models = "Det.ocr_version", "Det.model_type", "Rec.ocr_version", "Rec.lang_type", "Rec.model_type"
+        for lang, expected in (
+            ("ja", ("PPOCRV6", "SMALL", "PPOCRV6", "CH", "SMALL")),
+            ("ko", ("PPOCRV5", "mobile", "PPOCRV5", "KOREAN", "MOBILE")),
+        ):
+            built = self.engine(lang)[2]
+            self.assertEqual(tuple(built[k] for k in models), expected)
 
 
 if __name__ == "__main__":

@@ -28,9 +28,9 @@ SECOND_OPINIONS = {
     "parakeet": "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
     "canary": "csukuangfj/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8",
 }
-# The reader of captions and signs: PP-OCRv5's Chinese recogniser, which reads Latin
+# The reader of captions and signs: PP-OCRv6's small recogniser, which reads Latin
 # letters, not always with their accents.
-OCR = ("CH", "SERVER")
+OCR = ("PPOCRV6", "CH", "SMALL")
 
 # ---- spoken: the dub ----
 

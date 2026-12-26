@@ -35,7 +35,7 @@ THANKS = ("多謝", "多謝大家", "唔該", "唔該晒", "謝謝", "謝謝大�
 SECOND_OPINIONS = {
     "sensevoice": "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17",
 }
-OCR = ("CH", "SERVER")
+OCR = ("PPOCRV6", "CH", "SMALL")
 
 
 def units(text):

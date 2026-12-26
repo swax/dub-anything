@@ -140,7 +140,7 @@ flagged line one fresh take before settling it for the director (finding 22).
   transcripts as raw text, so kanji against kana counts as a difference, and it
   only rejects gross mismatches; a kana-aware comparison could be stricter.
 - **A Japanese recogniser for captions.** `media.py subs` reads captions with
-  PP-OCRv5, a Chinese model that also reads kana. It confuses a kana with its
+  a PaddleOCR model for Chinese that also reads kana. It confuses a kana with its
   katakana twin and garbles the odd rare kanji. A recogniser trained on
   Japanese (manga-ocr, say) run on the caption boxes might read them cleanly.
 - **Conversion that keeps the intonation.** Chatterbox and Seed-VC re-generate

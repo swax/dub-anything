@@ -33,7 +33,7 @@ SECOND_OPINIONS = {
 }
 # The reader of captions and signs: PP-OCRv5's Korean recogniser, which reads Latin letters
 # and digits too (the Chinese one has no Hangul). It comes only as a mobile model.
-OCR = ("KOREAN", "MOBILE")
+OCR = ("PPOCRV5", "KOREAN", "MOBILE")
 
 
 def units(text):

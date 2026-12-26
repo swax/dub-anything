@@ -17,7 +17,7 @@ class ChineseSourceTests(unittest.TestCase):
         self.assertEqual(pair_of({"source_lang": "zh", "target_lang": "en"}), ("zh", "en"))
         self.assertEqual(pair_of({}), PAIR)
         self.assertEqual(ISO3["zh"], "zho")
-        self.assertEqual(zh.OCR, ("CH", "SERVER"))
+        self.assertEqual(zh.OCR, ("PPOCRV6", "CH", "SMALL"))
         self.assertIn("中文", zh.TITLES["transcript"])
         self.assertEqual(len(zh.SECOND_OPINIONS), 2)
         self.assertIn("actor", LANGUAGES["en"].VOICES)

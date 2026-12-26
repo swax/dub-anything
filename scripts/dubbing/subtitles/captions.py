@@ -2,7 +2,6 @@
 
 import collections
 import difflib
-import os
 import re
 import subprocess
 from types import SimpleNamespace
@@ -12,6 +11,7 @@ import numpy as np
 from dubbing import ROOT
 from dubbing.fileops import exclusive_lock
 from dubbing.languages import LANGUAGES
+from dubbing.runtime import cpus
 from dubbing.runtime.gpulock import hold_gpu
 
 MODELS_LOCK = ROOT / "work" / "ocr-models.lock"
@@ -37,11 +37,12 @@ def engine(lang):
     cuda = "CUDAExecutionProvider" in onnxruntime.get_available_providers()
     if cuda:  # on the CPU (an AMD GPU, a Mac) the OCR needn't wait for renders
         hold_gpu()
-    rec, model = LANGUAGES[lang].OCR
+    version, rec, model = LANGUAGES[lang].OCR
+    detector = ModelType.MOBILE if version == "PPOCRV5" else ModelType[model]
     params = {
-        "Det.ocr_version": OCRVersion.PPOCRV5,
-        "Det.model_type": ModelType.MOBILE,
-        "Rec.ocr_version": OCRVersion.PPOCRV5,
+        "Det.ocr_version": OCRVersion[version],
+        "Det.model_type": detector,
+        "Rec.ocr_version": OCRVersion[version],
         "Rec.model_type": ModelType[model],
         "Rec.lang_type": LangRec[rec],
         "Global.use_cls": False,
@@ -51,7 +52,7 @@ def engine(lang):
     if not cuda:
         # Each detector/recognizer otherwise creates a machine-sized pool.
         # Leave CPU time for the renderer and other parts being directed.
-        params["EngineConfig.onnxruntime.intra_op_num_threads"] = min(4, os.cpu_count() or 1)
+        params["EngineConfig.onnxruntime.intra_op_num_threads"] = min(4, cpus.available())
         params["EngineConfig.onnxruntime.inter_op_num_threads"] = 1
     # RapidOCR loads each model on first use, and downloads a missing one into the environment
     # all readers share, straight to its final name. A second reader that starts meanwhile
