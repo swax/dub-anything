@@ -12,6 +12,9 @@ prep <video> [--speakers N] [--source ja --target en]
                               <part>/segments.json (with the language pair,
                               Japanese -> English by default) and prints the
                               transcript
+write <part> ...              build <part>/script.json from <part>/script.txt, a row a line
+                              (jobs/script_rows.py); --draft prints the draft as rows
+                              to translate, --export turns a script.json into rows
 fork <part>.us                another voice of a prepped part: a VoiceStudio job
                               over the same media (hard-linked, nothing uploaded
                               or separated again), with the part's transcript
@@ -36,6 +39,7 @@ import pathlib
 import time
 
 from dubbing.core import save_json
+from dubbing.jobs import script_rows
 from dubbing.rendering import client, options, part_setup, renderer
 from dubbing.rendering.lengths import FILL_SPEED, FILL_TOL
 from dubbing.runtime import backend
@@ -62,6 +66,12 @@ def main():
         "(a script's lines bring their own: references.line_refs)",
     )
     a.set_defaults(fn=part_setup.cmd_prep)
+    w = sub.add_parser("write", help="build script.json from script.txt, a row a line")
+    w.add_argument("parts", nargs="+", metavar="part")
+    w.add_argument("--draft", action="store_true", help="print the draft as rows to translate")
+    w.add_argument("--export", action="store_true", help="write script.txt from script.json")
+    w.add_argument("--force", action="store_true", help="replace a file these rows didn't write")
+    w.set_defaults(fn=script_rows.cmd_write)
     f = sub.add_parser("fork")
     f.add_argument("name", help="the voice's copy of a prepped part, <part>.us")
     f.set_defaults(fn=lambda args: part_setup.fork(args.name))

@@ -14,9 +14,9 @@ deleted once the listener accepts the dub:
 | `job.json`, `report.md` | What the job is, where it stands; the report of what to listen for |
 | `NOTES.md` | The show's notes: story, characters, running jokes, word choices, decisions pending |
 | `voices.json`, `voices/<key>.wav`, `profiles.json` | The cast: per character, clean clips of the actor plus their exact transcript; the joined references; their VoiceStudio profiles |
-| `parts/NN/script.json` | Part `<slug>-NN`'s directed dub, the real work product |
+| `parts/NN/script.json` | Part `<slug>-NN`'s directed dub, the real work product. `script.txt` beside it when it was written [as rows](script-format.md#a-script-as-rows) |
 | `parts/NN/segments.json`, `ja.srt` | Raw machine transcript, the VoiceStudio job id and the language pair (`prep` overwrites them; the `.srt` is named for the source language) |
-| `parts/NN/` | The rest of the part's work: `draft.json`, `state.json`, `signs.json`, `heard.json`... `parts/NN.us/` is its American voice |
+| `parts/NN/` | The rest of the part's work: `draft.json`, `second.json`, `state.json`, `signs.json`, `heard.json`... `parts/NN.us/` is its American voice |
 | `scratch/` | Your own scripts, probes, frames and listening experiments: never anywhere else in the repo |
 | `bulk/media/` | The working copy of the source (`source/`, which delivery replaces) and `<slug>.<ext>`, the link the split reads |
 | `bulk/split/` | The parts and `parts.json` (`parts.partial.json` while the split runs: the parts it has finished); `bulk/split/dubbed/` the renders and the assembled dub |

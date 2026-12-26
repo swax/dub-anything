@@ -1,0 +1,325 @@
+"""A part's script as rows of plain text: quicker to write, read and compare than JSON.
+
+scripts/dub.py write <part> [<part> ...] [--force]   <part>/script.txt -> <part>/script.json
+scripts/dub.py write <part> ... --draft              print the draft as rows to translate
+scripts/dub.py write <part> ... --export             <part>/script.json -> <part>/script.txt
+
+A row a line, its columns apart by |, times in seconds within the part:
+
+  # a remark for yourself
+  <start> <end> <voice> | <original> | <line> | key=value; key=value
+  cap <start> <end> | <original> | <text> | ...               speech left in the original, subtitled
+  sign <start> <end> <x0,y0,x1,y1> | <original> | <text> | ...   text in the picture (\\n breaks a line)
+  free <start> <end> [<fade>]                                 a song under the dialogue (voice_free)
+  layout <start> <end> | top=0.19; left=0.68; right=0.97      where subtitles go (subtitle_layout)
+  render key=value                                            one render setting
+
+The last column is optional and takes the fields of docs/reference/script-format.md:
+`take=2; line_ref=false; listen=mumbled`. A value is read as JSON when it is JSON (a
+number, true, a list), else as text. A misspelt field stops the part, with its row.
+
+Written for you: the render settings of a new actor part, each used voice's fallback
+from the cast (cast.py voices add --fallback-of), and a `take` for a line its voice
+says again in the same words. The part is not marked ready: qa.py check does that.
+
+script.json keeps a stamp of the rows it came from. One without it, or edited since
+(a window moved by audio.py edges doesn't count), is only replaced with --force;
+--export turns it into rows first. --draft adds what the second recognisers heard
+where they differ (audio.py second), and the speaker the cast's embeddings suggest.
+"""
+
+import json
+import re
+
+from dubbing import core
+from dubbing.casting.voicecast import load_voices
+from dubbing.fileops import json_sha256
+from dubbing.jobs import directed_script, job_state
+from dubbing.languages import PAIRS
+
+REMARKS = set(core.REMARKS)
+FIELDS = {
+    "line": REMARKS
+    | {"take", "keep_voice", "line_ref", "fallback_voice", "ref_prefix", "actor_end", "speed", "text_us", "instruct"}
+    | {"effect", "subtitle"},
+    "cap": REMARKS | {"subtitle", "voice"},
+    "sign": REMARKS | {"place", "box_end", "seen", "size", "width", "boxed"},
+    "layout": {"top", "left", "right"},
+}
+LISTS = {"line": "lines", "cap": "captions", "sign": "signs", "free": "voice_free", "layout": "subtitle_layout"}
+EXTRA = re.compile(r";\s*(?=[a-z_]+=)")  # a remark may hold a semicolon of its own
+
+
+class RowError(ValueError):
+    pass
+
+
+def value(text):
+    """A setting as JSON when it is JSON, else as the text it is."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text
+
+
+def extras(column, kind):
+    """The fields of a row's last column."""
+    found = {}
+    for item in EXTRA.split(column) if column.strip() else []:
+        key, eq, text = item.partition("=")
+        key = key.strip()
+        if not eq or key not in FIELDS[kind]:
+            raise RowError(f"unknown field {key!r} (known: {', '.join(sorted(FIELDS[kind]))})")
+        # A remark, or words to speak or show, stay text even when they look like a number.
+        words = key in REMARKS or key in ("text_us", "subtitle", "instruct")
+        found[key] = text.strip() if words else value(text.strip())
+    return found
+
+
+def seconds(texts):
+    try:
+        return [float(t) for t in texts]
+    except ValueError:
+        raise RowError(f"expected times in seconds, got {' '.join(texts)!r}") from None
+
+
+def row(text, source):
+    """One row as (kind, entry): a kind of LISTS, or "render" with its (key, value)."""
+    columns = [c.strip() for c in text.split("|")]
+    head = columns[0].split()
+    kind = head[0] if head[0] in (*LISTS, "render") and head[0] != "line" else "line"
+    if kind == "render":
+        key, eq, setting = text.split(None, 1)[1].partition("=") if len(head) > 1 else ("", "", "")
+        if not eq:
+            raise RowError("expected render key=value")
+        return kind, (key.strip(), value(setting.strip()))
+    times = head[:2] if kind == "line" else head[1:3]
+    rest = head[2:] if kind == "line" else head[3:]
+    if len(times) < 2:
+        raise RowError("expected a start and an end")
+    start, end = seconds(times)
+    entry = {"start": start, "end": end}
+    if kind == "free":
+        return kind, {**entry, **({"fade": seconds(rest)[0]} if rest else {})}
+    if kind == "layout":
+        return kind, {**entry, **extras(columns[1] if len(columns) > 1 else "", kind)}
+    if not 3 <= len(columns) <= 4:
+        raise RowError(f"expected | original | text | fields, got {len(columns)} columns")
+    if len(rest) != (0 if kind == "cap" else 1):
+        raise RowError({"line": "expected one voice", "cap": "expected only times", "sign": "expected one box"}[kind])
+    if kind == "line":
+        entry["voice"] = rest[0]
+    if columns[1]:
+        entry[source] = columns[1]
+    entry["text"] = columns[2]
+    if kind == "sign":
+        entry["text"] = entry["text"].replace("\\n", "\n")
+        entry["box"] = seconds(rest[0].split(","))
+    return kind, {**entry, **extras(columns[3] if len(columns) > 3 else "", kind)}
+
+
+def fallbacks(used, cast):
+    """Each used voice's clean conversational reference in the cast, by voice."""
+    found = {}
+    for key, spec in cast.items():
+        base = spec.get("register_of")
+        if base in used and spec.get("register") == "conversation":
+            found.setdefault(base, key)
+    return found
+
+
+def spoken(line):
+    """What tells one take from another: who speaks, and the words as sounded."""
+    return line["voice"], re.sub(r"\W+", " ", line["text"].lower()).strip()
+
+
+def number_takes(lines):
+    """A voice's line said again in the same words gets the next free take number."""
+    taken = {}
+    for line in lines:
+        taken.setdefault(spoken(line), set()).add(line.get("take"))
+    seen = set()
+    for line in lines:
+        key = spoken(line)
+        if key in seen and "take" not in line:
+            line["take"] = next(n for n in range(2, len(lines) + 2) if n not in taken[key])
+            taken[key].add(line["take"])
+        seen.add(key)
+
+
+def new_render(pair):
+    """The render settings a new part in the actor's voice starts from (docs/directing/render.md)."""
+    return {
+        "line_ref": PAIRS[pair]["line_ref"],
+        "ref_prefix": False,
+        "fill": True,
+        "dips": True,
+        "cast_lines": True,
+        "predict_speed": True,
+    }
+
+
+def build(text, pair, cast):
+    """script.json's content from the rows. RowError lists every row that can't be read."""
+    out = {name: [] for name in LISTS.values()}
+    settings, wrong = {}, []
+    for number, raw in enumerate(text.splitlines(), 1):
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        try:
+            kind, entry = row(raw.strip(), pair[0])
+            if kind == "line" and entry["voice"] not in cast:
+                raise RowError(f"no voice {entry['voice']!r} in the cast")
+            if kind in ("line", "cap", "sign") and not entry["text"]:
+                raise RowError("no translation yet")
+        except RowError as error:
+            wrong.append(f"row {number}: {error}: {raw.strip()}")
+            continue
+        if kind == "render":
+            settings[entry[0]] = entry[1]
+        else:
+            out[LISTS[kind]].append(entry)
+    if wrong:
+        raise RowError("\n".join(wrong))
+    for entries in out.values():
+        entries.sort(key=lambda e: e["start"])
+    number_takes(out["lines"])
+    script = {name: entries for name, entries in out.items() if entries or name == "lines"}
+    if out["lines"]:
+        script["render"] = new_render(pair)
+        if found := fallbacks({line["voice"] for line in out["lines"]}, cast):
+            script["render"]["fallback_voices"] = found
+        script["render"].update(settings)
+    elif settings:
+        raise RowError("render settings need spoken lines")
+    return script
+
+
+def stamp(script):
+    """A fingerprint of what the rows say, window times aside: audio.py edges moves those."""
+    content = {
+        name: [{k: v for k, v in e.items() if name != "lines" or k not in ("start", "end")} for e in script[name]]
+        for name in LISTS.values()
+        if script.get(name)
+    }
+    return json_sha256(content)[:12]
+
+
+def rows_of(script, pair, cast):
+    """script.json's content as rows that build() turns back into it."""
+    source = pair[0]
+
+    def shown(v):
+        return v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+
+    def fields(entry, known):
+        return "; ".join(f"{k}={shown(v)}" for k, v in entry.items() if k not in known)
+
+    def columns(head, entry, known):
+        text = entry["text"].replace("\n", "\\n")
+        more = fields(entry, {"start", "end", "text", source, *known})
+        return f"{head} | {entry.get(source, '')} | {text}" + (f" | {more}" if more else "")
+
+    def span(entry):
+        return f"{entry['start']:g} {entry['end']:g}"
+
+    left = set(script) - {*LISTS.values(), "render", "ready", "rows"}
+    if left:
+        raise RowError(f"rows can't hold {', '.join(sorted(left))}")
+    rows = []
+    unnumbered = [{k: v for k, v in line.items() if k != "take"} for line in script["lines"]]
+    number_takes(unnumbered)
+    for line, plain in zip(script["lines"], unnumbered):
+        automatic = {"take"} if line.get("take") == plain.get("take") else set()
+        rows.append((line["start"], columns(f"{span(line)} {line['voice']}", line, {"voice", *automatic})))
+    rows += [(c["start"], columns(f"cap {span(c)}", c, ())) for c in script.get("captions", [])]
+    rows = [text for _, text in sorted(rows, key=lambda r: r[0])]
+    for s in script.get("signs", []):
+        rows.append(columns(f"sign {span(s)} {','.join(f'{v:g}' for v in s['box'])}", s, ("box",)))
+    rows += [f"free {span(v)}" + (f" {v['fade']:g}" if "fade" in v else "") for v in script.get("voice_free", [])]
+    rows += [f"layout {span(v)} | {fields(v, ('start', 'end'))}" for v in script.get("subtitle_layout", [])]
+    if script["lines"]:
+        usual = new_render(pair)
+        if found := fallbacks({line["voice"] for line in script["lines"]}, cast):
+            usual["fallback_voices"] = found
+        for key, setting in script.get("render", {}).items():
+            if key not in usual or usual[key] != setting:
+                rows.append(f"render {key}={shown(setting)}")
+    return "\n".join(rows) + "\n"
+
+
+def draft_rows(draft, second, source):
+    """draft.json as rows with the translation left empty, and what else was heard as remarks."""
+    opinions = {(o["start"], o["end"]): o for o in (second or {}).get("lines", [])}
+    rows = []
+    for line in draft["lines"]:
+        heard = line.get(source, "").replace("|", "/")
+        rows.append(f"{line['start']:g} {line['end']:g} {line.get('voice') or '?'} | {heard} | ")
+        about = []
+        if "score" in line:
+            rival = f", {line['alt']} {line['alt_score']:.2f}" if line.get("alt") else ""
+            about.append(f"voice {line['score']:.2f}{rival}")
+        for tag in ("recovered", "suspect", "lang", "maybe", "song"):
+            if line.get(tag):
+                about.append(tag if line[tag] is True else f"{tag} {line[tag]}")
+        other = opinions.get((line["start"], line["end"]))
+        if other and other[source] == line.get(source, ""):
+            about += [f"{name}: {text}" for name, (text, apart) in other["heard"].items() if apart >= 0.15]
+        if about:
+            rows.append("#   " + "  ".join(about))
+    return "\n".join(rows)
+
+
+def pair_of(part):
+    """The part's language pair: its own once prepped, else its job's."""
+    slug = core.job_of(part)
+    if core.segments_of(part) or not slug:
+        return core.langs(part)
+    return job_state.job_langs(job_state.load_job(slug))
+
+
+def cmd_write(args):
+    failed = False
+    for part in args.parts:
+        folder = core.part_dir(part)
+        pair = pair_of(part)
+        rows, target = folder / "script.txt", folder / "script.json"
+        try:
+            if args.draft:
+                draft = core.load_json(folder / "draft.json")
+                if draft is None:
+                    raise RowError("no draft yet")
+                print(f"## {part}: {len(draft['lines'])} lines drafted")
+                print(draft_rows(draft, core.load_json(folder / "second.json"), pair[0]))
+                continue
+            cast = load_voices()
+            old = core.load_json(target)
+            if args.export:
+                if old is None:
+                    raise RowError("no script.json")
+                if rows.exists() and not args.force:
+                    raise RowError("script.txt exists: --force replaces it")
+                core.save_text(rows, rows_of(old, pair, cast))
+                print(f"{part}: wrote {rows}")
+                continue
+            if not rows.exists():
+                raise RowError(f"no {rows}")
+            script = build(rows.read_text(encoding="utf-8"), pair, cast)
+            if problems := directed_script.ready_problems(script, cast):
+                raise RowError("\n".join(problems))
+            if old is not None and old.get("rows") != stamp(old) and not args.force:
+                raise RowError(
+                    "script.json was edited by hand: --export turns it into rows, --force replaces it with these"
+                )
+            script["rows"] = stamp(script)
+            core.save_json(target, script)
+        except RowError as error:
+            failed = True
+            print(f"{part}: not written\n  " + str(error).replace("\n", "\n  "))
+            continue
+        made = ", ".join(f"{len(script[name])} {name}" for name in LISTS.values() if script.get(name))
+        print(f"{part}: {made or 'original audio'}")
+        backed = script.get("render", {}).get("fallback_voices", {})
+        if bare := sorted({line["voice"] for line in script["lines"]} - set(backed)):
+            print(f"  no fallback voice in the cast for {', '.join(bare)}")
+    raise SystemExit(1 if failed else 0)

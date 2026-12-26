@@ -10,6 +10,31 @@
 ]}
 ```
 
+## A script as rows
+
+A part's JSON repeats its field names on every line. `<part>/script.txt` says the
+same in a row a line, and `scripts/dub.py write <part>` builds `script.json` from it:
+
+```text
+# Anna comes home
+1.0 2.25 anna | ただいま | I'm home!
+4.5 6.0 ben | おかえり | Welcome back! | listen=said off screen; could be the neighbour
+cap 9 10 | ハロー | Hello
+sign 11 14.5 0.2,0.1,0.8,0.3 | 春の市 | Spring Fair | place=below
+free 20 30 0.4
+layout 11 14.5 | top=0.6
+render predict_speed=false
+```
+
+The last column takes any optional field below. `cap` is a [caption](#captions), `sign` a
+[sign](#signs) with its box, `free` a [`voice_free`](#songs-under-the-dialogue) stretch with its
+fade, `layout` a [`subtitle_layout`](#subtitle-placement) entry. The command fills in the
+render settings of a new actor part, each voice's fallback from the cast and a
+`take` for repeated words. It names each row it can't read, a misspelt field
+included, and then writes nothing. `--draft` prints the machine draft in this
+form to translate. A `script.json` that wasn't built from rows, or was edited
+since, is left alone: `--export` turns it into rows first.
+
 ## Spoken lines
 
 - `start`/`end`: the window the English line may occupy.

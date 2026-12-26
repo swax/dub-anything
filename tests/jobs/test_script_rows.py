@@ -1,0 +1,199 @@
+"""dub.py write: a script as rows of text, to and from script.json."""
+
+import argparse
+import contextlib
+import io
+import json
+import pathlib
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
+from dubbing import core
+from dubbing.jobs import script_rows
+
+PAIR = ("ja", "en")
+CAST = {
+    "anna": {"ref_text": "Identity."},
+    "anna_fb": {"ref_text": "Plain talk.", "register_of": "anna", "register": "conversation"},
+    "anna_calm": {"ref_text": "Quiet talk.", "register_of": "anna", "register": "calm"},
+    "ben": {"ref_text": "Identity."},
+}
+ROWS = """
+# Anna comes home
+4.5 6 ben | おかえり | Welcome back! | listen=said off screen; could be the neighbour
+1 2.25 anna | ただいま | I'm home!
+7 8 anna | ただいま。 | I'm home. | line_ref=false; speed=1.1
+cap 9 10 | ハロー | Hello
+sign 11 14.5 0.2,0.1,0.8,0.3 | 春の\\n市 | Spring\\nFair | place=below; box_end=[0.1, 0.1, 0.7, 0.3]
+free 20 30 0.4
+layout 11 14.5 | top=0.6
+render predict_speed=false
+"""
+
+
+class BuildTests(unittest.TestCase):
+    def test_rows_become_a_script_in_order_with_settings_from_the_cast(self):
+        script = script_rows.build(ROWS, PAIR, CAST)
+        self.assertEqual([line["start"] for line in script["lines"]], [1, 4.5, 7])
+        self.assertEqual(
+            script["lines"][0], {"start": 1, "end": 2.25, "voice": "anna", "ja": "ただいま", "text": "I'm home!"}
+        )
+        self.assertEqual(script["lines"][1]["listen"], "said off screen; could be the neighbour")
+        self.assertEqual(script["lines"][2]["take"], 2)  # the same words from the same voice
+        self.assertIs(script["lines"][2]["line_ref"], False)
+        self.assertEqual(script["captions"], [{"start": 9, "end": 10, "ja": "ハロー", "text": "Hello"}])
+        sign = script["signs"][0]
+        self.assertEqual((sign["text"], sign["box"], sign["place"]), ("Spring\nFair", [0.2, 0.1, 0.8, 0.3], "below"))
+        self.assertEqual(sign["box_end"], [0.1, 0.1, 0.7, 0.3])
+        self.assertEqual(script["voice_free"], [{"start": 20, "end": 30, "fade": 0.4}])
+        self.assertEqual(script["subtitle_layout"], [{"start": 11, "end": 14.5, "top": 0.6}])
+        self.assertEqual(script["render"]["fallback_voices"], {"anna": "anna_fb"})  # the conversation, not the calm one
+        self.assertIs(script["render"]["line_ref"], True)
+        self.assertIs(script["render"]["ref_prefix"], False)
+        self.assertIs(script["render"]["predict_speed"], False)
+
+    def test_a_script_without_lines_keeps_the_original_audio(self):
+        self.assertEqual(script_rows.build("# promos\n", PAIR, CAST), {"lines": []})
+
+    def test_every_unreadable_row_is_named(self):
+        bad = "\n".join([
+            "1 2 carl | あ | Hi",
+            "1 2 anna | あ | Hi | linref=false",
+            "1 two anna | あ | Hi",
+            "1 2 anna | あ |",
+            "1 2 anna | Hi",
+            "cap 1 2 anna | あ | Hi",
+            "render fill",
+            "3 4 anna | い | Fine.",
+        ])  # fmt: skip
+        with self.assertRaises(script_rows.RowError) as error:
+            script_rows.build(bad, PAIR, CAST)
+        said = str(error.exception).splitlines()
+        self.assertEqual([line.split(":")[0] for line in said], [f"row {n}" for n in range(1, 8)])
+        self.assertIn("no voice 'carl'", said[0])
+        self.assertIn("unknown field 'linref'", said[1])
+        self.assertIn("no translation yet", said[3])
+
+    def test_take_numbers_skip_the_ones_given(self):
+        lines = [
+            {"voice": "anna", "text": "Yes."},
+            {"voice": "anna", "text": "Yes!", "take": 2},
+            {"voice": "anna", "text": "yes"},
+            {"voice": "ben", "text": "Yes."},
+        ]
+        script_rows.number_takes(lines)
+        self.assertEqual([line.get("take") for line in lines], [None, 2, 3, None])
+
+    def test_words_stay_words_and_settings_become_values(self):
+        found = script_rows.extras("text_us=1984; take=3; note=5; subtitle=true", "line")
+        self.assertEqual(found, {"text_us": "1984", "take": 3, "note": "5", "subtitle": "true"})
+
+
+class RoundTripTests(unittest.TestCase):
+    def test_exported_rows_build_the_same_script(self):
+        script = script_rows.build(ROWS, PAIR, CAST)
+        rows = script_rows.rows_of({**script, "ready": True, "rows": "stamp"}, PAIR, CAST)
+        self.assertEqual(script_rows.build(rows, PAIR, CAST), script)
+        self.assertNotIn("take=", rows)  # numbered again on the way back
+        self.assertNotIn("fallback_voices", rows)
+        self.assertIn("render predict_speed=false", rows)
+
+    def test_a_field_rows_cannot_hold_is_refused(self):
+        with self.assertRaisesRegex(script_rows.RowError, "something_new"):
+            script_rows.rows_of({"lines": [], "something_new": 1}, PAIR, CAST)
+
+
+class DraftTests(unittest.TestCase):
+    def test_draft_shows_other_hearings_only_where_they_differ(self):
+        draft = {"lines": [
+            {"start": 1.0, "end": 2.0, "ja": "ただいま", "voice": "anna", "score": 0.71, "alt": "ben", "alt_score": 0.4},
+            {"start": 3.0, "end": 4.0, "ja": "おかえり", "recovered": True},
+            {"start": 5.0, "end": 6.0, "ja": "変わった"},
+        ]}  # fmt: skip
+        second = {"lines": [
+            {"start": 1.0, "end": 2.0, "ja": "ただいま", "heard": {"one": ["ただいま", 0.0], "two": ["ただ今日", 0.4]}},
+            {"start": 5.0, "end": 6.0, "ja": "an older draft", "heard": {"one": ["x", 1.0]}},
+        ]}  # fmt: skip
+        self.assertEqual(
+            script_rows.draft_rows(draft, second, "ja").splitlines(),
+            [
+                "1 2 anna | ただいま | ",
+                "#   voice 0.71, ben 0.40  two: ただ今日",
+                "3 4 ? | おかえり | ",
+                "#   recovered",
+                "5 6 ? | 変わった | ",
+            ],
+        )
+
+
+class CommandTests(unittest.TestCase):
+    def setUp(self):
+        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.part = self.root / "sample-01"
+        self.part.mkdir()
+        (self.part / "segments.json").write_text(json.dumps({"job_id": "x", "source_lang": "ja"}), encoding="utf-8")
+        self.rows, self.script = self.part / "script.txt", self.part / "script.json"
+        self.rows.write_text("1 2 anna | ただいま | I'm home!\n", encoding="utf-8")
+        self.enterContext(patch.object(core, "WORK", self.root))
+        self.enterContext(patch.object(script_rows, "load_voices", return_value=CAST))
+        self.enterContext(patch.object(script_rows, "pair_of", return_value=PAIR))
+
+    def write(self, **options):
+        args = argparse.Namespace(
+            **{"parts": ["sample-01"], "draft": False, "export": False, "force": False, **options}
+        )
+        with contextlib.redirect_stdout(io.StringIO()) as printed, self.assertRaises(SystemExit) as stop:
+            script_rows.cmd_write(args)
+        return stop.exception.code, printed.getvalue()
+
+    def load(self):
+        return json.loads(self.script.read_text(encoding="utf-8"))
+
+    def test_rebuilds_over_its_own_script_but_not_over_edits_by_hand(self):
+        self.assertEqual(self.write()[0], 0)
+        moved = self.load()
+        moved["ready"] = True
+        moved["lines"][0]["start"] = 1.12  # audio.py edges moved a window
+        self.script.write_text(json.dumps(moved), encoding="utf-8")
+        self.rows.write_text("1 2 anna | ただいま | Hello, I'm home!\n", encoding="utf-8")
+        self.assertEqual(self.write()[0], 0)
+        self.assertEqual(self.load()["lines"][0]["text"], "Hello, I'm home!")
+        self.assertNotIn("ready", self.load())  # to be checked again
+
+        edited = self.load()
+        edited["lines"][0]["text"] = "Hi, I'm home!"
+        self.script.write_text(json.dumps(edited), encoding="utf-8")
+        code, said = self.write()
+        self.assertEqual(code, 1)
+        self.assertIn("edited by hand", said)
+        self.assertEqual(self.load()["lines"][0]["text"], "Hi, I'm home!")
+        self.assertEqual(self.write(export=True)[0], 1)  # nor over the rows unasked
+        self.assertEqual(self.write(export=True, force=True)[0], 0)
+        self.assertEqual(self.rows.read_text(encoding="utf-8"), "1 2 anna | ただいま | Hi, I'm home!\n")
+        self.assertEqual(self.write(force=True)[0], 0)
+
+    def test_an_unreadable_row_writes_nothing(self):
+        self.rows.write_text("1 2 anna | ただいま | I'm home! | sped=1\n", encoding="utf-8")
+        code, said = self.write()
+        self.assertEqual(code, 1)
+        self.assertIn("row 1: unknown field 'sped'", said)
+        self.assertFalse(self.script.exists())
+
+    def test_a_backwards_window_is_refused_before_it_is_written(self):
+        self.rows.write_text("3 2 anna | ただいま | I'm home!\n", encoding="utf-8")
+        self.assertEqual(self.write()[0], 1)
+        self.assertFalse(self.script.exists())
+
+    def test_names_the_voices_without_a_fallback(self):
+        self.rows.write_text("1 2 anna | ただいま | I'm home!\n3 4 ben | おう | Hey.\n", encoding="utf-8")
+        code, said = self.write()
+        self.assertEqual(code, 0)
+        self.assertIn("2 lines", said)
+        self.assertIn("no fallback voice in the cast for ben", said)
+
+
+if __name__ == "__main__":
+    unittest.main()

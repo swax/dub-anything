@@ -17,7 +17,8 @@ ReazonSpeech k2 v2 (trained on Japanese TV) and SenseVoice, English NVIDIA's Par
 SenseVoice, Spanish and French Parakeet TDT 0.6B v3 and Canary 180M Flash, Korean k2's
 Korean Zipformer and SenseVoice, Chinese Zipformer CTC and SenseVoice. A line is
 flagged when the two agree with each other more than either agrees with Whisper,
-and differ from it by 30% or more.
+and differ from it by 30% or more. What they heard in every draft line goes into
+<part>/second.json, for scripts/dub.py write --draft.
 Treat agreement as a review signal: re-listen with audio.py words and decide from
 context. The models (~850 MB for Japanese, ~1 GB for English, ~900 MB for
 Spanish or French, ~320 MB for Korean) download to VoiceStudio's model cache on first use.
@@ -33,7 +34,7 @@ import soundfile as sf
 from huggingface_hub import snapshot_download
 from scipy.signal import resample_poly
 
-from dubbing.core import HF_CACHE, load_json, part_dir, segments_of, vocals_wav
+from dubbing.core import HF_CACHE, load_json, part_dir, save_json, segments_of, vocals_wav
 from dubbing.languages import LANGUAGES, pair_of
 
 SR = 16000
@@ -178,7 +179,7 @@ def check(clip, spans, recs, lang, script, show_all):
     else:
         name = "script.json" if script else "draft.json"
         lines = load_json(part_dir(clip) / name)["lines"]
-    flagged = 0
+    flagged, kept = 0, []
     for i, line in enumerate(lines):
         a, b = max(0.0, line["start"] - PAD), line["end"] + PAD
         clip_audio = x[int(a * SR) : int(b * SR)]
@@ -188,11 +189,16 @@ def check(clip, spans, recs, lang, script, show_all):
         whisper = line.get(lang, "")
         one, two = list(recs)
         agree = dist(got[one], got[two], lang)
-        gap = min(dist(whisper, got[one], lang), dist(whisper, got[two], lang))
+        apart = {name: dist(whisper, text, lang) for name, text in got.items()}
+        gap = min(apart.values())
         flag = bool(whisper) and gap >= FLAG and agree < gap
         flagged += flag
+        heard = {name: [text, round(apart[name], 2)] for name, text in got.items()}
+        kept.append({"start": line["start"], "end": line["end"], lang: whisper, "flag": flag, "heard": heard})
         if flag or show_all or spans:
             print(f"{'FLAG' if flag else '    '} L{i:02d} {line['start']:7.2f}-{line['end']:7.2f}  {whisper}")
             print(f"{'':25s}{one}: {got[one]}   {two}: {got[two]}")
+    if not spans and not script:
+        save_json(part_dir(clip) / "second.json", {"lines": kept})  # dub.py write --draft shows them
     if not spans:
         print(f"{clip}: {flagged} of {len(lines)} lines where the other two agree against the transcript")
