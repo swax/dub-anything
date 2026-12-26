@@ -288,6 +288,8 @@ def clip_frames(audio, sr, gain=False):
     trim, and its takes come out longer. Leaving that out predicts most takes
     better (docs/research/timing.md#finding-27), but a quiet clip's take can then run a second
     past the estimate, so the first take's guard covers both (first_take_bound)."""
+    if not len(audio):
+        return 0  # a draft line that starts and ends at one time
     import torch
     import torchaudio
 

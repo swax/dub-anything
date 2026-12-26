@@ -240,6 +240,11 @@ class FirstTakeGuardTests(unittest.TestCase):
             self.assertEqual(found[2:], [None, None])
             self.assertEqual(lengths.budgets(wav, lines, spans, "ja", "ja"), [None] * 4)  # no weight known
 
+    def test_a_draft_line_that_starts_and_ends_at_one_time_has_no_clip(self):
+        import numpy as np
+
+        self.assertEqual(lengths.clip_frames(np.zeros(0, dtype="float32"), 16000), 0)
+
     def test_fit_flags_a_short_estimate_that_fill_could_not_rescue(self):
         def flag(estimate, window):
             lines = [{"start": 0.0, "end": window, "voice": "v", "ja": "は", "text": "Hi there."}]
