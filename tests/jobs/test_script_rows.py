@@ -212,6 +212,19 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(self.load()["lines"][0]["start"], 0.9)
         self.assertNotIn("ready", self.load())
 
+    def test_rows_that_never_reached_the_script_are_noticed(self):
+        self.write()
+        self.assertEqual(script_rows.unwritten("sample-01", self.load()), [])
+        rows = self.rows.read_text(encoding="utf-8")
+        self.rows.write_text("# a remark\n" + rows.replace(" | ", "  |  "), encoding="utf-8")
+        self.assertEqual(script_rows.unwritten("sample-01", self.load()), [])
+        self.rows.write_text(rows.rstrip() + " | sped=1\n", encoding="utf-8")
+        self.assertEqual(self.write()[0], 1)  # refused, so script.json still holds the old wording
+        self.assertIn("scripts/dub.py write sample-01", script_rows.unwritten("sample-01", self.load())[0])
+        self.assertEqual(script_rows.unwritten("sample-01", {**self.load(), "rows": "a b"}), [])  # written before this
+        self.rows.unlink()
+        self.assertEqual(script_rows.unwritten("sample-01", self.load()), [])
+
     def test_an_unreadable_row_writes_nothing(self):
         self.rows.write_text("1 2 anna | ただいま | I'm home! | sped=1\n", encoding="utf-8")
         code, said = self.write()

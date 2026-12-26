@@ -25,7 +25,8 @@ says again in the same words. The part is not marked ready: qa.py check does tha
 
 script.json keeps a stamp of the rows it came from. One without it, or edited since
 (a window moved by audio.py edges doesn't count), is only replaced with --force;
---export turns it into rows first.
+--export turns it into rows first. Rows changed or refused since the last write
+keep the part from being marked ready (unwritten).
 
 --draft puts what is known about a line in a remark under it: the speaker the cast's
 embeddings suggest, what the second recognisers heard where they differ (audio.py
@@ -215,11 +216,27 @@ def stamp(script):
     return json_sha256(content)[:12]
 
 
-def stamps(script):
-    """What script.json remembers of the rows it was built from: their stamp, and one of
-    all but the text in the picture, with the window times as written."""
+def text_stamp(text):
+    """A fingerprint of rows as they are written, remarks and spacing aside."""
+    rows = [" ".join(row.split()) for row in text.splitlines()]
+    return json_sha256([row for row in rows if row and not row.startswith("#")])[:12]
+
+
+def stamps(script, text):
+    """What script.json remembers of the rows it was built from: their stamp, one of all
+    but the text in the picture, with the window times as written, and the rows' own."""
     heard = {k: v for k, v in script.items() if k not in ("signs", "subtitle_layout", "ready", "rows")}
-    return f"{stamp(script)} {json_sha256(heard)[:12]}"
+    return f"{stamp(script)} {json_sha256(heard)[:12]} {text_stamp(text)}"
+
+
+def unwritten(part, script):
+    """What to fix when script.txt no longer says what script.json was written from: the rows
+    were changed and not written, or refused. Nothing otherwise, or without such rows."""
+    text = core.read_text(core.part_dir(part) / "script.txt")
+    kept = script.get("rows", "").split(" ")
+    if text is None or len(kept) < 3 or kept[2] == text_stamp(text):
+        return []
+    return [f"script.txt has changed since script.json was written from it: scripts/dub.py write {part}"]
 
 
 def rows_of(script, pair, cast):
@@ -369,7 +386,8 @@ def cmd_write(args):
                 continue
             if not rows.exists():
                 raise RowError(f"no {rows}")
-            script = build(rows.read_text(encoding="utf-8"), pair, cast)
+            text = rows.read_text(encoding="utf-8")
+            script = build(text, pair, cast)
             if problems := directed_script.ready_problems(script, cast):
                 raise RowError("\n".join(problems))
             was = (old or {}).get("rows", "").split(" ")
@@ -379,8 +397,8 @@ def cmd_write(args):
                         "script.json was edited by hand: --export turns it into rows, --force replaces it with these"
                     )
                 was = []
-            script["rows"] = stamps(script)
-            if was[1:] == script["rows"].split(" ")[1:]:
+            script["rows"] = stamps(script, text)
+            if was[1:2] == script["rows"].split(" ")[1:2]:
                 # Only the text in the picture changed: the dialogue stays as it was checked.
                 script = {**old, **{name: script.get(name) for name in ("signs", "subtitle_layout", "rows")}}
                 script = {name: value for name, value in script.items() if value is not None}

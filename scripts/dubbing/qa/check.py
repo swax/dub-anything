@@ -5,7 +5,8 @@ Usage: scripts/qa.py check <part> [<part> ...] [--ready] [--all] [--dry-run]
 Run it after writing a part's script.json, instead of running audio.py edges --apply,
 audio.py tails and qa.py fit (in each of the job's voices) one at a time. For each part:
 
-  structure  what `dub_anything.py ready` would refuse; nothing else runs until it's fixed
+  structure  what `dub_anything.py ready` would refuse, rows in script.txt that were never
+             written to script.json among it; nothing else runs until it's fixed
   edges      audio.py edges --apply: the windows it moved (script.json is rewritten, so
              re-read the lines it names before editing them) and the edges it left alone
   echo       wet lines found by audio.py tails that have no "effect" yet
@@ -35,7 +36,7 @@ from dubbing import core
 from dubbing.audio import edges, tails
 from dubbing.casting.voicecast import load_voices
 from dubbing.core import base_part, load_json, part_dir
-from dubbing.jobs import directed_script
+from dubbing.jobs import directed_script, script_rows
 from dubbing.languages import LANGUAGES, pair_of
 from dubbing.qa import fit
 from dubbing.rendering.lengths import fit_rows
@@ -189,7 +190,8 @@ def check(name, apply=True, show_all=False):
     voice = render.get("voice", "actor") if isinstance(render, dict) else "actor"
     voices = [] if subs else job["voices"] if job else [voice]
     cast = None if subs else load_voices()
-    problems = directed_script.ready_problems(script, cast, american="american" in voices, actor="actor" in voices)
+    problems = script_rows.unwritten(name, script)
+    problems += directed_script.ready_problems(script, cast, american="american" in voices, actor="actor" in voices)
     if problems:
         print(f"== {name}\nstructure: {len(problems)} to fix")
         for problem in problems:

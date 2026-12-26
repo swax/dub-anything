@@ -12,6 +12,7 @@ from dubbing.core import VOICE_LABEL, bulk_dir, job_dir, job_layout, load_json, 
 from dubbing.fileops import file_sha256
 from dubbing.jobs import delivery, fingerprints, job_state, job_storage, reporting
 from dubbing.jobs.directed_script import derived_script, mark_ready, ready_problems, subtitles_only
+from dubbing.jobs.script_rows import unwritten
 from dubbing.languages import LANGUAGES, NAMES, PAIRS
 
 
@@ -130,7 +131,8 @@ def cmd_ready(args):
             raise SystemExit(f"part {nn}: invalid script.json: {exc}") from exc
         if script is None:
             raise SystemExit(f"part {nn}: no script.json yet")
-        problems = ready_problems(script, voices, american="american" in job["voices"], actor="actor" in job["voices"])
+        problems = unwritten(name, script)
+        problems += ready_problems(script, voices, american="american" in job["voices"], actor="actor" in job["voices"])
         if problems:
             raise SystemExit(f"{name}: cannot mark ready:\n  " + "\n  ".join(problems))
         pending.append((name, script))
