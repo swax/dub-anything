@@ -126,6 +126,18 @@ COLLOQUIAL = {
 }
 
 
+# Words that sound alike: which of them Whisper writes says nothing about the take.
+HOMOPHONES = {
+    word: words
+    for words in (
+        "two too to|four for fore|eight ate|one won|no know|not knot|here hear|there their|right write|"
+        "by buy bye|son sun|sonny sunny|see sea|wear where|wait weight|our hour|new knew|dear deer|meet meat|"
+        "week weak|whole hole|piece peace|through threw|break brake|wood would|which witch|way weigh"
+    ).split("|")
+    for word in words.split()
+}
+
+
 def words(text, reading="plain"):
     """Normalized words: numbers spelled out, contractions expanded, "Dr." as
     "doctor". Numbers read "plain" (1979 "one thousand nine hundred seventy nine"),
@@ -188,7 +200,8 @@ def compare(want, got):
         if len(currencies) == 1:
             amount = r"[¥￥]\s*(\d+(?:,\d{3})*(?:\.\d+)?)(?!\w|[.,]\d|\s+(?:yen|yuan)\b)"
             got = re.sub(amount, rf"\1 {currencies.pop()}", got, flags=re.I)
-    return compare_words(want, got, words, ("plain", "pairs", "digits"), NEGATIONS, NUMBER_WORDS.__contains__)
+    readings = ("plain", "pairs", "digits")
+    return compare_words(want, got, words, readings, NEGATIONS, NUMBER_WORDS.__contains__, HOMOPHONES)
 
 
 # ---- written: track names and subtitles ----

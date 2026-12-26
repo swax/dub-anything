@@ -51,17 +51,30 @@ def two_lines(text):
     return text[:cut] + "\n" + text[cut + 1 :]
 
 
-def compare_words(want, got, split, readings, negations, is_number):
+def as_written(want_w, got_w, homophones):
+    """`got_w` with each word that only sounds like the script's in its place ("you too"
+    for "you two") written as the script has it. `homophones` gives such words one value."""
+    out = list(got_w)
+    for op, a, b, c, d in difflib.SequenceMatcher(None, want_w, got_w).get_opcodes():
+        if op == "replace" and b - a == d - c:
+            for want, k in zip(want_w[a:b], range(c, d), strict=True):
+                if want in homophones and homophones[want] == homophones.get(got_w[k]):
+                    out[k] = want
+    return out
+
+
+def compare_words(want, got, split, readings, negations, is_number, homophones=None):
     """Check a take for qa.py lines, word by word: (notes, similarity). split(text,
     reading) gives a text's normalized words with its numbers spelled out in that
     reading, and each side is read in whichever of `readings` matches best ("1979"
     is "nineteen seventy nine", "03" "zero three"). Notes: extra words at either end, the better
     of word- or letter-level match, a changed count of `negations`, and a number
-    (a word is_number says one) heard as another."""
+    (a word is_number says one) heard as another. `homophones` as in as_written."""
     want_w, got_w = max(
         ((split(want, a), split(got, b)) for a in readings for b in readings),
         key=lambda pair: difflib.SequenceMatcher(None, *pair).ratio(),
     )
+    got_w = as_written(want_w, got_w, homophones or {})
     notes = []
     if want_w and want_w[0] in got_w[:4] and got_w.index(want_w[0]) > 0:
         notes.append(f"leading extra: '{' '.join(got_w[: got_w.index(want_w[0])])}'")

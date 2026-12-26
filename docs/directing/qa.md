@@ -168,7 +168,8 @@ recognizer heard differently from the script, in the take (`qa.py lines`), in th
 finished mix (`qa.py watch`) or both, with a `*` on what line QA flags. It loads
 no model, so it is quick to run over a whole film. A hearing belongs to its audio:
 one of an older take or mix is reported as missing, not shown. Names,
-homophones and split compounds differ too, and most rows need nothing. Look for
+homophones and split compounds differ too (the common English homophones count as
+equal: `HOMOPHONES` in `languages/en.py`), and most rows need nothing. Look for
 a changed meaning, a word that comes out differently each time, and a line heard
 well alone but lost in the mix. A line the mix's hearing gets wrong is heard again by
 itself; the report shows both, and only the lines that differ in both. `--levels` adds each window whose level is far from the original's, by the

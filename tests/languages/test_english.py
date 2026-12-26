@@ -45,6 +45,26 @@ class BeveragePronunciationTests(unittest.TestCase):
 
 
 class EnglishHearings(unittest.TestCase):
+    def test_a_word_that_sounds_the_same_is_the_same(self):
+        for want, got in [
+            ("Say, you two.", "Say you too."),
+            ("Me too!", "Me two."),
+            ("Not next door, hear?", "Not next door, here."),
+            ("I know.", "I no."),
+            ("Four days, no more.", "For days know more."),
+        ]:
+            with self.subTest(got=got):
+                self.assertEqual(en.compare(want, got), ([], 1.0))
+
+    def test_another_number_or_a_missing_one_still_shows(self):
+        for want, got in [
+            ("Four days.", "Five days."),
+            ("You two, come in.", "You, come in."),
+            ("It takes two hours.", "It takes to do ours."),
+        ]:
+            with self.subTest(got=got):
+                self.assertTrue(any(note.startswith("number differs") for note in en.compare(want, got)[0]))
+
     def test_currency_symbol_uses_the_requested_unit(self):
         for want, got in [
             ("Thirty yen.", "¥30."),
