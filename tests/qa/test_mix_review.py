@@ -84,6 +84,9 @@ class MixReviewTests(unittest.TestCase):
             self.assertIn("softer  directed attenuation 3 dB", output.getvalue())
             with self.assertRaisesRegex(ValueError, "ends during"):
                 mix.measure(path, 0, [mix.Window(3, 5, "long", "s1", 0)])
+            # A few milliseconds short of the picture is how encoded audio ends.
+            to_the_end, past_it = (mix.measure(path, 0, [mix.Window(3, t, "last", "s1", 0)]) for t in (4, 4.01))
+            np.testing.assert_allclose(past_it, to_the_end, atol=0.01)
             for a, b in [(0, 0), (-1, 1), (0, 2)]:
                 with self.assertRaisesRegex(ValueError, "distinct"):
                     mix.review(path, cues, a, b)

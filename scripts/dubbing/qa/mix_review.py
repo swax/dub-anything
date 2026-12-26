@@ -17,6 +17,7 @@ import numpy as np
 from dubbing.media.review_clip import probe
 
 RATE, FRAME, HOP = 16000, 1024, 256
+SHORT_TAIL = 0.05  # s: an encoded track can end this much before the picture, and a last line with it
 
 
 @dataclass(frozen=True)
@@ -95,9 +96,9 @@ def measure(movie, track, cues):
                 pos += count
             if len(buf) < end - start:
                 buf += proc.stdout.read(end - start - len(buf))
-            if len(buf) < end - start:
+            if len(buf) < end - start - 4 * round(SHORT_TAIL * RATE):
                 raise ValueError(f"audio track {track} ends during {cue.label}")
-            result.append(levels(np.frombuffer(buf, dtype="<f4", count=(end - start) // 4)))
+            result.append(levels(np.frombuffer(buf, dtype="<f4", count=min(end - start, len(buf)) // 4)))
         while proc.stdout.read(4 * RATE):
             pass
         if proc.wait():
