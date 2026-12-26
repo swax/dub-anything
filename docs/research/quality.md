@@ -154,13 +154,27 @@ more from both, a mother's line in a man's voice or a call an octave up.
 - *A fresh take changes the pitch.* Between two takes of the same line it
   moved a median 2.8 semitones, and over 5 in a quarter of them, so most of these
   are bad rolls rather than voices the engine can't do. `qa.py lines` gives
-  them one fresh take, as it does wrong words, and keeps the nearer
-  of the two when both say the line.
+  them a fresh take, as it does wrong words, and keeps the nearer
+  of the two when both say the line. Over the film that mended 40 of 61.
+- *After two, something else has to change.* A second fresh take from the same
+  reference mended 7 of the 13 lines that got one. A clip of the character's
+  ordinary speech, in place of the actor's own muttered second, then mended 3 of
+  the 6 it was tried on, so the third take is now made from the voice's clips.
+- *The rest was the wording.* A musing line was murmured 6 semitones low from
+  either clip, in two scenes, and came right at once as a direct question. A
+  call written with an exclamation mark was shouted 8 semitones high three
+  times over, and with a full stop it wasn't.
 - *A reference in an unusual pitch is a different fault.* One character's
   fallback clip was a sales pitch, 5 semitones above his conversation, and
   every short line made from it came out that high; rolling again gives the
   same. `qa.py check` compares each reference with the character's lines
   before anything is rendered and warns from 4 semitones.
+- *An ordinary pitch doesn't make a good reference either.* Four short phrases
+  were cloned from each of nine clips of three voices. One clip 0.2 semitones from
+  its actor's usual pitch gave takes 7 above it, another 1.2 below gave
+  them on it, and a man's clip in use until then, 4.5 below, gave them 6.5
+  below. `cast.py audition` now prints where each take lands, which is the
+  test that counts.
 - *The tracker.* Normalised autocorrelation in NumPy, 40 ms steps, taking the
   shortest period that fits nearly as well as the best. Against each actor's
   usual pitch it made fewer octave errors than pYIN and five variants of
