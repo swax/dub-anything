@@ -135,11 +135,13 @@
    nobody has watched it yet. An input that already had the final name was replaced.
 3. `scripts/cloud.py box <slug> --destroy`: it takes the box by its label, refuses
    while the film named in the archive's receipt isn't on this machine with that hash,
-   and confirms the box is gone. By hand: check the label, `vastai destroy instance
-   <id> -y`, and look at `vastai show instances` (without `-y` the CLI asks for
-   confirmation and, with no one to answer, aborts). Everything `cleanup` would
-   delete goes with the box.
+   confirms the box is gone, and prints what it was charged. By hand: check the
+   label, `vastai destroy instance <id> -y`, and look at `vastai show instances`
+   (without `-y` the CLI asks for confirmation and, with no one to answer,
+   aborts). Everything `cleanup` would delete goes with the box.
 4. Note the delivered path, its hash, the instance ID and what it cost in the
-   job's `NOTES.md` (`vastai show invoices-v1 --charges -s <rental date> -e
-   <the day after>`: the CLI fails on a start date given alone, and on
-   Windows it needs `PYTHONIOENCODING=utf-8` and `--no-color` for its table).
+   job's `NOTES.md`. Vast bills the last minutes a little later, so the printed charge
+   can still grow by a cent or two. To look again, search the output of
+   `vastai show invoices-v1 --charges -s <rental date> -e <the day after>
+   --latest-first --limit 100 --raw` for `instance-<id>`: its table cuts the columns
+   short and shows the oldest 20, and a start date alone fails.

@@ -16,9 +16,12 @@ from dubbing.cloud import box
 from dubbing.fileops import file_sha256
 
 
+RENTED = 1_700_000_000.0
+
+
 def instance(id_, label, **extra):
     return {"id": id_, "label": label, "actual_status": "running", "gpu_name": "RTX 3090", "dph_total": 0.25,
-            "start_date": 1000.0, "ssh_host": "relay.example", "ssh_port": 22, "public_ipaddr": "203.0.113.7",
+            "start_date": RENTED, "ssh_host": "relay.example", "ssh_port": 22, "public_ipaddr": "203.0.113.7",
             "ports": {"22/tcp": [{"HostPort": "40000"}]}, "instance_api_key": "SECRET", **extra}  # fmt: skip
 
 
@@ -30,6 +33,7 @@ class BoxTests(unittest.TestCase):
         self.log = io.StringIO()
         self.account = [instance(1, "dub-anything/parcel"), instance(2, "dub-anything/parcels"), instance(3, None)]
         self.stuck = False
+        self.charges = [[]]  # pages of them
         for p in (
             patch.object(core, "WORK", self.root / "work"),
             patch.object(box, "vastai", side_effect=self.vastai),
@@ -42,6 +46,10 @@ class BoxTests(unittest.TestCase):
     def vastai(self, *args):
         if args[:2] == ("show", "instances"):
             return "a notice\n" + json.dumps(self.account)
+        if args[:2] == ("show", "invoices-v1"):
+            at = int(args[args.index("--next-token") + 1]) if "--next-token" in args else 0
+            more = str(at + 1) if at + 1 < len(self.charges) else None
+            return "a notice\n" + json.dumps({"results": self.charges[at], "next_token": more})
         self.assertEqual((args[:2], args[3]), (("destroy", "instance"), "-y"))
         if not self.stuck:
             self.account = [b for b in self.account if str(b["id"]) != args[2]]
@@ -62,7 +70,7 @@ class BoxTests(unittest.TestCase):
     def test_shows_only_the_job_s_own_box_and_none_of_its_keys(self):
         found = box.boxes("parcel")
         self.assertEqual([b["id"] for b in found], [1])
-        said = box.row(found[0], now=1000.0 + 2 * 3600)
+        said = box.row(found[0], now=RENTED + 2 * 3600)
         self.assertIn("$0.2500/h for 2.0 h: about $0.50", said)
         self.assertIn("203.0.113.7:40000, relay.example:22 (relay)", said)
         self.assertNotIn("SECRET", said)
@@ -72,6 +80,25 @@ class BoxTests(unittest.TestCase):
         box.destroy("parcel", False)
         self.assertEqual(self.left(), [2, 3])
         self.assertIn("gone from the account", self.log.getvalue())
+
+    def test_says_what_the_box_cost_from_any_page_of_charges(self):
+        self.bring_home()
+        items = [{"type": "gpu", "amount": 1.164}, {"type": "disk", "amount": 0.243}]
+        items += [{"type": "bwd", "amount": 0.03}, {"type": "bwu", "amount": 0.003}]
+        other = {"source": "instance-11", "amount": 9.0, "items": []}
+        self.charges = [[other], [other, {"source": "instance-1", "amount": 1.44, "items": items}]]
+        box.destroy("parcel", False)
+        self.assertIn("charged so far: $1.44 (GPU $1.16, disk $0.24, traffic $0.03);", self.log.getvalue())
+
+    def test_a_charge_it_cannot_read_leaves_the_box_destroyed(self):
+        self.bring_home()
+        box.destroy("parcel", False)
+        self.assertIn("charged so far: not listed yet", self.log.getvalue())
+        self.account.append(instance(5, "dub-anything/parcel"))
+        with patch.object(box, "charge", side_effect=SystemExit("vastai show failed: busy")):
+            box.destroy("parcel", False)
+        self.assertEqual(self.left(), [2, 3])
+        self.assertIn("can't be read (vastai show failed: busy)", self.log.getvalue())
 
     def test_keeps_it_while_the_job_is_only_there(self):
         with self.assertRaisesRegex(SystemExit, "hasn't run"):

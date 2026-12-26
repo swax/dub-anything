@@ -9,7 +9,9 @@ file back, and keeps the job's notes, cast and scripts.
 Checked on [Vast.ai](https://vast.ai) with a single RTX 3090 (December 2026).
 A half-hour episode in the actor's voice, with signs, took 48 minutes of machine
 work there and 2.3 billed hours with setup and directing: about $0.67 at
-$0.26/hour. Directing is the bottleneck, and at that rate an idle hour costs
+$0.26/hour. A 105-minute film of about 1,450 lines took 5.8 billed hours and $1.44:
+every part was drafted 1.6 hours after renting and rendered once after 4, and the rest
+went into corrections. Directing is the bottleneck, and at that rate an idle hour costs
 little, but a box nobody watches bills all night: rent it with the
 [watchdog](recovery.md#if-you-go-away-the-watchdog). Another provider's Ubuntu box works
 the same way from [setup](provisioning.md#set-up-the-box) on (without the watchdog, which uses Vast's

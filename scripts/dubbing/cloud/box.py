@@ -9,7 +9,8 @@ finds it. The instance's own keys are in the same reply and are never printed.
 --destroy ends the rental for good, so the job must be home first: archive install has run
 (work/cloud/jobs/<slug>/job.json) and the film its receipt names is on this machine with the
 recorded hash. --unfinished gives up a job that was never delivered. The label is read
-again just before, and the account afterwards, to see that the box is gone.
+again just before, and the account afterwards, to see that the box is gone. Then it prints
+what the box was charged, for the job's notes.
 
 Needs the `vastai` CLI, signed in (docs/cloud/provisioning.md).
 """
@@ -27,6 +28,7 @@ from dubbing import core
 from dubbing.fileops import file_sha256
 
 LABEL = "dub-anything/"
+SHARES = {"gpu": "GPU", "disk": "disk", "bwd": "traffic", "bwu": "traffic"}  # Vast's names for a charge's items
 
 
 def vastai(*args):
@@ -61,6 +63,32 @@ def row(box, now=None):
     )
 
 
+def charge(box):
+    """What the account has been charged for a box, in a line, or None while no charge lists it."""
+    now = time.time()
+    since, until = (
+        time.strftime("%Y-%m-%d", time.gmtime(t)) for t in ((box.get("start_date") or now) - 86400, now + 86400)
+    )
+    query = ("show", "invoices-v1", "--charges", "-s", since, "-e", until, "--latest-first", "--limit", "100", "--raw")
+    token = None
+    for _ in range(20):  # pages; an account with other work on it can have hundreds of charges a day
+        reply = vastai(*query, *(("--next-token", token) if token else ()))
+        page = json.loads(reply[reply.index("{") :])
+        for found in page["results"]:
+            if found.get("source") != f"instance-{box['id']}":
+                continue
+            shares = {}
+            for item in found.get("items") or []:
+                name = SHARES.get(item.get("type"), item.get("type"))
+                shares[name] = shares.get(name, 0) + (item.get("amount") or 0)
+            parts = ", ".join(f"{name} ${amount:.2f}" for name, amount in shares.items())
+            return f"${found['amount']:.2f}" + (f" ({parts})" if parts else "")
+        token = page.get("next_token")
+        if not token:
+            break
+    return None
+
+
 def not_home(slug):
     """Why the job isn't safe here yet, or None when it is."""
     path = core.WORK / "cloud" / "jobs" / slug / "job.json"
@@ -91,6 +119,11 @@ def destroy(slug, unfinished):
     for _ in range(6):
         if not any(box["id"] == found[0]["id"] for box in boxes(slug)):
             print(f"{found[0]['id']} is destroyed and gone from the account")
+            try:
+                cost = charge(found[0]) or "not listed yet"
+            except (SystemExit, LookupError, ValueError) as e:  # the box is gone all the same
+                cost = f"can't be read ({e})"
+            print(f"charged so far: {cost}; the last minutes are billed a little later")
             return
         time.sleep(5)
     raise SystemExit(f"{found[0]['id']} is still on the account: look at vastai show instances")
