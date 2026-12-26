@@ -7,7 +7,8 @@
 1. The film and any sidecars come into the input's folder, named by the library rules for
    the input (docs/directing/package.md), whatever the box called them. The input must still
    have the hash recorded at intake, and each file the one in the box's receipt. A name
-   that belongs to any other file stops everything before the first download.
+   that belongs to any other file stops everything before the first download. A film this
+   job brought before, known by its receipt here, makes way for a new delivery.
 2. The box packs the job (cloud.py archive pack) and it is installed in
    work/cloud/jobs/<slug>/. Its job.json keeps the box's receipt as
    delivered.remote_published and gets one for the files here, which the report links.
@@ -15,7 +16,7 @@
 Run it again after a failure: what already arrived is checked, not copied again.
 It removes nothing: retire the input (to the recycle bin) and destroy the box (cloud.py box
 <slug> --destroy) once this has ended well. Only an input that already has the final name
-is replaced.
+and an earlier delivery are replaced.
 """
 
 import argparse
@@ -55,8 +56,17 @@ def plan(job, source):
     return planned
 
 
-def check(planned, source, intake):
-    """Stop on a changed input, or on a name that another file has."""
+def brought(slug):
+    """Hashes of the files this job brought home before."""
+    path = core.WORK / "cloud" / "jobs" / slug / "job.json"
+    if not path.is_file():
+        return set()
+    done = (json.loads(path.read_text(encoding="utf-8")).get("delivered") or {}).get("published") or {}
+    return {entry["sha256"] for entry in done.get("files", [])}
+
+
+def check(planned, source, intake, ours=frozenset()):
+    """Stop on a changed input, or on a name that a file has which isn't `ours`."""
     film = planned[0]
     if source.exists():
         known = {intake} | ({film[1]} if source == film[2] else set())
@@ -65,7 +75,7 @@ def check(planned, source, intake):
     elif not film[2].exists():
         raise TransferError(f"no {source}")
     for _, sha, here in planned:
-        if here.exists() and here != source and file_sha256(here) != sha:
+        if here.exists() and here != source and file_sha256(here) not in {sha, *ours}:
             raise TransferError(f"{here} is another file: move it away, or ask whose it is")
 
 
@@ -114,7 +124,7 @@ def install(box, slug, planned):
 def bring_home(box, slug, source):
     job = job_on(box, slug)
     planned = plan(job, source)
-    check(planned, source, job.get("original_sha256"))
+    check(planned, source, job.get("original_sha256"), brought(slug))
     bring(box, planned)
     home = install(box, slug, planned)
     film = planned[0][2]

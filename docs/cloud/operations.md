@@ -136,6 +136,9 @@
    The input is still in the library afterwards. Once the command has ended well, move
    it to the recycle bin rather than deleting it: the dub holds its streams, but
    nobody has watched it yet. An input that already had the final name was replaced.
+
+   After a second delivery, run it again: the new film replaces the one this job brought
+   before, which it knows by the receipt.
 3. `scripts/cloud.py box <slug> --destroy`: it takes the box by its label, refuses
    while the film named in the archive's receipt isn't on this machine with that hash,
    confirms the box is gone, and prints what it was charged. By hand: check the

@@ -97,6 +97,16 @@ class HomeTests(unittest.TestCase):
         self.bring()
         self.assertEqual(self.fetched, ["/box/parcel-archive.tar"])
 
+    def test_a_new_delivery_replaces_the_one_brought_before(self):
+        self.bring()
+        self.there["/box/films/parcel (dubbed).mkv"] = b"the dub, better"
+        self.job["delivered"]["published"] = self.receipt()
+        self.bring()
+        self.assertEqual(self.film.read_bytes(), b"the dub, better")
+        self.film.write_bytes(b"cut by somebody")
+        with self.assertRaisesRegex(TransferError, "is another file"):
+            self.bring()
+
     def test_stops_before_the_first_download(self):
         self.film.write_bytes(b"somebody's own")
         with self.assertRaisesRegex(TransferError, "is another file"):
