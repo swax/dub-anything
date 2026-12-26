@@ -109,40 +109,30 @@
 
 1. Before the box goes, run the checks that need its audio: `qa.py hearings` with
    `--levels` and `audio.py edges --outside` over the film's parts
-   ([QA](../directing/qa.md#read-the-hearings-beside-the-script)). Then
-   download the video at `delivered.published.path` in the box's `job.json`
-   to a temporary file in the local library folder, with
-   `scripts/cloud.py transfer get <that path> <temporary file> -F <config>` (a 1.8 GB
-   film took under two minutes in six pieces). Verify its SHA-256 against
-   the publication receipt and the local source against the recorded intake
-   hash (`original_sha256`). Derive [the final filename](../directing/package.md#library-filenames)
-   from the **local library input** even when the upload used a short slug.
-   Use `delivered_name(Path(local_input))` from `dubbing.media.deliver` to
-   omit trailing technical labels and produce `<title> (dubbed).mkv` once.
-   Stop on a changed input or conflicting destination. When the name changes,
-   publish the new file first, verify its SHA-256 and recheck the local input
-   before removing it. Replace an already matching name atomically.
-   Preserve the input for older jobs without an intake hash and subtitles-only
-   jobs. Keep the latter's ` (subtitled)` name and verify the sidecar too.
-2. Copy what the job keeps to `work/cloud/jobs/<slug>/` on your machine:
-   `job.json`, `report.md`, `NOTES.md`, `voices.json`, `voices/`, `parts/`,
-   `scratch/`, `bulk/logs/` and `bulk/split/parts.json`. The next episode casts
-   from these, and the split manifest, which records the actual cut times, lets you
-   [compare the mixes](../directing/qa.md#compare-levels-in-the-finished-mix)
-   after teardown.
+   ([QA](../directing/qa.md#read-the-hearings-beside-the-script)).
+2. `scripts/cloud.py home <slug> "<library input>" -F <config>`, with the file on
+   your machine that the job was made from. It
+   - checks the input against the hash recorded at intake (`original_sha256`), and
+     stops before the first download on a changed input or a name another file has;
+   - downloads the film in pieces (1.8 GB took under two minutes in six) and gives it
+     [its final name](../directing/package.md#library-filenames), from the input's own
+     name whatever the upload was called, once its SHA-256 matches the receipt;
+   - packs the job on the box and installs it in `work/cloud/jobs/<slug>/`: `job.json`,
+     `report.md`, `voices.json`, `voices/`, `parts/`, `scratch/`, `bulk/logs/` and
+     `bulk/split/parts.json`. The next episode casts from these, and the split
+     manifest, which records the actual cut times, lets you [compare the
+     mixes](../directing/qa.md#compare-levels-in-the-finished-mix) after teardown;
+   - keeps the box's receipt as `delivered.remote_published`, records the files here in
+     `delivered.published` and links the film in the report.
 
-   ```bash
-   ssh -F <config> box 'cd /workspace/dub-anything && source ~/.bashrc && vendor/VoiceStudio/.venv/bin/python scripts/cloud.py archive pack <slug>'
-   scp -F <config> box:/workspace/dub-anything/work/jobs/<slug>/bulk/<slug>-archive.tar work/cloud/jobs/<slug>/scratch/
-   python scripts/cloud.py archive install <slug> work/cloud/jobs/<slug>/scratch/<slug>-archive.tar <the SHA-256 pack printed>
-   ```
-
-   Both ends check that the job is delivered and every part is final. Your
+   After a failure run it again: what arrived is checked, not copied twice. Your
    `NOTES.md` and files in `scratch/` stay when the box has others by the same
-   name; `install` lists them. In the local archive preserve the rental's
-   receipt as `delivered.remote_published` and record the verified local paths in
-   `delivered.published.path` and `delivered.published.files`. Update the
-   report's movie link. Delete the archive once it is installed.
+   name; it lists them. It works with `cloud.py transfer get` and `cloud.py archive
+   pack` / `install`, which also run by themselves.
+
+   The input is still in the library afterwards. Once the command has ended well, move
+   it to the recycle bin rather than deleting it: the dub holds its streams, but
+   nobody has watched it yet. An input that already had the final name was replaced.
 3. `scripts/cloud.py box <slug> --destroy`: it takes the box by its label, refuses
    while the film named in the archive's receipt isn't on this machine with that hash,
    and confirms the box is gone. By hand: check the label, `vastai destroy instance

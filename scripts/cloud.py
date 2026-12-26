@@ -8,6 +8,7 @@ COMMANDS = {
     "sync": ("cloud.sync", "Send a job's changed rows to a box and check them there."),
     "on": ("cloud.remote", "Run one of the repo's scripts on a box."),
     "archive": ("cloud.job_archive", "Pack or install a verified job archive."),
+    "home": ("cloud.home", "Bring a finished dub and its job home, checked."),
     "box": ("cloud.box", "Show a job's rented box, or destroy it once the job is home."),
 }
 
