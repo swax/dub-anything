@@ -7,6 +7,13 @@ import soundfile as sf
 
 from dubbing import core
 
+# VoiceStudio keeps the dub's speech in a mono track. Its mix copies that into both
+# channels with ffmpeg's own mono-to-stereo step, which takes 3 dB off, then multiplies
+# it by 1.1; the background keeps its level. Raised by the difference (2.2 dB) here, a
+# line is as loud over the background as the actor was.
+MIX_DB = -20 * math.log10(1.1 * math.sqrt(0.5))
+PEAK = 0.98  # of full scale: a take that peaks above it would be clipped in that track
+
 
 def speech_db(audio):
     """Active-speech level: RMS over 20 ms frames within 20 dB of the loudest frame."""
@@ -24,23 +31,26 @@ def match_gains(job_id, lines, ids, tgt):
     matched fully, each line's deviation from it by half, so whispered lines stay
     quieter than shouted ones without dropping out."""
     vocals, sr = sf.read(core.JOBS / job_id / "vocals.wav", dtype="float32")
-    diffs = []
+    diffs, peaks = [], []
     for line, sid in zip(lines, ids):
         clip = core.take_wav(job_id, sid, tgt)
         orig = speech_db(vocals[int(line["start"] * sr) : int(line["end"] * sr)])
-        gen = speech_db(sf.read(clip, dtype="float32")[0]) if clip.exists() else None
-        diffs.append(None if orig is None or gen is None else orig - gen)
+        take = sf.read(clip, dtype="float32")[0] if clip.exists() else np.zeros(0, dtype="float32")
+        gen = speech_db(take)
+        diffs.append(None if orig is None or gen is None else orig - gen + MIX_DB)
+        peaks.append(float(np.abs(take).max()) if take.size else 0.0)
     known = [d for d in diffs if d is not None]
     if not known:
         return [None] * len(lines)
     offset = float(np.median(known))
     gains = []
-    for line, sid, diff in zip(lines, ids, diffs):
+    for line, sid, diff, peak in zip(lines, ids, diffs, peaks):
         if diff is None:
             gains.append(None)
             continue
         target = offset + 0.5 * (diff - offset)
-        gain = round(float(np.clip(10 ** (target / 20), 0.05, 2.0)), 3)
+        most = min(2.0, PEAK / peak) if peak else 2.0
+        gain = round(float(np.clip(10 ** (target / 20), 0.05, most)), 3)
         # Preserve a deliberately distant voice even when several adjacent lines
         # would all hit the automatic floor. This changes only the final mix.
         attenuation = line.get("attenuate_db", 0)

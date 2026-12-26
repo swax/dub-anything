@@ -60,7 +60,8 @@ def mix_differs(compare, text, heard):
 
 
 def level_flags(name, lines):
-    """{line index: how its level in the mix differs from the original's}, for the ones worth a look."""
+    """{line index: how its level in the mix differs from the original's}, for the ones worth
+    a look, and how the typical line does."""
     order = sorted(range(len(lines)), key=lambda i: lines[i]["start"])
     cues = mix_review.windows(core.part_dir(name) / "script.json")
     cues = [cues[i] for i in order]
@@ -72,21 +73,22 @@ def level_flags(name, lines):
         if flags:
             loud, quiet = b - a
             out[i] = f"{', '.join(flags)} (loud end {loud:+.1f} dB, quiet end {quiet:+.1f} dB)"
-    return out
+    return out, mix_review.typical(original, dub)
 
 
 def review(name, levels=False):
-    """A part's lines as rows: what was heard, whether it differs, and what to say about it."""
+    """A part's lines as rows (what was heard, whether it differs, and what to say about it),
+    why its mix has no hearing, and how loud its typical line is."""
     lines = core.load_json(core.part_dir(name) / "script.json")["lines"]
     if not lines:
-        return [], None
+        return [], None, None
     tgt = core.langs(name)[1]
     compare = LANGUAGES[tgt].compare
     job = core.segments_of(name)["job_id"]
     voices = load_voices()
     takes = take_hearings(name, tgt)
     mixes, no_mix = mix_rows(name, lines)
-    loudness = level_flags(name, lines) if levels and qa.mix_file(name).is_file() else {}
+    loudness, typical = level_flags(name, lines) if levels and qa.mix_file(name).is_file() else ({}, None)
     rows = []
     for i, line in enumerate(lines):
         row = {"line": i, "start": line["start"], "text": line["text"], "level": loudness.get(i)}
@@ -106,10 +108,10 @@ def review(name, levels=False):
             row["mix_empty"] = not mix["got"]
             row["mix_differs"] = mix_differs(compare, line["text"], row["mix"])
         rows.append(row)
-    return rows, no_mix
+    return rows, no_mix, typical
 
 
-def show(name, rows, no_mix, everything=False):
+def show(name, rows, no_mix, typical=None, everything=False):
     for row in rows:
         differs = row.get("take_differs") or row.get("mix_differs") or row.get("take_note") or row["level"]
         if not (differs or everything):
@@ -131,7 +133,8 @@ def show(name, rows, no_mix, everything=False):
         f"mix: {count('mix_differs')} differ, {count('mix_empty')} empty windows, "
         f"{sum(bool(r.get('mix_empty') and r['mix']) for r in rows)} of them recovered"
     )
-    print(f"{name}: {len(rows)} lines, takes: {count('flags')} flagged, {count('take_differs')} differ; {mix}")
+    level = f"; level: {typical}" if typical else ""
+    print(f"{name}: {len(rows)} lines, takes: {count('flags')} flagged, {count('take_differs')} differ; {mix}{level}")
 
 
 def main():
@@ -144,6 +147,6 @@ def main():
         if core.segments_of(name) is None or not (core.part_dir(name) / "script.json").is_file():
             ap.error(f"{name}: no script to compare with")
         try:
-            show(name, *review(name, args.levels), args.all)
+            show(name, *review(name, args.levels), everything=args.all)
         except (OSError, ValueError, subprocess.CalledProcessError) as exc:
             ap.error(f"{name}: {exc}")

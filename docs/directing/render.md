@@ -85,6 +85,13 @@ clip-wide offset is matched fully and each line's deviation by half, so
 whispers stay quieter than shouts. Without it, dialogue comes out about 10 dB
 louder than the film mix.
 
+The gain also makes up for what the mix takes off. VoiceStudio copies its mono speech
+track into both channels with ffmpeg's own step for that, which costs 3 dB, and gives
+0.8 dB back. Until the gains allowed for it, every dub's dialogue was 2.2 dB below the
+actors. `qa.py mix` and `qa.py hearings --levels` print the typical line's difference:
+more than about 1 dB over a whole film means something in the chain changed. No gain
+lifts a take's peak over full scale, where that track would clip it.
+
 When several distant lines all hit the automatic minimum gain of 0.05,
 listen for an abrupt entrance where the original voice rose gradually.
 With `--match-level`, a line's optional `"attenuate_db": 6` reduces that

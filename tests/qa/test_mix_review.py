@@ -31,6 +31,11 @@ class MixReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-finite"):
             mix.levels(a * np.nan)
 
+    def test_the_typical_line_shows_a_level_that_is_off_everywhere(self):
+        actors = np.array([[-20, -50], [-14, -40], [-30, -60]])
+        self.assertEqual(mix.typical(actors, actors + [-2.2, 0]), "typical line -2.2 dB")
+        self.assertEqual(mix.typical(actors, actors + [[-9, 0], [0.1, 0], [3, 0]]), "typical line +0.1 dB")
+
     def test_split_offsets_and_original_only_parts(self):
         with tempfile.TemporaryDirectory() as tmp:
             job = Path(tmp)

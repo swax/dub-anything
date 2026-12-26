@@ -212,13 +212,13 @@ class FinishedMixes(Job):
 
     def shown(self, everything=False):
         with contextlib.redirect_stdout(io.StringIO()) as log:
-            hearings.show(self.name, *hearings.review(self.name), everything)
+            hearings.show(self.name, *hearings.review(self.name), everything=everything)
         return log.getvalue()
 
     def test_shows_only_what_differs(self):
         # The neighbour's words at a window's edge don't count, and a crop stands in for an empty window.
         self.save_mix("A parcel. Three", "of them", "", crops={2: "Open it."})
-        rows, note = hearings.review(self.name)
+        rows, note, _ = hearings.review(self.name)
         self.assertIsNone(note)
         self.assertEqual([bool(r["take_differs"]) for r in rows], [True, False, False])
         self.assertEqual([r["mix_differs"] for r in rows], [False, True, False])
@@ -234,13 +234,13 @@ class FinishedMixes(Job):
         self.save_mix("A parcel.", "Three hundred of them.", "Open it.")
         self.script["lines"][2]["text"] = "Open that."
         core.save_json(self.part / "script.json", self.script)
-        rows, _ = hearings.review(self.name)
+        rows, _, _ = hearings.review(self.name)
         self.assertEqual(rows[2]["take_note"], "not rendered")
         self.assertNotIn("mix", rows[2])
         self.assertIn("mix", rows[1])
         self.takes[0].write_bytes(b"another take")
         self.mix.write_bytes(b"another mix")
-        rows, note = hearings.review(self.name)
+        rows, note, _ = hearings.review(self.name)
         self.assertEqual(rows[0]["take_note"], "take not heard")
         self.assertIn("rendered again", note)
         self.mix.unlink()
@@ -251,8 +251,9 @@ class FinishedMixes(Job):
         core.save_json(self.part / "script.json", self.script)
         quiet = [np.array([-20, -50])] * 3
         with patch.object(hearings.mix_review, "measure", side_effect=[quiet, [np.array([-32, -50])] + quiet[1:]]) as m:
-            flags = hearings.level_flags(self.name, self.script["lines"])
+            flags, typical = hearings.level_flags(self.name, self.script["lines"])
         self.assertEqual(flags, {2: "softer (loud end -12.0 dB, quiet end +0.0 dB)"})
+        self.assertEqual(typical, "typical line +0.0 dB")
         self.assertEqual([c.start for c in m.call_args.args[2]], [0.2, 1, 2.1])
         self.assertEqual([c.args[0] for c in m.call_args_list], [self.doc["video"], self.mix])
 

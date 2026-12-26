@@ -4,6 +4,9 @@ import argparse
 import contextlib
 import io
 import json
+import math
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -38,6 +41,49 @@ class GainTests(unittest.TestCase):
                 for invalid in [-1, True, "3", float("nan"), float("inf"), 1e6]:
                     with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "attenuate_db"):
                         levels.match_gains(".", [dict(line, attenuate_db=invalid)], ["a"], "en")
+
+    def gains(self, actor, *takes, peak=None):
+        """The gains for takes of these levels under an actor of the first one."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sf.write(root / "vocals.wav", np.full(24000, actor, dtype="float32"), 24000, subtype="FLOAT")
+            for i, level in enumerate(takes):
+                take = np.full(24000, level, dtype="float32")
+                if peak:
+                    take[::480] = peak
+                sf.write(root / f"{i}.wav", take, 24000, subtype="FLOAT")
+            with (
+                patch.object(core, "JOBS", root),
+                patch.object(core, "take_wav", side_effect=lambda job, sid, tgt: root / f"{sid}.wav"),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                return levels.match_gains(".", [{"start": 0, "end": 1}] * len(takes), range(len(takes)), "en")
+
+    def test_a_line_is_as_loud_in_the_mix_as_the_actor(self):
+        [gain] = self.gains(0.1, 0.2)
+        in_mix = 0.2 * gain * math.sqrt(0.5) * 1.1
+        self.assertAlmostEqual(in_mix, 0.1, delta=0.0005)
+
+    def test_no_gain_clips_a_take(self):
+        [gain] = self.gains(0.6, 0.5, peak=0.9)
+        self.assertLessEqual(0.9 * gain, 0.985)
+        self.assertEqual(self.gains(0.9, 0.05), [2.0])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_the_mix_takes_off_what_the_gain_adds(self):
+        # The voice's half of VoiceStudio's bed_mix_filter.
+        tone = "sine=frequency=440:duration=0.2:sample_rate=48000,aformat=sample_fmts=fltp:channel_layouts=mono"
+        raw = [
+            subprocess.run(
+                ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", tone + chain, "-f", "f32le", "-"],
+                check=True,
+                capture_output=True,
+            ).stdout
+            for chain in ("", ",aformat=channel_layouts=stereo,volume=1.1")
+        ]
+        mono, stereo = np.frombuffer(raw[0], "<f4"), np.frombuffer(raw[1], "<f4").reshape(-1, 2)
+        for channel in stereo.T:
+            self.assertAlmostEqual(20 * math.log10(channel.std() / mono.std()), -levels.MIX_DB, delta=0.05)
 
 
 class SeededProfileTests(unittest.TestCase):

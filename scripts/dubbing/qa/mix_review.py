@@ -116,6 +116,12 @@ def reasons(original, dub):
     return flags
 
 
+def typical(original, dub):
+    """How much louder or softer the dub's lines are as a whole: the median change in their
+    loud ends. Takes levelled to the actors keep it near 0 dB; 2 dB off is worth a cause."""
+    return f"typical line {float(np.median(np.subtract(dub, original)[:, 0])):+.1f} dB"
+
+
 def review(movie, cues, original, dub):
     tracks = [s for s in probe(movie) if s["codec_type"] == "audio"]
     if original == dub or not (0 <= original < len(tracks) and 0 <= dub < len(tracks)):
@@ -137,7 +143,7 @@ def review(movie, cues, original, dub):
         change = "  ".join(f"{key} {x:.1f} -> {y:.1f} ({y - x:+.1f})" for key, x, y in zip(("p90", "p10"), src, dst))
         directed = f"  directed attenuation {cue.attenuation:g} dB" if cue.attenuation else ""
         print(f"{minutes:02}:{tenths / 10:04.1f}  {cue.label} {cue.voice}  {change}  {', '.join(flags)}{directed}")
-    print(f"{count} of {len(cues)} windows for review. Includes music and effects. No changes made.")
+    print(f"{count} of {len(cues)} windows for review, {typical(a, b)}. Includes music and effects. No changes made.")
 
 
 def main():
