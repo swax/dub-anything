@@ -19,10 +19,9 @@ API key. Standard library only, so any Python 3.9 or later runs it.
 
 import argparse
 import json
-import os
-import subprocess
-import sys
 import urllib.request
+
+from dubbing.cloud.box import vastai
 
 BLOCKED = {"CN", "HK"}  # Hugging Face is unreachable from these: the models won't download
 QUERY = (
@@ -52,13 +51,7 @@ def verdict(geolocation, ip_country):
 
 def search(gpus, disk):
     query = QUERY.format(gpus=",".join(gpus), disk=disk)
-    command = ["vastai", "search", "offers", query, "-o", "dph_total", "--storage", str(disk), "--raw"]
-    # The CLI prints names the Windows console's code page lacks.
-    env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
-    out = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", env=env, check=False)
-    if out.returncode:
-        sys.exit(f"vastai search failed: {out.stderr.strip() or out.stdout.strip()}")
-    return json.loads(out.stdout)
+    return json.loads(vastai("search", "offers", query, "-o", "dph_total", "--storage", str(disk), "--raw"))
 
 
 def locate(ip):
@@ -74,7 +67,7 @@ def main():
     a = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     a.add_argument("--max-price", type=float, help="most to pay per hour, disk included")
     a.add_argument("--disk", type=int, default=150, help="GB of disk to price (default 150)")
-    a.add_argument("--gpu", default="RTX_3090,RTX_4090", help="GPU names, comma-separated")
+    a.add_argument("--gpu", default="RTX_3090,RTX_3090_Ti,RTX_4090", help="GPU names, comma-separated")
     a.add_argument("--top", type=int, default=12, help="how many of the cheapest to look up (default 12)")
     a.add_argument("--json", action="store_true", help="print the offers as JSON instead of a table")
     args = a.parse_args()
