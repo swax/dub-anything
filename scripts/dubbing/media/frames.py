@@ -23,6 +23,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 from dubbing.media import shots
+from dubbing.runtime import cpus
 
 # Escaped twice: once for the drawtext option, once for the filtergraph.
 if os.name == "nt":
@@ -145,7 +146,7 @@ def main():
         most = len(wanted)
 
     drawtext_ok = has_drawtext()
-    with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
+    with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(min(8, cpus.available())) as pool:
         tmp = pathlib.Path(folder)
         files = [tmp / f"{k:03d}.jpg" for k in range(len(wanted))]
         there = pool.map(lambda w, f: extract(args.video, *w, f, width, drawtext_ok, args.crop or ""), wanted, files)

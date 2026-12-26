@@ -76,6 +76,10 @@ vastai ssh-url <id>
   read `cpu.cfs_quota_us` and `cpu.cfs_period_us` under `/sys/fs/cgroup/cpu/`
   or `/sys/fs/cgroup/cpu,cpuacct/`. This quota is about the
   offer's `cpu_cores_effective`. One box showed 64 cores and ran on 8.8. The
+  scripts read the quota and size their pools to it (`dubbing/runtime/cpus.py`);
+  a tool of your own needs telling. A container can also cap its threads
+  (`cat /sys/fs/cgroup/pids.max`): a dozen scans started at once, each with a
+  pool for 64 cores, hit a cap of 5,120 and died with "can't start new thread". The
   image's ffmpeg often can't reach the card's video encoder either: the container gets
   only the driver's compute and utility parts (`NVIDIA_DRIVER_CAPABILITIES`), so
   `media.py split` falls back to libx264 on those few cores. A two-hour film took 90

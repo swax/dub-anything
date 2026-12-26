@@ -8,11 +8,11 @@ See https://github.com/OpenNMT/CTranslate2/pull/2065.
 
 import logging
 import os
-import sys
 from numbers import Integral
-from pathlib import Path
 
 from faster_whisper import WhisperModel as BaseWhisperModel
+
+from dubbing.runtime import cpus
 
 LOG = logging.getLogger(__name__)
 
@@ -33,38 +33,9 @@ def hold_gpu_for_whisper():
         hold_gpu()
 
 
-def _cgroup_cpu_limit(root):
-    """Read the CPU budget at a container's cgroup mount root, in whole CPUs."""
-    try:
-        quota, period = (root / "cpu.max").read_text().split()
-    except (OSError, ValueError):
-        for controller in ("cpu", "cpu,cpuacct"):
-            try:
-                quota = (root / controller / "cpu.cfs_quota_us").read_text()
-                period = (root / controller / "cpu.cfs_period_us").read_text()
-                break
-            except OSError:
-                continue
-        else:
-            return None
-    try:
-        quota, period = int(quota), int(period)
-    except ValueError:
-        return None  # Includes cgroup v2's "max" (unlimited).
-    if quota > 0 and period > 0:
-        return max(1, quota // period)
-    return None  # Includes cgroup v1's -1 (unlimited).
-
-
 def whisper_cpu_threads():
     """Size the automatic CPU pool to the process and its container."""
-    available = os.cpu_count() or 8
-    if hasattr(os, "sched_getaffinity"):
-        available = min(available, len(os.sched_getaffinity(0)))
-    if sys.platform.startswith("linux"):
-        quota = _cgroup_cpu_limit(Path("/sys/fs/cgroup"))
-        if quota is not None:
-            available = min(available, quota)
+    available = cpus.available()
     # About one thread per physical core was faster on a full workstation.
     threads = min(available, max(4, available // 2))
     omp = os.environ.get("OMP_NUM_THREADS", "").split(",")[0].strip()

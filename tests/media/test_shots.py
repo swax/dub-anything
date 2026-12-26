@@ -42,6 +42,12 @@ class DetectorTests(unittest.TestCase):
             self.assertEqual(shots.changes("film.mp4"), list(cuts))
             self.assertEqual(shots.changes("film.mp4", 9.0, 14.0), [9.8, 10.2])
 
+    def test_a_slice_that_cannot_be_read_is_not_a_stretch_without_cuts(self):
+        failed = subprocess.CompletedProcess([], 1, "", "can't start new thread\n")
+        with patch("subprocess.run", return_value=failed):
+            with self.assertRaisesRegex(RuntimeError, "couldn't read film.mp4 from 0.0 s: can't start new thread"):
+                shots.changes("film.mp4", 0.0, 5.0)
+
 
 class VideoTests(unittest.TestCase):
     """Three seconds in three shots, a softer change first."""

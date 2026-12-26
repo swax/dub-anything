@@ -3,10 +3,11 @@
 Standard library and ffmpeg only: the OCR environment uses it too.
 """
 
-import os
 import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+
+from dubbing.runtime import cpus
 
 
 def length(video):
@@ -26,18 +27,22 @@ def changes(video, start=0.0, end=None):
     end = end or length(video)
     if end <= start:
         return []
-    slices = max(1, min(16, (os.cpu_count() or 2) // 2, int((end - start) / 10)))
+    slices = max(1, min(16, cpus.available() // 2, int((end - start) / 10)))
     step = (end - start) / slices
 
     def read(i):
         # A slice's first frame has none before it to compare with, so slices overlap.
         first = max(start, start + i * step - 1)
         # Rough decoding and scaling score cuts the same in half the time.
-        scored = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-threads", "1", "-skip_loop_filter", "all",
+        # Without -filter_threads every slice starts a thread per core, past what a rented box allows.
+        scored = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-filter_threads", "1",
+                                 "-threads", "1", "-skip_loop_filter", "all",
                                  "-ss", f"{first:.3f}", "-t", f"{start + (i + 1) * step - first:.3f}", "-i", str(video),
                                  "-map", "0:v:0", "-vf", "scale=320:-2:flags=fast_bilinear,"
                                  "select='gte(scene,0)',metadata=print:file=-", "-f", "null", "-"],
                                 capture_output=True, text=True, errors="replace")  # fmt: skip
+        if scored.returncode:  # not a stretch without cuts
+            raise RuntimeError(f"ffmpeg couldn't read {video} from {first:.1f} s: {scored.stderr.strip()[-300:]}")
         frames = re.findall(r"pts_time:([\d.]+)\s+lavfi\.scene_score=([\d.]+)", scored.stdout)
         return [round(first + t, 3) for t in standing_out([(float(t), float(score)) for t, score in frames])]
 
