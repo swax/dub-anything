@@ -53,12 +53,33 @@ class CutPlanTests(unittest.TestCase):
                 run.return_value.returncode = 0
                 self.assertEqual(video_args("auto", split=True), ["-c:v", "h264_videotoolbox", "-q:v", "65"])
 
+    def test_reviewed_cuts_that_cover_the_video_are_not_searched_for_again(self):
+        def planned(*whole):
+            args = ["media.py split", "sample.mp4", "--dry-run"] + [a for w in whole for a in ("--whole", w)]
+            with (
+                patch.object(split, "frame_duration", return_value=0.04),
+                patch.object(split, "heard", return_value=np.ones(20 * split.SR)),
+                patch.object(split, "detect_pauses", return_value=[]) as pauses,
+                patch.object(split.shots, "changes", return_value=[]) as changes,
+                patch.object(sys, "argv", args),
+                contextlib.redirect_stdout(io.StringIO()) as said,
+            ):
+                split.main()
+            self.assertEqual(pauses.called, changes.called)
+            return changes.called, said.getvalue().splitlines()[-1]
+
+        self.assertEqual(planned("0-8", "8-19.98"), (False, "2 parts planned, nothing written (--dry-run)"))
+        self.assertTrue(planned("0-8", "9-20")[0])  # a second is left to plan
+        self.assertTrue(planned("0-8")[0])
+        self.assertTrue(planned()[0])
+
     def test_dry_run_and_failed_encode_never_publish_a_manifest(self):
         out = Path(self.enterContext(tempfile.TemporaryDirectory())) / "split"
         args = ["media.py split", "sample.mp4", "--out", str(out), "--minutes", "0.2"]
         with (
             patch.object(split, "frame_duration", return_value=0.04),
-            patch.object(split, "detect_pauses", return_value=(np.ones(20 * split.SR), [])),
+            patch.object(split, "heard", return_value=np.ones(20 * split.SR)),
+            patch.object(split, "detect_pauses", return_value=[]),
             patch.object(split.shots, "changes", return_value=[]),
             patch("subprocess.run") as run,
         ):

@@ -105,6 +105,37 @@ def quiet_cut(audio, rate, target, radius):
     return best / rate if power(best) < power(center) / 4 else target
 
 
+def kept_whole(whole, duration, frame):
+    """The --whole ranges ("A-B" in seconds) in order, on frame boundaries, ending with the
+    audio (`duration` seconds) where they end within a frame of it."""
+
+    def snap(t):
+        t = round(round(t / frame) * frame, 3)
+        return duration if duration - t < frame else t  # no sliver after it
+
+    found = set()
+    for spec in whole:
+        try:
+            start, end = map(float, spec.split("-"))
+            if not 0 <= start < end or not math.isfinite(end):
+                raise ValueError
+        except ValueError:
+            raise ValueError(f"--whole needs a range A-B with 0 <= A < B, got {spec!r}") from None
+        start, end = snap(start), snap(end)
+        if end <= start:
+            raise ValueError(f"--whole {spec} contains no video frames")
+        found.add((start, end))
+    found = sorted(found)
+    if any(a[1] > b[0] for a, b in itertools.pairwise(found)):
+        raise ValueError("--whole ranges must not overlap")
+    return found
+
+
+def settled(kept, duration):
+    """Whether the ranges kept whole follow each other from the start to the end: no cut is left to find."""
+    return [0.0, *(end for _, end in kept)] == [*(start for start, _ in kept), duration]
+
+
 def plan_cuts(audio, rate, gaps, frame, step, whole=(), shots=()):
     """Return frame-aligned cut times including zero and the exact end of the audio.
 
@@ -125,21 +156,7 @@ def plan_cuts(audio, rate, gaps, frame, step, whole=(), shots=()):
     def snap(t):
         return round(round(t / frame) * frame, 3)
 
-    protected = set()
-    for spec in whole:
-        try:
-            start, end = map(float, spec.split("-"))
-            if not 0 <= start < end or not math.isfinite(end):
-                raise ValueError
-        except ValueError:
-            raise ValueError(f"--whole needs a range A-B with 0 <= A < B, got {spec!r}") from None
-        # A boundary within a frame of the end leaves no sliver after it.
-        start, end = (duration if duration - t < frame else t for t in (snap(start), snap(end)))
-        if end <= start:
-            raise ValueError(f"--whole {spec} contains no video frames")
-        protected.add((start, end))
-    if any(a[1] > b[0] for a, b in itertools.pairwise(sorted(protected))):
-        raise ValueError("--whole ranges must not overlap")
+    protected = kept_whole(whole, duration, frame)
     bounds = sorted({0.0, duration, *(t for span in protected for t in span)})
     radius = min(30.0, step / 2)
     cuts = [0.0]

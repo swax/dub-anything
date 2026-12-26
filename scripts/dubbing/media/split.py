@@ -10,7 +10,8 @@ it loses to a calm one of 1.5 s or more, and is marked "review this cut" when it
 wins anyway, and a shot change counts only where the sound is 6 dB under the speech.
 --whole A-B (seconds, repeatable) cuts exactly at A and B and keeps
 that stretch as one part: a block of songs, a commercial break, a splice
-between two recordings. --dry-run prints the cuts without writing anything, to
+between two recordings. When such ranges cover the whole video (a job's reviewed
+cuts), nothing is searched for. --dry-run prints the cuts without writing anything, to
 check them before the encode. Parts are re-encoded so cuts are frame-accurate and dubbed parts can
 be joined back without drift. Writes <out>/<stem>-NN.mp4 and <out>/parts.json
 (default out: <stem>-parts beside the video).
@@ -24,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from dubbing import core
 from dubbing.media import shots
-from dubbing.media.split_points import plan_cuts
+from dubbing.media.split_points import kept_whole, plan_cuts, settled
 from dubbing.media.video_encoding import video_args
 
 SR = 16000
@@ -40,15 +41,19 @@ def frame_duration(video):
     return den / num
 
 
-def detect_pauses(video):
-    """Find the gaps between speech segments in the full mix."""
+def heard(video):
+    """The full mix, mono at SR."""
     from faster_whisper.audio import decode_audio
+
+    return decode_audio(str(video), sampling_rate=SR)
+
+
+def detect_pauses(audio):
+    """Find the gaps between speech segments in the full mix."""
     from faster_whisper.vad import VadOptions, get_speech_timestamps
 
-    print(f"voice activity in {video.name}")
-    audio = decode_audio(str(video), sampling_rate=SR)
     speech = get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=300, speech_pad_ms=100))
-    return audio, [(a["end"] / SR, b["start"] / SR) for a, b in itertools.pairwise(speech)]
+    return [(a["end"] / SR, b["start"] / SR) for a, b in itertools.pairwise(speech)]
 
 
 def main():
@@ -71,11 +76,15 @@ def main():
     out = pathlib.Path(args.out) if args.out else video.parent / f"{video.stem}-parts"
     try:
         frame = frame_duration(video)
-        with ThreadPoolExecutor(1) as side:  # the picture is read while the sound is
-            looking = side.submit(shots.changes, video)
-            audio, gaps = detect_pauses(video)
-            seen = looking.result()
-        print(f"{len(seen)} shot changes in the picture")
+        audio, gaps, seen = heard(video), [], []
+        length = len(audio) / SR
+        if not settled(kept_whole(args.whole, length, frame), length):
+            print(f"voice activity and shots in {video.name}")
+            with ThreadPoolExecutor(1) as side:  # the picture is read while the sound is
+                looking = side.submit(shots.changes, video)
+                gaps = detect_pauses(audio)
+                seen = looking.result()
+            print(f"{len(seen)} shot changes in the picture")
         cuts = plan_cuts(audio, SR, gaps, frame, args.minutes * 60, args.whole, seen)
     except ValueError as error:
         p.error(str(error))
