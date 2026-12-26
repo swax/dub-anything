@@ -138,6 +138,7 @@ class FirstTakeGuardTests(unittest.TestCase):
         self.assertAlmostEqual(lengths.room(lines, 0), 1.0 + 0.05 + 0.3)  # a 0.1 s gap, less its buffer
         self.assertAlmostEqual(lengths.room(lines, 1), 0.9 + 0.25 + 0.3)  # at most 0.25 s of a long gap
         self.assertAlmostEqual(lengths.room(lines, 2, overflow=0.0), 1.0)  # the last line borrows nothing
+        self.assertAlmostEqual(lengths.room(lines, 2, length=5.1), 1.1)  # and nothing past the part's end
 
     def test_a_short_estimate_is_trusted_least(self):
         self.assertAlmostEqual(lengths.first_take_bound(1.1), 1.65)  # half again: 1.1 s came out at 1.63 s

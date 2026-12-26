@@ -23,6 +23,7 @@ from dubbing.rendering.lengths import (
     actor_spans,
     guard_speed,
     indextts_length,
+    part_length,
     room,
     speech_length,
     take_length,
@@ -301,6 +302,7 @@ class RenderPlan:
         mode, american, rendered = self.mode, self.american, self.rendered
         power = 1 / SPEED_EXPONENT if mode["predict_speed"] and not american else 1.0
         rows = zip(segments, ids, self.ends, self.lines, self.spans)
+        total = part_length(self.job_id)
         for k, (seg, i, end, line, span) in enumerate(rows):
             prev, quiet = rendered.get(i, {}).get("speed"), None
             speed, wav = prev, self.engine_take(i)
@@ -325,7 +327,7 @@ class RenderPlan:
             if end and length and abs(length - end) > FILL_TOL:
                 speed = pacing.fill_speed(length, end, prev, power=power, measured=measured)
             if length and not measured and mode["predict_speed"] and not american and "speed" not in line:
-                guard = guard_speed(length, room(self.lines, k, self.args.overflow), quiet=quiet)
+                guard = guard_speed(length, room(self.lines, k, self.args.overflow, total), quiet=quiet)
                 if guard and guard > (speed or 1.0):
                     speed = guard
             if not measured and self.first_paces.get(i, 0) > (speed or 1.0):

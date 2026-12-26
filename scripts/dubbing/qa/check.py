@@ -40,7 +40,7 @@ from dubbing.core import base_part, load_json, part_dir
 from dubbing.jobs import directed_script, script_rows
 from dubbing.languages import LANGUAGES, pair_of
 from dubbing.qa import fit
-from dubbing.rendering.lengths import fit_rows
+from dubbing.rendering.lengths import fit_rows, part_length
 
 MUST_FIT = {"OVER", "OVER?"}
 SHORT_WINDOW = 1.0  # s; "risk" on a window shorter than this is as good as OVER?
@@ -186,6 +186,16 @@ def from_rows(name, script, apply):
     return script, "", refused
 
 
+def past_end(name, lines):
+    """What to say of windows that end after their part does."""
+    length = part_length((core.segments_of(name) or {}).get("job_id") or "")
+    return [
+        f"L{i:02d} ends at {line['end']:.2f}, after the part does ({length:.2f}): the mix is cut there"
+        for i, line in enumerate(lines)
+        if line["end"] > length
+    ]
+
+
 def check(name, apply=True, show_all=False):
     """Print one part's report; return how many things must be fixed, or None if it can't be checked."""
     work = part_dir(name)
@@ -237,6 +247,9 @@ def check(name, apply=True, show_all=False):
         )
     else:
         check_edges_and_echo(name, work, apply, show_all)
+        for problem in past_end(name, lines):
+            print(f"! {problem}")
+            must += 1
         for voice in voices:
             must += check_voice(name, voice, show_all)
     if show_all and not subs:

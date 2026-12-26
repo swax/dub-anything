@@ -5,6 +5,7 @@ rendered (take_length, indextts_length), and each line against its room (fit_row
 """
 
 import functools
+import math
 import pathlib
 import re
 
@@ -167,14 +168,23 @@ STRETCH_USED = 0.5  # share of OmniVoice's stretch of short lines that a take ac
 SPEED_EXPONENT = 0.7  # a take asked for at speed s changes length by 1/s**0.7, not 1/s
 
 
-def room(lines, i, overflow=0.3):
+def part_length(job_id):
+    """How many seconds a prepped part runs, or infinity without its separated voices."""
+    import soundfile as sf
+
+    vocals = core.JOBS / job_id / "vocals.wav"
+    return sf.info(str(vocals)).duration if vocals.is_file() else math.inf
+
+
+def room(lines, i, overflow=0.3, length=math.inf):
     """The time concise timing gives line i (VoiceStudio's rule, dub_generate.py): its
     window, up to 0.25 s of the gap before the next line (less a 0.05 s buffer), and
-    the overflow budget."""
+    the overflow budget. A take can't run on after the part has ended (`length`): the
+    mix is cut there."""
     line = lines[i]
     gap = lines[i + 1]["start"] - line["end"] if i + 1 < len(lines) else 0.0
     borrow = min(gap - 0.05, 0.25) if gap > 0.05 else 0.0
-    return line["end"] - line["start"] + borrow + overflow
+    return min(line["end"] - line["start"] + borrow + overflow, length - line["start"])
 
 
 QUIET_MARGIN = 0.3  # s; 19 in 20 natural-pace takes ran no longer past the quiet estimate
@@ -405,6 +415,7 @@ def fit_rows(name, overflow=0.3, predict=False, short=False, voice=None, notes=N
                 notes=notes,
             )
     spans = actor_spans(job, lines) if short or (predict and american) else [None] * len(lines)
+    total = part_length(job)
     rows = []
     for i, (line, sid, span) in enumerate(zip(lines, ids, spans)):
         line_fastest = line.get("speed", fastest)
@@ -420,7 +431,7 @@ def fit_rows(name, overflow=0.3, predict=False, short=False, voice=None, notes=N
             "window": line["end"] - line["start"],
             "actor": end,
         }
-        row["room"] = room(lines, i, overflow)
+        row["room"] = room(lines, i, overflow, total)
         length = None
         stale = (
             predict

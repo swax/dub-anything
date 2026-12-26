@@ -264,6 +264,15 @@ class ReadyTests(unittest.TestCase):
         self.assertEqual(part.script.read_text(encoding="utf-8"), was)
         self.assertEqual(len(part.fit_calls), 1)  # the first run's
 
+    def test_a_window_past_the_part_s_end_must_be_fixed(self):
+        part = Part(self, LINES)
+        with patch.object(check, "part_length", return_value=7.5):
+            code, printed = part.run("--ready")
+        self.assertEqual(code, 2)
+        self.assertIn("! L02 ends at 8.00, after the part does (7.50)", printed)
+        self.assertNotIn("L01 ends", printed)
+        self.assertFalse(part.ready())
+
     def test_ready_waits_for_the_fixes(self):
         part = Part(self, LINES)
         code, _ = part.run("--ready", rows=[row(0, "OVER?")])
