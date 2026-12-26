@@ -132,9 +132,10 @@ def ass_time(t):
 
 
 def escape(text):
-    """Plain text for an event: braces would start override tags."""
+    """Plain text for an event: braces would start override tags. An empty line stays, one at a time."""
     text = text.replace("{", "(").replace("}", ")").replace("\\n", "\n")
-    return re.sub(r"\s*\n\s*", r"\\N", text.strip())
+    text = re.sub(r"[^\S\n]*\n[^\S\n]*", "\n", text.strip())
+    return re.sub(r"\n{2,}", "\n\n", text).replace("\n", r"\N")
 
 
 def header(w, h, lang="en"):

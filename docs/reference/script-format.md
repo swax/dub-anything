@@ -190,7 +190,10 @@ when the camera pans: the English moves with it, during `seen`, `[t0, t1]`, if
 given; the candidate's `seen` holds the times of its two boxes, but a pan is
 often shorter, so find it in the frames), `size` (relative font size),
 `width` (the width it wraps in, as a fraction of the picture), `boxed` (a dark
-box behind it, over busy writing), and `ja` and `note` for the record. Signs
+box behind it, over busy writing), and `ja` and `note` for the record. A line
+break in `text` starts a new line, and an empty line keeps groups apart: a
+credits card reads better with each name under its role and a gap before the
+next. Signs
 render nothing and don't make a part render again; they change the delivery
 (see [Package](../directing/package.md)).
 

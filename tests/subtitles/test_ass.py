@@ -26,6 +26,13 @@ class DialogueLayoutTests(unittest.TestCase):
         (blocked,) = self.events([(0, 2, "Hello.")], [sign, top])
         self.assertEqual(blocked, plain)
 
+    def test_an_empty_line_keeps_a_signs_groups_apart(self):
+        self.assertEqual(
+            ass.escape("Music\\nAnna Lind \\n \\n\\nEditing\\nBen Holm\n"), r"Music\NAnna Lind\N\NEditing\NBen Holm"
+        )
+        sign = {"start": 0, "end": 2, "text": "One\\n\\nTwo", "box": [0.1, 0.1, 0.3, 0.9], "place": "page"}
+        self.assertEqual(ass.layout(sign, 1000, 1000)[2], ["One", "", "Two"])
+
     def test_explicit_layout_overrides_signs_and_only_intersecting_cues(self):
         sign = {"start": 0, "end": 5, "text": "Platform", "box": [0.3, 0.85, 0.7, 0.97]}
         layout = [{"start": 2, "end": 4, "top": 0.19}, {"start": 3, "end": 4, "top": 0.25}]
