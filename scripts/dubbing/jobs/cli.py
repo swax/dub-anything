@@ -36,8 +36,8 @@ background on the CPU, and with --signs, once all drafts are ready, media.py
 signs over the whole job. For
 each part whose script the director has marked ready (or left with "lines": []),
 in each voice: render, qa.py lines, and up to QA_ROUNDS rounds of fresh takes or
-conversions for the flagged lines (a line that fails on a fresh take too is
-settled and gets no more: lineqa.SETTLE_TAKES); what is still flagged goes to the
+conversions for the flagged lines (a line that fails on a fresh take too, or on
+two in the wrong pitch, is settled and gets no more: lineqa.SETTLE_TAKES); what is still flagged goes to the
 report (reroll-left.json). A ready part goes first: preparation only runs, one
 step at a time (a part's prep, a chunk's separation or draft), while no ready
 part needs rendering, so the first parts render while the rest still prepares. The American

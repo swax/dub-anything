@@ -78,8 +78,8 @@ older final jobs without these receipts stay unchanged until reopened or revised
   - lines that came out silent
   - a take that says it right in somebody else's voice: its pitch is 6
     semitones or more from both the actor's line and the actor's usual pitch
-    ([finding 30](../research/quality.md#finding-30)). It gets a fresh take like
-    the others. When two fail, look at the reference: a clip of excited
+    ([finding 30](../research/quality.md#finding-30)). It gets up to two
+    fresh takes. When they fail too, look at the reference: a clip of excited
     speech pulls every take made from it along. An actor putting on a voice
     can trip it too; leave those to the listener
 

@@ -141,9 +141,13 @@ class PitchTests(unittest.TestCase):
         flagged = json.loads((work / "reroll.json").read_text(encoding="utf-8")) if summary["flagged"] else []
         return summary, flagged, output.getvalue()
 
-    def test_gets_one_fresh_take_and_the_nearer_one_is_kept(self):
-        off = {b"first": 8, b"near": 0, b"further": 11}
-        for fresh, kept, left in ((b"near", b"near", 0), (b"further", b"first", 1)):
+    def test_gets_two_fresh_takes_and_the_nearest_one_is_kept(self):
+        off = {b"first": 8, b"near": 0, b"further": 11, b"still": 9}
+        for fresh, kept, left in (
+            ([b"near"], b"near", 0),
+            ([b"further", b"near"], b"near", 0),
+            ([b"further", b"still"], b"first", 1),
+        ):
             with self.subTest(fresh=fresh), tempfile.TemporaryDirectory() as tmp:
                 work = pathlib.Path(tmp) / "clip"
                 work.mkdir()
@@ -156,8 +160,11 @@ class PitchTests(unittest.TestCase):
                 self.assertEqual(flagged[0]["pitch"], "8 semitones above the actor")
                 self.assertNotIn("settled", flagged[0])
                 self.assertIn("pitch: 8 semitones above the actor", printed)
-                wav.write_bytes(fresh)
-                summary, flagged, printed = self.check(work, wav, off)
+                for n, take in enumerate(fresh, 1):
+                    wav.write_bytes(take)
+                    summary, flagged, printed = self.check(work, wav, off)
+                    if n < len(fresh):
+                        self.assertNotIn("settled", flagged[0])
                 self.assertEqual(wav.read_bytes(), kept)
                 self.assertEqual(summary["flagged"], left)
                 if left:

@@ -253,11 +253,12 @@ def check(name, ear, show_all, reroll, only=None, observations=None):
                 entry["reconverted"] = entry.get("reconverted", 0) + 1
             # Failed on SETTLE_TAKES takes: a word the voice can't say or a name Whisper
             # doesn't know, which further rolls rarely change. It stays flagged for the
-            # report and the director, but gets no more fresh takes.
+            # report and the director, but gets no more fresh takes. A wrong pitch is more
+            # often chance, and gets one more.
             rkey = rolls_key(lid, take["settings"])
             failed = 1 + rolls.get(rkey, 0)
             if reroll and not flagged[-1].get("reconvert"):
-                if SETTLE_TAKES and failed >= SETTLE_TAKES:
+                if SETTLE_TAKES and failed >= (PITCH_TAKES if said else SETTLE_TAKES):
                     flagged[-1]["settled"] = True
                     advice = "look at its reference" if said else "reword it"
                     notes = notes + [f"failed on {failed} takes: not re-rolled ({advice}, or leave it to the ear)"]
@@ -323,7 +324,7 @@ def check(name, ear, show_all, reroll, only=None, observations=None):
                 f"(their current takes are kept, and put back if the new ones are worse)"
             )
         if settled:
-            print(f"{settled} settled (failed on {SETTLE_TAKES} takes): not re-rolled")
+            print(f"{settled} settled: not re-rolled")
     # Takes put back are only mixed in by the next generate: the runner re-mixes on "restored".
     return {"flagged": len(flagged), "restored": len(restored)}
 
@@ -333,6 +334,8 @@ RECONVERTS = 2  # conversions of one IndexTTS take tried again before it gets a 
 # every round). On two films the first fresh take cleared most real glitches and
 # later rounds almost none (docs/research/quality.md#finding-22).
 SETTLE_TAKES = 2
+# The same for a take that says its line, in the wrong pitch: one fresh take mended 17 of 22.
+PITCH_TAKES = 3
 
 
 def rolls_key(lid, settings):
