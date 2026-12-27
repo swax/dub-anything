@@ -12,6 +12,7 @@ COMMANDS = {
     "preview": ("media.preview", "Build or serve a switchable review player."),
     "assemble": ("media.assemble", "Join parts and produce subtitle files."),
     "deliver": ("media.deliver", "Package and verify the working copy."),
+    "mend": ("media.mend", "Mend the joins between parts in a film delivered before."),
 }
 
 if __name__ == "__main__":

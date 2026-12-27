@@ -75,18 +75,34 @@ instead of cutting. Leave longer passages where only the singer is heard out of 
 Gasps and other wordless sounds in those pauses go too. An entry can't cover a caption. It
 needs the part's separated stems, so reassemble before cleanup.
 
-### The end of a part
+### Where parts meet
 
-The backend ends a part's sound with its picture. The two are equally long but for the
-rounding of the cut, and an export whose sound is a fraction of a millisecond longer loses the
-encoder's last frame, up to 23 ms. On three films about two parts in five did. Each left a
-short silence before the next part, a faint tick where the place itself isn't silent. Assembly
-now takes the missing end from the part's own file, since the original sound plays there anyway, and
-names those parts in its log. A line that runs to the end of its part keeps the silence, because
-the actor may still be speaking in the original.
+Every part is exported on its own, so its sound isn't whole at either end:
 
-`scripts/qa.py film` [finds such joins](qa.md#check-the-finished-film), also in a film
-delivered before.
+- The backend ends a part's sound with its picture. The two are equally long but for the
+  rounding of the cut, and an export whose sound is a fraction of a millisecond longer loses
+  the encoder's last frame, up to 23 ms. On five films nearly half the parts did. Each left a
+  short silence before the next part, a faint tick where the place itself isn't silent.
+  Assembly now takes the missing end from the part's own file, since the original sound plays
+  there anyway, and names those parts in its log. A line that runs to the end of its part
+  keeps the silence, because the actor may still be speaking in the original.
+- The encoder starts a part from nothing, so its first few milliseconds aren't exact. On the
+  same films that, or a dropout of 1 or 2 ms, was a small click at one join in fourteen.
+
+`scripts/qa.py film` [finds both](qa.md#check-the-finished-film), also in a film delivered
+before. Mend them without rendering anything:
+
+```powershell
+& $py scripts\media.py mend "<title> (dubbed).mkv" work\jobs\<slug> --out "<title> (mended).mkv"
+```
+
+It takes the original sound from the film itself, encodes a few seconds around each flaw and
+exchanges only the audio packets that the repair reaches, each for one of the same size. Every
+other byte of the film stays as it is, but for the checksums over those packets. It needs the
+job's `parts.json` and scripts, so it works on an archived job but not after those are gone.
+Without `--out` it only lists what it would do, and it names a join it leaves because a line
+plays there. Run `qa.py film` on the copy before it takes the film's place, and put its new
+SHA-256 in the job's records.
 
 ### Deliver the assembled tracks
 
