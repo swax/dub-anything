@@ -51,6 +51,20 @@ class EditTests(unittest.TestCase):
         self.assertEqual(rows[1:3], ["1 1.5 anna | ただ | I'm—", "1.6 2.25 anna | いま | home!"])
         self.assertEqual(rows[3], "cap 4.5 6 | ハロー | Hello")
 
+    def test_rows_that_take_the_rest_from_the_draft(self):
+        rows = "1 anna | I'm home!\n4.5+7 4.4- ben | おかえり | Welcome back! | listen=off screen\n9 -\n"
+
+        def change(at, new):
+            return next(r for r in row_edits.edited(rows, [(at, new)]).splitlines() if r not in rows.splitlines())
+
+        self.assertEqual(change("1", "~ Hello!"), "1 anna |  | Hello!")
+        self.assertEqual(change("1", "@ 1.1 2"), "1 1.1-2 anna |  | I'm home!")
+        self.assertEqual(change("1", "+ take=2"), "1 anna |  | I'm home! | take=2")
+        self.assertEqual(change("4.5", "@ 4.6 7.5 ~ Hi!"), "4.5+7 4.6-7.5 ben | おかえり | Hi! | listen=off screen")
+        self.assertEqual(change("9", "9 cap | Heh."), "9 cap | Heh.")
+        with self.assertRaisesRegex(RowError, "no words to change"):
+            change("9", "~ Heh.")
+
     def test_rows_that_cannot_be_found_or_read_are_refused(self):
         for edits, reason in (
             ([("3", "~ Hello!")], "no rows start at 3"),

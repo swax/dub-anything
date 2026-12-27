@@ -14,6 +14,16 @@ A row a line, its columns apart by |, times in seconds within the part:
   layout <start> <end> | top=0.19; left=0.68; right=0.97      where subtitles go (subtitle_layout)
   render key=value                                            one render setting
 
+A row with a single time takes the rest from the line the draft starts then, and only
+says what the draft can't know or got wrong:
+
+  4.5 anna | Welcome back! | listen=mumbled       its window and its original words
+  4.5 4.4-6.2 anna | おかえり | Welcome back!       another window (-6.2 or 4.4- for one end), other words
+  4.5+7.1 anna | Welcome back, I missed you.      the drafted lines from 4.5 to 7.1 as one
+  4.5 cap | Hello                                 left in the original, subtitled
+  4.5 -                                           left in the original
+Beside such rows every drafted line needs one, or a whole row over at least half of it.
+
 The last column is optional and takes the fields of docs/reference/script-format.md:
 `take=2; line_ref=false; listen=mumbled`. A value is read as JSON when it is JSON (a
 number, true, a list), else as text. A misspelt field stops the part, with its row.
@@ -49,7 +59,7 @@ from dubbing.casting import voices
 from dubbing.casting.voicecast import load_voices
 from dubbing.fileops import json_sha256
 from dubbing.jobs import directed_script, job_state, say_list
-from dubbing.languages import PAIRS
+from dubbing.languages import LANGUAGES, PAIRS
 from dubbing.media import shots
 from dubbing.rendering import lengths
 
@@ -64,6 +74,11 @@ FIELDS = {
 }
 LISTS = {"line": "lines", "cap": "captions", "sign": "signs", "free": "voice_free", "layout": "subtitle_layout"}
 EXTRA = re.compile(r";\s*(?=[a-z_]+=)")  # a remark may hold a semicolon of its own
+FIELD = re.compile(r"[a-z_]+=")
+NUMBER = re.compile(r"\d+(?:\.\d+)?")
+START = re.compile(rf"({NUMBER.pattern})(?:\+({NUMBER.pattern}))?")  # 4.5, or 4.5+7.1 for all from one to the other
+WINDOW = re.compile(rf"(?!-$)({NUMBER.pattern})?-({NUMBER.pattern})?")  # 4.4-6.2, or one end of it
+UNSPACED = {"ja", "zh", "yue"}  # languages in which two lines made one take no space between them
 
 
 class RowError(ValueError):
@@ -99,10 +114,95 @@ def seconds(texts):
         raise RowError(f"expected times in seconds, got {' '.join(texts)!r}") from None
 
 
-def row(text, source):
-    """One row as (kind, entry): a kind of LISTS, or "render" with its (key, value)."""
+def short(columns):
+    """Whether a row names a line of the draft by its start alone."""
+    head = columns[0].split()
+    return bool(head and START.fullmatch(head[0])) and not (len(head) > 1 and NUMBER.fullmatch(head[1]))
+
+
+def spread(columns):
+    """A short row's columns as its head, the original (empty: the draft's), the text and the fields."""
+    head, *rest = columns
+    if not 1 <= len(rest) <= 3:
+        raise RowError(f"expected | text, with the original before it or fields after, got {len(columns)} columns")
+    if len(rest) == 1 or (len(rest) == 2 and FIELD.match(rest[1])):
+        rest = ["", *rest]
+    return [head, *rest, *[""] * (3 - len(rest))]
+
+
+class Drafted:
+    """The draft's lines, for the rows that name one by its start."""
+
+    def __init__(self, lines, source):
+        self.lines, self.source, self.answered = lines, source, set()
+
+    def at(self, start, last=False):
+        near = [i for i, line in enumerate(self.lines) if abs(line["start"] - start) < 0.006]
+        if not near:
+            raise RowError(f"no line of the draft starts at {start:g}" if self.lines else "no draft to take it from")
+        # Lines that start together are answered in turn.
+        return near[-1] if last else next((i for i in near if i not in self.answered), near[0])
+
+    def take(self, first, final):
+        """The lines from one start to another, which no other row may name."""
+        i = self.at(first)
+        j = i if final is None else self.at(final, last=True)
+        if j < i:
+            raise RowError(f"{final:g} comes before {first:g}")
+        named = set(range(i, j + 1))
+        if named & self.answered:
+            raise RowError("the draft's line has a row already")
+        self.answered |= named
+        return self.lines[i : j + 1]
+
+    def entry(self, columns):
+        """A short row as (kind, entry), the kind None for speech left in the original."""
+        start, *rest = columns[0].split()
+        kind, ends, names = "line", (None, None), []
+        for word in rest:
+            if window := WINDOW.fullmatch(word):
+                ends = window.groups()
+            elif word in ("cap", "-"):
+                kind = word
+            else:
+                names.append(word)
+        if len(names) != (kind == "line"):
+            raise RowError("expected one voice" if kind == "line" else f"expected no voice beside {kind}")
+        if kind == "-" and len(columns) > 1:
+            raise RowError("a line left in the original has no text (cap subtitles it)")
+        said = spread(columns) if kind != "-" else None
+        took = self.take(*(None if t is None else float(t) for t in START.fullmatch(start).groups()))
+        if kind == "-":
+            return None, None
+        window = [took[0]["start"], took[-1]["end"]]
+        entry = dict(zip(("start", "end"), (own if new is None else float(new) for new, own in zip(ends, window))))
+        if names:
+            entry["voice"] = names[0]
+        between = "" if self.source in UNSPACED else " "
+        if original := said[1] or between.join(core.said(line, self.source) for line in took):
+            entry[self.source] = original
+        return kind, {**entry, "text": said[2], **extras(said[3], kind)}
+
+    def forgotten(self, entries):
+        """The drafted lines that have no row, when some have a short one."""
+
+        def covered(line):
+            shared = (min(e["end"], line["end"]) - max(e["start"], line["start"]) for e in entries)
+            return sum(s for s in shared if s > 0) >= (line["end"] - line["start"]) / 2
+
+        rest = [line for i, line in enumerate(self.lines) if self.answered and i not in self.answered]
+        return [f"{r['start']:g} {r['end']:g} | {core.said(r, self.source)}" for r in rest if not covered(r)]
+
+
+def row(text, source, drafted=None):
+    """One row as (kind, entry): a kind of LISTS, "render" with its (key, value), or None for a
+    line of the draft left in the original. Without the draft, a short row's entry only shows
+    that it can be read."""
     columns = [c.strip() for c in text.split("|")]
     head = columns[0].split()
+    if short(columns):
+        times = sorted(float(t) for t in START.fullmatch(head[0]).groups() if t)
+        return (drafted or Drafted([{"start": t, "end": t} for t in times], source)).entry(columns)
     kind = head[0] if head[0] in (*LISTS, "render") and head[0] != "line" else "line"
     if kind == "render":
         key, eq, setting = text.split(None, 1)[1].partition("=") if len(head) > 1 else ("", "", "")
@@ -191,16 +291,19 @@ def new_render(pair):
     }
 
 
-def build(text, pair, cast, say=None):
+def build(text, pair, cast, say=None, draft=()):
     """script.json's content from the rows, `say` being the job's list of words to respell
-    for the voice. RowError lists every row that can't be read."""
+    for the voice and `draft` the drafted lines short rows name. RowError lists every row
+    that can't be read."""
     out = {name: [] for name in LISTS.values()}
-    settings, wrong = {}, []
+    settings, wrong, drafted = {}, [], Drafted(draft, pair[0])
     for number, raw in enumerate(text.splitlines(), 1):
         if not raw.strip() or raw.lstrip().startswith("#"):
             continue
         try:
-            kind, entry = row(raw.strip(), pair[0])
+            kind, entry = row(raw.strip(), pair[0], drafted)
+            if kind is None:
+                continue
             if kind == "line" and entry["voice"] not in cast:
                 raise RowError(f"no voice {entry['voice']!r} in the cast")
             if kind in ("line", "cap", "sign") and not entry["text"]:
@@ -212,6 +315,7 @@ def build(text, pair, cast, say=None):
             settings[entry[0]] = entry[1]
         else:
             out[LISTS[kind]].append(entry)
+    wrong += [f"no row for the draft's {line}" for line in drafted.forgotten(out["lines"] + out["captions"])]
     if wrong:
         raise RowError("\n".join(wrong))
     for entries in out.values():
@@ -239,19 +343,26 @@ def stamp(script):
     return json_sha256(content)[:12]
 
 
-def text_stamp(text, say=None):
-    """A fingerprint of rows as they are written, remarks and spacing aside, and of how the
-    listed words in them are said."""
+def drafted_lines(part):
+    """What the part's draft holds, for its short rows."""
+    return core.load_json(core.part_dir(part) / "draft.json", {}).get("lines", [])
+
+
+def text_stamp(text, say=None, draft=()):
+    """A fingerprint of rows as they are written, remarks and spacing aside, of how the
+    listed words in them are said and, when a row is short, of the draft's own."""
     rows = [" ".join(row.split()) for row in text.splitlines()]
     kept = [row for row in rows if row and not row.startswith("#")]
-    return json_sha256(kept + sorted(map(list, say_list.used("\n".join(kept), say or {}).items())))[:12]
+    taken = [[v for k, v in line.items() if k in ("start", "end", *LANGUAGES)] for line in draft]
+    taken = taken if any(short(row.split("|")) for row in kept) else []
+    return json_sha256(kept + sorted(map(list, say_list.used("\n".join(kept), say or {}).items())) + taken)[:12]
 
 
-def stamps(script, text, say=None):
+def stamps(script, text, say=None, draft=()):
     """What script.json remembers of the rows it was built from: their stamp, one of all
     but the text in the picture, with the window times as written, and the rows' own."""
     heard = {k: v for k, v in script.items() if k not in ("signs", "subtitle_layout", "ready", "rows")}
-    return f"{stamp(script)} {json_sha256(heard)[:12]} {text_stamp(text, say)}"
+    return f"{stamp(script)} {json_sha256(heard)[:12]} {text_stamp(text, say, draft)}"
 
 
 def unwritten(part, script):
@@ -263,7 +374,7 @@ def unwritten(part, script):
     if text is None or (script is not None and len(kept) < 3):
         return []
     try:
-        if script is not None and kept[2] == text_stamp(text, say_of(part)):
+        if script is not None and kept[2] == text_stamp(text, say_of(part), drafted_lines(part)):
             return []
     except RowError as error:
         return [str(error)]
@@ -278,8 +389,8 @@ def write(part, force=False):
     if not rows.exists():
         raise RowError(f"no {rows}")
     text = rows.read_text(encoding="utf-8")
-    say = say_of(part)
-    script = build(text, pair_of(part), cast, say)
+    say, draft = say_of(part), drafted_lines(part)
+    script = build(text, pair_of(part), cast, say, draft)
     if problems := directed_script.ready_problems(script, cast):
         raise RowError("\n".join(problems))
     was = (old or {}).get("rows", "").split(" ")
@@ -289,7 +400,7 @@ def write(part, force=False):
                 "script.json was edited by hand: --export turns it into rows, --force replaces it with these"
             )
         was = []
-    script["rows"] = stamps(script, text, say)
+    script["rows"] = stamps(script, text, say, draft)
     if was[1:2] == script["rows"].split(" ")[1:2]:
         # Only the text in the picture changed: the dialogue stays as it was checked.
         script = {**old, **{name: script.get(name) for name in ("signs", "subtitle_layout", "rows")}}

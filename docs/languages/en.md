@@ -66,6 +66,11 @@ the word: `Miné | Mee-neh` leaves "That one's mine" and "Mine's better" alone. 
 writes the right name over a wrong vowel, so take one odd hearing as a sign to
 compare both spellings in every voice that says the name.
 
+A name said right can still sound like a word nobody would want in the scene. The
+ending of a Japanese pet name in -kun, said "koon" after a short open syllable, can
+be taken for a slur. Use the character's first name instead, and let the rest of the
+line carry the affection.
+
 Four more ways a line goes wrong that rewording fixes, seen with an accented
 voice:
 

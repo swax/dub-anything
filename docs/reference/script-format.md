@@ -40,6 +40,27 @@ the dialogue then stays as it was checked, with the windows `qa.py check` moved.
 `qa.py check` writes changed rows itself before it checks them, and stops at rows it can't
 read, so a part is never marked ready with an older wording than its rows.
 
+### Rows that answer the draft
+
+What the draft got right needs no repeating. A row that starts with a single time names the
+drafted line that starts then, and takes its window and original words:
+
+```text
+1 anna | I'm home!
+4.5 4.4- ben | おかえり | Welcome back! | listen=off screen
+7.1+8.2 ben | Cold out, wasn't it?
+11 cap | Hello
+13 -
+```
+
+The second row moves the window's start (`4.4-6.2` sets both ends, `-6.2` the end) and
+corrects what was said. `7.1+8.2` makes one line of all those from 7.1 to 8.2. `cap` leaves a line
+in the original with a caption, and `-` without one. A spoken row always names its voice:
+the draft's is a guess, and changes as the cast grows. Rows with two times mix with these as they are.
+Once a script has one short row, every drafted line needs a short row or a whole one over
+at least half of it, so none is forgotten. If the draft is made again with other words or
+times, `qa.py check` writes the part again.
+
 ### Names the voices misread
 
 `say.txt` in the job's folder, beside its `NOTES.md`, lists words to spell another way

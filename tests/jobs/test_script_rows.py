@@ -94,6 +94,67 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(found, {"text_us": "1984", "take": 3, "note": "5", "subtitle": "true"})
 
 
+class ShortRowTests(unittest.TestCase):
+    """Rows that name a line of the draft by its start."""
+
+    DRAFT = [
+        {"start": 1.0, "end": 2.25, "ja": "ただいま", "voice": "ben"},
+        {"start": 4.5, "end": 6.0, "ja": "おかえり"},
+        {"start": 7.12, "end": 8.0, "ja": "寒かった"},
+        {"start": 8.2, "end": 9.4, "ja": "でしょ"},
+        {"start": 11.0, "end": 12.0, "ja": "ハロー"},
+        {"start": 13.0, "end": 13.4, "ja": "ふふ"},
+    ]
+    ROWS = """
+1 anna | I'm home!
+4.5 4.4- ben | おかえり。 | Welcome back! | listen=off screen
+7.12+8.2 -9.6 ben | Cold out, wasn't it?
+11 cap | Hello
+13 -
+"""
+
+    def test_take_the_window_and_the_original_from_the_draft(self):
+        script = script_rows.build(self.ROWS, PAIR, CAST, draft=self.DRAFT)
+        whole = """
+1 2.25 anna | ただいま | I'm home!
+4.4 6 ben | おかえり。 | Welcome back! | listen=off screen
+7.12 9.6 ben | 寒かったでしょ | Cold out, wasn't it?
+cap 11 12 | ハロー | Hello
+"""
+        self.assertEqual(script, script_rows.build(whole, PAIR, CAST))
+        spanish = [{**line, "es": "hola"} for line in self.DRAFT]
+        merged = script_rows.build(self.ROWS, ("es", "en"), CAST, draft=spanish)["lines"][2]
+        self.assertEqual(merged["es"], "hola hola")
+
+    def test_no_line_of_the_draft_is_forgotten(self):
+        rows = self.ROWS.replace("4.5 4.4- ben", "4.4 5.3 ben").replace("13 -\n", "")
+        with self.assertRaises(script_rows.RowError) as error:
+            script_rows.build(rows, PAIR, CAST, draft=self.DRAFT)
+        self.assertEqual(str(error.exception), "no row for the draft's 13 13.4 | ふふ")  # half of 4.5 has a whole row
+        whole = "1 2.25 anna | ただいま | I'm home!"
+        self.assertEqual(len(script_rows.build(whole, PAIR, CAST, draft=self.DRAFT)["lines"]), 1)
+
+    def test_what_cannot_be_read_or_found_is_named(self):
+        for short, reason in (
+            ("4.6 ben | Hi", "no line of the draft starts at 4.6"),
+            ("4.5 | Hi", "expected one voice"),
+            ("4.5 ben anna | Hi", "expected one voice"),
+            ("4.5 cap ben | Hi", "expected no voice beside cap"),
+            ("4.5 - | Hi", "no text"),
+            ("4.5 ben", "expected | text"),
+            ("4.5 ben | おかえり | Hi | listen=x | y", "expected | text"),
+            ("4.5 ben | おかえり |", "no translation yet"),
+            ("1 ben | Hi", "has a row already"),
+            ("8.2+4.5 ben | Hi", "4.5 comes before 8.2"),
+        ):
+            rows = self.ROWS.replace("4.5 4.4- ben | おかえり。 | Welcome back! | listen=off screen", short)
+            with self.subTest(short), self.assertRaises(script_rows.RowError) as error:
+                script_rows.build(rows, PAIR, CAST, draft=self.DRAFT)
+            self.assertIn(reason, str(error.exception))
+        with self.assertRaisesRegex(script_rows.RowError, "no draft"):
+            script_rows.build("4.5 ben | Hi", PAIR, CAST)
+
+
 class RoundTripTests(unittest.TestCase):
     def test_exported_rows_build_the_same_script(self):
         script = script_rows.build(ROWS, PAIR, CAST)
@@ -235,6 +296,19 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(script_rows.unwritten("sample-01", {**self.load(), "rows": "a b"}), [])  # written before this
         self.rows.unlink()
         self.assertEqual(script_rows.unwritten("sample-01", self.load()), [])
+
+    def test_short_rows_are_written_again_when_the_draft_hears_otherwise(self):
+        draft, line = self.part / "draft.json", {"start": 1, "end": 2, "ja": "ただいま", "voice": "ben"}
+        draft.write_text(json.dumps({"lines": [line]}), encoding="utf-8")
+        self.rows.write_text("1 anna | I'm home!\n", encoding="utf-8")
+        self.assertEqual(self.write()[0], 0)
+        self.assertEqual(
+            self.load()["lines"], [{"start": 1, "end": 2, "voice": "anna", "ja": "ただいま", "text": "I'm home!"}]
+        )
+        draft.write_text(json.dumps({"lines": [{**line, "voice": "anna", "score": 0.7}]}), encoding="utf-8")
+        self.assertEqual(script_rows.unwritten("sample-01", self.load()), [])  # the cast grew
+        draft.write_text(json.dumps({"lines": [{**line, "end": 2.4}]}), encoding="utf-8")
+        self.assertEqual(len(script_rows.unwritten("sample-01", self.load())), 1)
 
     def test_an_unreadable_row_writes_nothing(self):
         self.rows.write_text("1 2 anna | ただいま | I'm home! | sped=1\n", encoding="utf-8")

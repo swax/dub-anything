@@ -23,7 +23,7 @@ rows start with, or that scripts/dub.py write couldn't read leaves all the files
 import re
 
 from dubbing import core
-from dubbing.jobs.script_rows import EXTRA, RowError, row
+from dubbing.jobs.script_rows import EXTRA, WINDOW, RowError, row, short, spread
 
 PART = re.compile(r"\d{1,3}")
 
@@ -33,7 +33,7 @@ def name(text):
     words = text.split("|")[0].split()
     kind = words.pop(0) if words and not words[0][0].isdigit() else ""
     try:
-        return kind, float(words[0])
+        return kind, float(words[0].partition("+")[0])
     except (IndexError, ValueError):
         return None
 
@@ -44,6 +44,8 @@ def changed(old, piece):
     if sign not in "~@+":
         return piece
     columns = [c.strip() for c in old.split("|")]
+    if taken := short(columns) and len(columns) > 1:  # from the draft: only its first column holds a window
+        columns = spread(columns)
     if sign == "+":
         columns += [""] * (4 - len(columns))
         fields = dict(item.partition("=")[::2] for item in EXTRA.split(columns[3]) if item.strip())
@@ -57,14 +59,17 @@ def changed(old, piece):
         head, first = columns[0].split(), 1 if name(old)[0] else 0
         if len(times.split()) != 2:
             raise RowError(f"expected @ and two times: {piece}")
-        head[first : first + 2] = times.split()
+        if taken:
+            head = [head[0], "-".join(times.split()), *(word for word in head[1:] if not WINDOW.fullmatch(word))]
+        else:
+            head[first : first + 2] = times.split()
         columns[0], rest = " ".join(head), rest.strip()
         if not words:
-            return " | ".join(columns)
+            return " | ".join(columns if columns[-1] else columns[:3])
     if not rest or len(columns) < 3:
         raise RowError(f"no words to change: {piece}")
     columns[2] = rest
-    return " | ".join(columns)
+    return " | ".join(columns if columns[-1] else columns[:3])
 
 
 def edited(text, edits):

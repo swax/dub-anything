@@ -114,7 +114,8 @@ assembles and delivers. A running watcher sees the marker on its next pass.
 
 Cast the first parts with `cast.py cluster`, `media.py frames` and the job's `voices.json`.
 Direct from `draft.json` and the second recognizers' log, or from
-`scripts/dub.py write <part> --draft`, which prints both as [rows](../reference/script-format.md#a-script-as-rows) to translate. Check long edge skips
+`scripts/dub.py write <part> --draft`, which prints both as rows to translate. [Answer each](../reference/script-format.md#rows-that-answer-the-draft)
+by its start in `script.txt`. Check long edge skips
 by hand. Snap fallback windows, consider omitted meaning, source pauses and
 quiet references on every `SHORT?`, and check actual take length after synthesis.
 Never pad a translation to satisfy an estimate. Use `text_us` when only the
