@@ -41,7 +41,7 @@ class Part:
         self.fit_calls = []
         self.edge_calls = []
 
-    def run(self, *args, rows=(), notes=None, reading=(), moves=((), (), ()), heard=(), alone=()):
+    def run(self, *args, rows=(), notes=None, reading=(), moves=((), (), ()), heard=(), alone=(), pitch=()):
         def fit_rows(name, predict, short, voice, notes):
             self.fit_calls.append(voice)
             notes.update(notes_by_voice.get(voice, {}))
@@ -56,6 +56,7 @@ class Part:
             patch.object(check.edges, "left_outside", return_value=(list(heard), list(alone))),
             patch.object(check.tails, "rows", return_value=[]),
             patch.object(check.fit, "pace_warnings", return_value=[]),
+            patch.object(check.fit, "pitch_warnings", return_value=list(pitch)),
             patch.object(check.fit, "reading_rows", return_value=list(reading)),
             patch.object(check, "fit_rows", side_effect=fit_rows),
             patch.object(sys, "argv", ["qa.py check", "sample-01", *args]),
@@ -284,6 +285,16 @@ class ReadyTests(unittest.TestCase):
 
 
 class LineRefNotesTests(unittest.TestCase):
+    def test_a_reference_in_another_voice_keeps_a_part_from_ready(self):
+        part = Part(self, LINES)
+        code, out = part.run("--ready", pitch=[(True, "pitch: speaker_fb's reference is at 212 Hz")])
+        self.assertEqual((code, part.ready()), (2, False))
+        self.assertIn("! pitch: speaker_fb's", out)
+        self.assertIn("fix the 1 marked !", out)
+        code, out = part.run("--ready", pitch=[(False, "pitch: speaker_fb's reference is at 185 Hz")])
+        self.assertEqual((code, part.ready()), (0, True))
+        self.assertIn("  pitch: speaker_fb's", out)
+
     def test_notes_collect_by_line_instead_of_printing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

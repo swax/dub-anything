@@ -92,8 +92,12 @@ class TakePitchTests(unittest.TestCase):
         actors = take_pitch.Actors("clip", lines)
         self.assertEqual(actors.off(0, self.root / "no such take.wav"), (0, None))
 
-    def warnings(self, clip, render=None):
-        self.part("clip", 120, 120, 120, 200, render=render or {"fallback_voices": {"speaker_a": "speaker_a_fb"}})
+    def warnings(self, clip, *pitches, render=None):
+        self.part(
+            "clip",
+            *(pitches or (120, 120, 120, 200)),
+            render=render or {"fallback_voices": {"speaker_a": "speaker_a_fb"}},
+        )
         voices = {
             "speaker_a": {"ref_text": "x", "from": "clip", "clips": [[0, 2]]},
             "speaker_a_fb": {"ref_text": "x", "from": "clip", "clips": [clip], "fallback_of": "speaker_a"},
@@ -107,9 +111,21 @@ class TakePitchTests(unittest.TestCase):
             return fit.pitch_warnings("clip")
 
     def test_warns_about_a_fallback_clip_in_an_unusual_pitch(self):
-        (warning,) = self.warnings([3, 4])
-        self.assertIn("speaker_a_fb's reference is at 200 Hz, speaker_a usually at 120 (+9 semitones)", warning)
+        ((must, warning),) = self.warnings([3, 4], 120, 120, 120, 160)
+        self.assertIn("speaker_a_fb's reference is at 160 Hz, speaker_a usually at 120 (+5 semitones)", warning)
         self.assertIn("come out high", warning)
+        self.assertFalse(must)
+
+    def test_a_fallback_clip_in_another_voice_must_be_replaced(self):
+        ((must, warning),) = self.warnings([3, 4])
+        self.assertIn("(+9 semitones)", warning)
+        self.assertIn("Somebody else may be talking in speaker_a_fb's clips", warning)
+        self.assertTrue(must)
+
+    def test_a_shout_may_serve_shouted_lines(self):
+        with patch.object(take_pitch, "usual", return_value={"speaker_a": 120}):
+            ((must, _),) = self.warnings([3, 4], 200, 200, 120, 200)
+        self.assertFalse(must)
 
     def test_an_ordinary_fallback_clip_passes(self):
         self.assertEqual(self.warnings([1, 2]), [])

@@ -22,7 +22,8 @@ A part to subtitle gets its structure and reading speed only.
 
 Lines marked "!" must be fixed before rendering: structural problems, OVER and
 OVER?, "risk" on a window under 1 s (short English is stretched past what fill
-can recover), and in subtitles FAST, LONG and SPLIT?. The rest are to review, not to
+can recover), a reference 7 semitones or more from its character's usual pitch and
+from the lines it serves, and in subtitles FAST, LONG and SPLIT?. The rest are to review, not to
 pad: SHORT?, LEFT?, SAID?, risk, edges left alone, wet lines, fallbacks, reference reviews.
 Only what needs a look is printed. --all also lists strong disagreements between a
 draft voice match and the script.
@@ -149,9 +150,11 @@ def check_voice(name, voice, show_all):
         f"{voice}: {len(to_fix)} to fix, {len(review)} to review"
         + (f", {fallbacks} on the character's reference" if fallbacks else "")
     )
+    wrong = 0
     if not fit.american(name, voice):
-        for warning in fit.pace_warnings(name) + fit.pitch_warnings(name):
-            print(f"  {warning}")
+        for must, warning in [(False, text) for text in fit.pace_warnings(name)] + fit.pitch_warnings(name):
+            print(f"{'!' if must else ' '} {warning}")
+            wrong += must
     show(
         [
             ("must" if fit_must(r) else "review" if r["flag"] else "", fit.row_text(r), notes.get(r["i"], []))
@@ -159,7 +162,7 @@ def check_voice(name, voice, show_all):
         ],
         show_all,
     )
-    return len(to_fix)
+    return len(to_fix) + wrong
 
 
 def from_rows(name, script, apply):

@@ -132,7 +132,9 @@ references still supply their own original performance.
 `qa.py check` and `qa.py fit` warn when a reference is 4 semitones or more above or
 below its character's lines in the job: a sales pitch, a scolding or a whisper is easily
 taken for ordinary speech while cutting clips, and every short line made from it
-comes out that way. `scripts/cast.py voices fallbacks <voice>` lists the character's
+comes out that way. From 7 semitones on, off the lines it serves too, `qa.py check`
+marks it `!`: mostly somebody else talks in the clip as well, and the takes come out in
+that voice. `scripts/cast.py voices fallbacks <voice>` lists the character's
 directed lines that last long enough and start and end in a pause, those nearest the
 usual pace and pitch of all the others first, as rows for `cast.py voices build`. Read
 the words and take a complete, ordinary sentence: one with a hesitation or a laugh in

@@ -68,26 +68,39 @@ def references_used(script, voices):
     return used
 
 
-def pitch_warnings(name, tolerance=4.0):
-    """A take is as high as its reference. An excited clip (a sales pitch, a scolding)
-    makes every short line that falls back to it come out as somebody else's."""
+def pitch_warnings(name, tolerance=4.0, other=7.0):
+    """[(whether it must be fixed, what to say)]. A take is as high as its reference. An
+    excited clip (a sales pitch, a scolding) makes every short line that falls back to it
+    come out as somebody else's. One as far as `other` semitones from the character's usual
+    pitch and from the lines it serves (a shout may serve shouts) mostly has somebody else
+    talking in it, and the takes come out in that voice."""
     voices = load_voices()
     script = load_json(part_dir(name) / "script.json")
-    if take_pitch.measure(name, script["lines"]) is None:
+    pitches = take_pitch.measure(name, script["lines"])
+    if pitches is None:
         return []
+    served = {}
+    for line, hz in zip(script["lines"], pitches):
+        key = fallback_voice(line, script.get("render", {}), voices)
+        served.setdefault((key, line["voice"]), []).extend([hz] if hz else [])
     usual = take_pitch.usual(name)
     out = []
-    for key, sources in sorted(references_used(script, voices).items()):
-        known = sorted(source for source in sources if source in usual)
-        hz = take_pitch.of_reference(voices[key]) if known and key in voices else None
-        for source in known if hz else ():
-            away = take_pitch.semitones(hz, usual[source])
-            if abs(away) >= tolerance:
-                out.append(
-                    f"pitch: {key}'s reference is at {hz:.0f} Hz, {source} usually at {usual[source]:.0f} "
-                    f"({away:+.0f} semitones); lines on the reference will come out {'high' if away > 0 else 'low'}. "
-                    f"Pick clips of ordinary speech (cast.py voices fallbacks {source})."
-                )
+    for (key, source), lines in sorted(served.items()):
+        hz = take_pitch.of_reference(voices[key]) if source in usual and key in voices else None
+        away = take_pitch.semitones(hz, usual[source]) if hz else 0
+        if abs(away) < tolerance:
+            continue
+        own = statistics.median(lines) if lines else usual[source]
+        far = min(abs(away), abs(take_pitch.semitones(hz, own))) >= other
+        out.append(
+            (
+                far,
+                f"pitch: {key}'s reference is at {hz:.0f} Hz, {source} usually at {usual[source]:.0f} "
+                f"({away:+.0f} semitones); lines on the reference will come out {'high' if away > 0 else 'low'}. "
+                + (f"Somebody else may be talking in {key}'s clips. " if far else "")
+                + f"Pick clips of ordinary speech (cast.py voices fallbacks {source}).",
+            )
+        )
     return out
 
 
@@ -164,7 +177,7 @@ def main():
         return
 
     if not american(args.name, args.voice):
-        for warning in pace_warnings(args.name) + pitch_warnings(args.name):
+        for warning in pace_warnings(args.name) + [text for _, text in pitch_warnings(args.name)]:
             print(warning)
     total_chars = total_secs = 0.0
     for row in lengths.fit_rows(args.name, predict=True, short=True, voice=args.voice):
