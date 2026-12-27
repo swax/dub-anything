@@ -218,7 +218,8 @@ class LeftTests(unittest.TestCase):
             patch.object(core, "WORK", Path(tmp)),
             patch.object(signs.captions, "size", return_value=(1920, 1080)),
             patch.object(signs.subprocess, "run", return_value=Mock(stdout=bytes(480 * 270 * 3))) as ffmpeg,
-            patch.object(signs, "tile", return_value=["left-1.jpg"]) as tile,  # OpenCV isn't installed here
+            patch.dict(sys.modules, {"cv2": Mock()}),  # not installed here
+            patch.object(signs, "tile", return_value=["left-1.jpg"]) as tile,
             contextlib.redirect_stdout(io.StringIO()) as log,
         ):
             works = [core.part_dir(f"sample-0{n}") for n in (1, 2)]

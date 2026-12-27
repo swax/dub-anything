@@ -360,6 +360,8 @@ def left(doc, signs, w, h):
 
 def show_left(works, out):
     """Print what `left` finds in each part and tile its frames."""
+    import cv2  # noqa: F401  (tile needs it: a restart in the tool's own environment comes before any output)
+
     pictures = []
     for work in works:
         name, doc = part_name(work), load_json(work / "signs.json")
