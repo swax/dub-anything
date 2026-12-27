@@ -99,7 +99,7 @@ class SyncTests(unittest.TestCase):
         code, out, checked = self.sync(code=2)
         self.assertEqual((code, checked), (2, [("sample", ["05"])]))
         self.assertIn("sent cast.txt, parts/05/script.txt", out)
-        self.assertIn("voices build", out)
+        self.assertIn("voices build <cast.txt> on the box (--replace", out)
         self.assertEqual(self.there("parts/05/script.txt"), "1 2 anna | ねえ | Say!")
         self.assertFalse((self.job / ".incoming").exists())
 

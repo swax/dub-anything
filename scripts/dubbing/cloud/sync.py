@@ -141,7 +141,10 @@ def main():
         save_text(kept, json.dumps(here, indent=1))
         print(f"sent {', '.join(changed) or 'nothing: the box has the same rows'}")
         if CAST in changed:
-            print("next: scripts/cast.py voices build on the box, before parts that use the changed voices")
+            print(
+                "next: scripts/cast.py voices build <cast.txt> on the box (--replace for a voice whose row changed), "
+                "before parts that use the changed voices"
+            )
         parts = [name.split("/")[1] for name in here if name in stale or (name in changed and "/" in name)]
         sys.exit(check(box, args.slug, parts, args.all) if parts and not args.no_check else 0)
     except (TransferError, OSError, ValueError, subprocess.CalledProcessError) as error:

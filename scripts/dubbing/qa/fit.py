@@ -86,7 +86,7 @@ def pitch_warnings(name, tolerance=4.0):
                 out.append(
                     f"pitch: {key}'s reference is at {hz:.0f} Hz, {source} usually at {usual[source]:.0f} "
                     f"({away:+.0f} semitones); lines on the reference will come out {'high' if away > 0 else 'low'}. "
-                    "Pick clips of ordinary speech."
+                    f"Pick clips of ordinary speech (cast.py voices fallbacks {source})."
                 )
     return out
 
@@ -119,7 +119,8 @@ def pace_warnings(name, tolerance=0.15):
             out.append(
                 f"pace: {key}'s reference says {ref:.1f} units/s, its {len(rates)} lines {typical:.1f} "
                 f"({ref / typical - 1:+.0%}); lines on the reference will run "
-                f"{'short' if ref > typical else 'long'}. Pick clips nearer the lines' pace."
+                f"{'short' if ref > typical else 'long'}. Pick clips nearer the lines' pace "
+                f"(cast.py voices fallbacks {' '.join(sorted(sources))})."
             )
     return out
 

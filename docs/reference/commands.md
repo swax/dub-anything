@@ -73,7 +73,7 @@ Use [`DUB_PAUSE_FILE`](../directing/README.md#watch-pause-and-hold) to pause and
 | Command | Purpose |
 |---|---|
 | `scripts/cast.py cluster <name> ...` | Group lines across parts by voice, so each character gets one voice |
-| `scripts/cast.py voices spans\|add\|build\|drop\|check\|sim\|score` | Build the cast: speech spans around candidate clips, add a voice (locked, for parallel directors) or every voice a text file lists, drop candidates no script uses, transcribe a reference clip by clip, compare references, score any stretch against the cast |
+| `scripts/cast.py voices spans\|add\|build\|fallbacks\|drop\|check\|sim\|score` | Build the cast: speech spans around candidate clips, add a voice (locked, for parallel directors) or every voice a text file lists, find a voice's own lines that would make its fallback, drop candidates no script uses, transcribe a reference clip by clip, compare references, score any stretch against the cast |
 | `scripts/media.py frames <out.jpg> <video> <t>[:label] ...` \| `--shots` `[--crop x0,y0,x1,y1]` | Labelled frame grid: who is on screen at each line, or whose mouth moves in one area (`--crop`). `--shots`: a frame of every shot with the time it starts, a part at a glance |
 | `scripts/cast.py neutral <voice> <part> ... --out REPORT.json` | Rank conversational [fallback candidates](../directing/references.md) near four seconds. Check the speaker and source by ear. |
 | `scripts/cast.py audition <part> --lines 2 7 8` | [Audition a fallback](../directing/references.md#audition-the-fallback) on translated lines in a separate job, with each take's distance from the actor's usual pitch. |

@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import pathlib
+import shutil
 import sys
 import tempfile
 import unittest
@@ -112,6 +113,50 @@ cleo | sample-02 5-7 | 切れてない。 | sure
         self.assertEqual(cast["anna_fb"]["clips"], [[6.0, 8.0]])
         self.build(changed, cast, replace=True)
         self.assertEqual(cast["anna_fb"]["clips"], [[6.0, 7.95]])
+
+    def fallbacks(self, *lines):
+        """What `voices fallbacks anna` prints for lines (start, end, pitch, more fields); a unit a character."""
+        rows = [{"start": a, "end": b, "voice": "anna", "ja": "あ" * n, **more} for a, b, n, _, more in lines]
+        rows.append({"start": 90, "end": 94, "voice": "ben", "ja": "ちがう"})
+        script = pathlib.Path(tempfile.mkdtemp()) / "script.json"
+        self.addCleanup(shutil.rmtree, script.parent)
+        script.write_text(json.dumps({"lines": rows}), encoding="utf-8")
+        weight = Mock(calculate_total_weight=len)
+        with (
+            patch.object(voices, "script_files", return_value=[("sample-01", script)]),
+            patch.object(voices, "langs", return_value=("ja", "en")),
+            patch.object(voices, "speech", return_value=[(r["start"], r["end"]) for r in rows]),
+            patch("dubbing.rendering.lengths._omnivoice", return_value=(weight,)),
+            patch("dubbing.qa.take_pitch.measure", return_value=[hz for _, _, _, hz, _ in lines] + [100]),
+            contextlib.redirect_stdout(io.StringIO()) as printed,
+        ):
+            return voices.fallbacks("anna"), printed.getvalue().splitlines()
+
+    def test_the_lines_nearest_a_voice_s_usual_pace_and_pitch_make_its_fallback(self):
+        done, said = self.fallbacks(
+            (0, 4, 40, 200, {}),  # ten units a second, at the usual pitch
+            (10, 14, 40, 400, {}),  # shouted
+            (20, 24, 60, 200, {}),  # hurried
+            (30, 34, 40, 200, {"listen": "who says this?"}),
+            (50, 52, 20, 200, {}),  # too short to clone, but it counts for the pace
+            (60, 64, 40, 210, {"effect": "phone"}),
+        )
+        self.assertTrue(done)
+        self.assertEqual(said[0], "# anna: 6 lines, usually 10.0 units/s at 200 Hz")
+        self.assertEqual(
+            [row.split("|")[1].split()[1] for row in said if row[0] != "#"], ["0.00-4.00", "20.00-24.00", "10.00-14.00"]
+        )
+        self.assertEqual(said[1], "# 4.0 s, pace +0%, pitch +0.0 semitones")
+        self.assertEqual(voices.listed("\n".join(said))[0][3], "anna")  # build reads the rows as they are
+
+    def test_a_line_that_cuts_into_speech_is_no_fallback(self):
+        with patch.object(voices, "edges", return_value=("CROSS", [])):
+            done, said = self.fallbacks((0, 4, 40, 200, {}))
+        self.assertFalse(done)
+        self.assertIn("starts and ends in a pause", said[-1])
+
+    def test_a_voice_without_lines_has_nothing_to_compare(self):
+        self.assertEqual(self.fallbacks(), (False, ["anna: no lines to compare yet"]))
 
     def test_drops_only_what_nothing_refers_to(self):
         cast = {

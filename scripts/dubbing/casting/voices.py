@@ -4,6 +4,7 @@ Usage:
   scripts/cast.py voices spans <clip> <a-b> [<a-b> ...]     where the VAD hears speech around candidate clips (CPU)
   scripts/cast.py voices add <key> <from-clip> '<clips>' '<ref_text>' [--replace] [--fallback-of <voice>]
   scripts/cast.py voices build <file> [--replace]           add every voice a text file lists, their clips checked
+  scripts/cast.py voices fallbacks <key> [<key> ...]        a voice's lines that would make its fallback, as rows for build (CPU)
   scripts/cast.py voices drop <key> [<key> ...]             take voices no script uses out of the cast
   scripts/cast.py voices check <key> [<key> ...]            transcribe each clip of a voice's joined reference (GPU)
   scripts/cast.py voices sim <key> <key> [<key> ...]        speaker-embedding similarity between voices' references (GPU)
@@ -31,11 +32,17 @@ is not built: move the clip's edge, or add `sure` when the span is the VAD's mis
 A voice already in the cast as its row has it is left alone, a different one is only
 replaced with --replace, so the file can grow with the show and be built again.
 
+fallbacks: the directed lines of a voice that last as long as a fallback should, those
+nearest the pace and pitch of all its lines first. A line with a `listen` note (its
+speaker may be a guess) or an `effect` (a telephone, a wall) is left out, and so is one
+whose window cuts into speech. Read the words before choosing: a complete, ordinary
+sentence. $DUB_JOB names the job of a voice that isn't built yet.
+
 drop: candidates an audition ruled out. A voice that a script or another voice still
 refers to stays, and is named.
 
-Each command works on the cast of the job its clip belongs to; check, sim and drop, given
-only keys, find the job whose cast has them ($DUB_JOB names it when several do).
+Each command works on the cast of the job its clip belongs to; fallbacks, check, sim and
+drop, given only keys, find the job whose cast has them ($DUB_JOB names it when several do).
 
 check: every phrase of a reference must be complete and its ref_text must say exactly
 what is said (see "Voice-reference leakage" in docs/directing/gotchas.md).
@@ -49,14 +56,17 @@ lines already cast to them in its other parts, best three first.
 """
 
 import json
+import math
+import statistics
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from dubbing.casting.voicecast import load_voices, update_voices, voice_clips, voice_path, voice_wav
-from dubbing.core import JOBS, adopt_job, langs, load_json, part_dir, script_files, whisper_setup
+from dubbing.core import JOBS, adopt_job, langs, load_json, part_dir, said, script_files, whisper_setup
 
 SR = 16000
+FALLBACK = (2.7, 5.3)  # seconds: a complete utterance, long enough to clone and to set a pace
 
 
 def speech(clip):
@@ -119,7 +129,7 @@ def build(voices, replace):
         clips = sorted({c[0] for _, where, *_ in voices for c in where})
         found = dict(zip(clips, pool.map(speech, clips)))
     done = True
-    for key, where, said, fallback_of, sure in voices:
+    for key, where, ref_text, fallback_of, sure in voices:
         cut = []
         for clip, a, b in where:
             flag, near = edges(found[clip], a, b)
@@ -134,7 +144,7 @@ def build(voices, replace):
         src = where[0][0]
         spec = [[a, b] if clip == src else [clip, a, b] for clip, a, b in where]
         try:
-            add(key, src, json.dumps(spec), said, replace, fallback_of, keep=True)
+            add(key, src, json.dumps(spec), ref_text, replace, fallback_of, keep=True)
         except SystemExit as error:
             print(f"{key}: not built\n  {error}")
             done = False
@@ -175,6 +185,56 @@ def add(key, src, clips, text, replace, fallback_of=None, keep=False):
         f"{key}: {total:.1f} s of clips -> {voice_wav(key, rebuild=True)}"
         + (f"; {used} script lines use it and will render again" if used else "")
     )
+
+
+def own_lines(key):
+    """The lines cast to a voice in the job's scripts, each (clip, line, pace in units/s, pitch in Hz or None)."""
+    from dubbing.qa import take_pitch
+    from dubbing.rendering import lengths
+
+    weight = lengths._omnivoice()[0].calculate_total_weight
+    found = []
+    for clip, path in script_files():
+        lines, src = load_json(path)["lines"], langs(clip)[0]
+        if not any(line["voice"] == key for line in lines):
+            continue
+        pitches = take_pitch.measure(clip, lines) or [None] * len(lines)
+        for line, hz in zip(lines, pitches):
+            if line["voice"] == key and said(line, src) and line["end"] - line["start"] >= 1.5:
+                pace = weight(said(line, src)) / (line["end"] - line["start"])
+                found.append((clip, line, pace, hz))
+    return found
+
+
+def fallbacks(key, show=4):
+    """Print a voice's lines most like all its others, as rows for a cast file; False if there are none."""
+    lines = own_lines(key)
+    heard = [hz for *_, hz in lines if hz]
+    if not lines or not heard:
+        print(f"{key}: no lines to compare yet")
+        return False
+    pace, pitch = statistics.median(row[2] for row in lines), statistics.median(heard)
+    print(f"# {key}: {len(lines)} lines, usually {pace:.1f} units/s at {pitch:.0f} Hz")
+    near = []
+    for clip, line, rate, hz in lines:
+        if hz and FALLBACK[0] <= line["end"] - line["start"] <= FALLBACK[1] and not {"listen", "effect"} & set(line):
+            off = 12 * math.log2(hz / pitch)
+            # A tone too high or low is about as audible as a sixth too fast or slow.
+            near.append((6 * abs(math.log2(rate / pace)) + abs(off) / 2, clip, line, rate / pace - 1, off))
+    near = sorted(near, key=lambda row: row[0])[: 3 * show]
+    with ThreadPoolExecutor(4) as pool:
+        clips = sorted({row[1] for row in near})
+        found = dict(zip(clips, pool.map(speech, clips)))
+    whole = [row for row in near if edges(found[row[1]], row[2]["start"], row[2]["end"])[0] != "CROSS"][:show]
+    for _, clip, line, faster, off in whole:
+        a, b = line["start"], line["end"]
+        print(f"# {b - a:.1f} s, pace {faster:+.0%}, pitch {off:+.1f} semitones")
+        print(f"{key}_fb | {clip} {a:.2f}-{b:.2f} | {said(line, langs(clip)[0])} | fallback-of={key}")
+    if not whole:
+        print(
+            f"# none of {FALLBACK[0]}-{FALLBACK[1]} s starts and ends in a pause; look for a phrase inside a longer line"
+        )
+    return bool(whole)
 
 
 def users(key, voices):
@@ -290,7 +350,8 @@ def main():
         del args[at : at + 2]
     words = [a for a in args[1:] if not a.startswith("--")]
     if cmd != "build":  # its clips are in the file
-        adopt_job(words if cmd in ("check", "sim", "drop") else words[1:2] if cmd == "add" else words[:1])
+        only_keys = cmd in ("fallbacks", "check", "sim", "drop")
+        adopt_job(words if only_keys else words[1:2] if cmd == "add" else words[:1])
     if cmd in ("check", "sim", "drop") and not set(words) <= set(load_voices()):
         raise SystemExit("no job's cast has all these keys (set DUB_JOB to the job's slug)")
     if cmd == "build":
@@ -307,6 +368,8 @@ def main():
         check(args[1:])
     elif cmd == "sim" and len(args) >= 3:
         sim(args[1:])
+    elif cmd == "fallbacks" and words:
+        raise SystemExit(0 if all([fallbacks(key) for key in words]) else 1)
     elif cmd == "drop" and words:
         raise SystemExit(0 if drop(words) else 1)
     elif cmd == "score" and len(args) >= 3:

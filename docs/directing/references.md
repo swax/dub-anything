@@ -132,8 +132,12 @@ references still supply their own original performance.
 `qa.py check` and `qa.py fit` warn when a reference is 4 semitones or more above or
 below its character's lines in the job: a sales pitch, a scolding or a whisper is easily
 taken for ordinary speech while cutting clips, and every short line made from it
-comes out that way. Find a clip nearer the pitch the warning names
-(`audio.py pitch <part>` prints it for each phrase).
+comes out that way. `scripts/cast.py voices fallbacks <voice>` lists the character's
+directed lines that last long enough and start and end in a pause, those nearest the
+usual pace and pitch of all the others first, as rows for `cast.py voices build`. Read
+the words and take a complete, ordinary sentence: one with a hesitation or a laugh in
+it can measure as well as any. For a phrase inside a longer line, `audio.py pitch
+<part>` prints the pitch of each.
 
 Treat casting and fallback selection as separate decisions. A clean sample that
 establishes the speaker's identity still needs a generated audition before it
@@ -223,10 +227,10 @@ That warning needs five directed lines of the character, so a fallback chosen
 while casting, before any script is written, goes unmeasured: an angry or
 excited line is easy to take for an ordinary one. Look for the warning in
 the output of `qa.py check` when the first directed parts come in, before you mark
-parts ready, and rebuild the fallback with `cast.py voices add <key> ... --replace
---fallback-of <voice>` from a complete line near the median pace (only its
-lines re-render). Never build one from a line heard through a telephone or a
-wall: the effect would come with every line that falls back to it.
+parts ready, and rebuild the fallback with `cast.py voices build <file> --replace`
+from a row that `cast.py voices fallbacks` lists (only its lines re-render). Never
+build one from a line heard through a telephone or a wall: the effect would come
+with every line that falls back to it.
 
 After reviewing the source and complete phrase boundaries, add
 `--pick episode-02:18.20:22.30 --key speaker_1_neutral4` to build a separate
