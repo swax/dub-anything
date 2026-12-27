@@ -45,16 +45,20 @@ class SoundTests(unittest.TestCase):
             self.assertLess(film.sharpness(sound), film.SHARP)
             self.assertGreater(film.sharpness(sound + step * (t > 0.5)), film.SHARP)
 
-    def test_a_dropout_counts_where_the_original_plays_on_and_no_line_does(self):
+    def test_a_dropout_counts_where_the_original_plays_on(self):
         original = noise(0.2)
-        dub, clear = original.copy(), np.ones(len(original), bool)
-        self.assertEqual(film.dropout(dub, original, clear), 0)
-        dub[4800:5280] = 0
-        self.assertEqual(film.dropout(dub, original, clear), 10)
-        self.assertEqual(film.dropout(dub, dub, clear), 0)
-        self.assertEqual(film.dropout(dub / 100, original / 100, clear), 0)  # nobody hears it there
-        clear[4700:5400] = False
-        self.assertEqual(film.dropout(dub, original, clear), 0)
+        dub = original.copy()
+        self.assertIsNone(film.dropout(dub, original))
+        dub[4800:4896] = 0
+        self.assertIsNone(film.dropout(dub, original))  # 2 ms
+        dub[4800:5280] = dub[7200:7392] = 0
+        self.assertEqual(film.dropout(dub, original), (4800, 5280))
+        self.assertIsNone(film.dropout(dub, dub))
+        self.assertIsNone(film.dropout(dub / 100, original / 100))  # nobody hears it there
+        self.assertEqual(film.dropout(dub / 100, original / 100, floor=0), (4800, 5280))
+        clear = np.ones(len(original), bool)
+        clear[4700:5400] = False  # a line plays
+        self.assertEqual(film.dropout(dub * clear, original * clear), (7200, 7392))
 
     def test_the_time_around_a_line_is_not_compared(self):
         clear = film.outside([SimpleNamespace(start=10.5, end=11)], 10 * RATE, 2 * RATE, 0.25, 0.5)
@@ -123,6 +127,21 @@ class FilmTests(unittest.TestCase):
         ])  # fmt: skip
         self.assertRegex(found[3], r"^the dub clips: it reaches \+2\.9 dBFS, the original -\d+\.\d$")
         self.assertIn("0 clean joins", rest)
+
+    def test_a_join_lies_where_the_empty_start_of_the_dub_puts_it(self):
+        self.dub[10 * RATE - 2 : 10 * RATE + 2] = 0.9
+        for name, sound in (("dub", self.dub), ("original", self.original)):
+            sf.write(self.root / f"{name}.wav", sound, RATE, subtype="FLOAT")
+        path, dub = self.root / "film.mkv", self.root / "dub.aac"
+        # As older versions of ffmpeg write it: the dub's 1024 empty samples play, the rest of the film starts later.
+        for args in (["-i", self.root / "dub.wav", "-b:a", "256k", dub],
+                     ["-i", dub, "-itsoffset", 1024 / RATE, "-i", self.root / "original.wav",
+                      "-map", "0", "-map", "1", "-c", "copy", path]):  # fmt: skip
+            subprocess.run(["ffmpeg", "-v", "error", *map(str, args)], check=True)
+        self.assertEqual([film.delay(path, index) for index in (0, 1)], [1024, 0])
+        found, rest = film.check(path, self.root)
+        self.assertEqual(found, ["0:00:10.0: a click where sample-02 meets sample-03"])
+        self.assertRegex(rest, r"within 0\.\d ms of the original in 3 parts; 1 clean joins")
 
     def test_a_film_without_the_tags_needs_its_tracks_named(self):
         sf.write(self.root / "a.wav", self.dub, RATE)

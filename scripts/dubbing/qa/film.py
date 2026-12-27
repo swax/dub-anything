@@ -9,6 +9,7 @@ this after packaging a dub and puts what it finds in the report.
 """
 
 import argparse
+import json
 import re
 import subprocess
 import tempfile
@@ -30,10 +31,11 @@ OFF = 5.0  # ms out of step worth a cause: one AAC frame is 21
 ALIKE = 0.7  # how alike the tracks are where no line plays, from 0 to 1
 NEAR, SHARP = 0.003, 2.0  # s around a join, how much sharper than the sound beside it a click there is
 FAINT = 1e-3  # and the least it bends
-JOIN, BRIEF, LEFT = 0.1, 3, 0.05  # s around a join, ms of a dropout there, the part of the original's level left in it
+JOIN, BRIEF, LEFT = 0.05, 3, 0.05  # s around a join, ms of a dropout there, the part of the original's level left in it
 EDGE = 0.03  # s around a line's window in which its fade may still play
 STEP, GONE, HEARD = 0.1, 3e-9, 1e-6  # s of a level, mean squares of a silent dub (-85 dBFS) and a heard original
 SHORT = 0.5  # s by which one track may end before the other
+LEAD_IN = 1024  # empty samples that open an AAC track
 
 
 class Track:
@@ -67,6 +69,17 @@ class Track:
         self.process.stdout.close()
         self.process.wait()
         self.log.close()
+
+
+def delay(film, index):
+    """Samples by which everything lies later in a film than in its parts. A dub's AAC opens with 1024 empty ones,
+    and only newer versions of ffmpeg allow for them in the file."""
+    cmd = ["ffprobe", "-v", "error", "-select_streams", f"a:{index}", "-read_intervals", "%+#1",
+           "-show_entries", "stream=codec_name:packet=pts_time", "-of", "json", str(film)]  # fmt: skip
+    said = json.loads(subprocess.run(cmd, capture_output=True, encoding="utf-8", check=True).stdout)
+    if said["streams"][0]["codec_name"] != "aac":
+        return 0
+    return LEAD_IN * (1 + round(float(said["packets"][0]["pts_time"]) * RATE / LEAD_IN))
 
 
 def place(dub, original, free):
@@ -107,16 +120,32 @@ def outside(cues, begin, count, before, after):
     return clear
 
 
-def dropout(dub, original, clear):
-    """The longest time, in ms, that the dub is gone and the original isn't, where no line plays (`clear`)."""
+def dropout(dub, original, floor=SOFT):
+    """The longest time that the dub is gone and the original isn't, as its first and last sample, or None: under
+    BRIEF, or where the original's mean square is under `floor`."""
     size = RATE // 1000
-    count = min(len(dub), len(original), len(clear)) // size
+    count = min(len(dub), len(original)) // size
     a, b = (np.square(t[: count * size].reshape(count, size), dtype=np.float64).mean(axis=1) for t in (dub, original))
-    if not count or b.mean() < SOFT:
-        return 0
-    gone = clear[: count * size].reshape(count, size).all(axis=1) & (b > GONE) & (a < LEFT**2 * b)
-    edges = np.flatnonzero(np.diff(np.concatenate([[0], gone, [0]])))
-    return int((edges[1::2] - edges[::2]).max(initial=0))
+    gone = (b > GONE) & (a < LEFT**2 * b)
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], gone, [0]]))).reshape(-1, 2)
+    if not len(edges) or b.mean() < floor:
+        return None
+    first, last = max(edges, key=lambda e: e[1] - e[0])
+    return (int(first) * size, int(last) * size) if last - first >= BRIEF else None
+
+
+def flaw(dub, original, clear=1, floor=SOFT):
+    """What is wrong in the middle of two pieces of sound, where parts meet: its name, first and last sample.
+    None where nothing is. `clear` is 0 for the samples near the middle in which a line plays."""
+    middle, near, sharp = len(dub) // 2, round(JOIN * RATE), round(NEAR * RATE)
+    beside = slice(middle - near, middle + near)
+    if gap := dropout(dub[beside] * clear, original[beside] * clear, floor):
+        first, last = (middle - near + edge for edge in gap)
+        return f"{1000 * (last - first) // RATE} ms of silence", first, last
+    here, there = sharpness(dub), sharpness(original)
+    if here > SHARP and here > SHARP * there:
+        return "a click", middle - sharp, middle + sharp
+    return None
 
 
 def silences(dub, original):
@@ -133,10 +162,13 @@ def check(film, job, manifest=None, dub=0, original=1):
     """What is wrong with a dub track, a message each, and one line on the rest."""
     parts = split_parts(job, manifest)
     cues = windows(job, manifest)
+    late = delay(film, dub)
     tracks = [Track(film, dub), Track(film, original)]
-    half = round(0.5 * RATE)
+    half, near = round(0.5 * RATE), round(JOIN * RATE)
     found, lags, tails, clean = [], {}, None, 0
     try:
+        for track in tracks:
+            track.read(late)  # from here on the film's clock is that of the parts
         for i, (name, start, _) in enumerate(parts):
             begin = round(start * RATE)
             count = round(parts[i + 1][1] * RATE) - begin if i + 1 < len(parts) else None
@@ -156,14 +188,9 @@ def check(film, job, manifest=None, dub=0, original=1):
                 found.append(f"{film_time(start + a)}-{film_time(start + b)}: the dub is silent, the original isn't")
             if tails and min(len(ours), len(theirs), *map(len, tails)) >= half:
                 joined = [np.concatenate([t, x[:half]]) for t, x in zip(tails, (ours, theirs))]
-                beside = slice(half - round(JOIN * RATE), half + round(JOIN * RATE))
-                clear = outside(cues, begin - round(JOIN * RATE), 2 * round(JOIN * RATE), EDGE, EDGE)
-                here, there = map(sharpness, joined)
-                where = f"where {parts[i - 1][0]} meets {name}"
-                if (lost := dropout(*(x[beside] for x in joined), clear)) >= BRIEF:
-                    found.append(f"{film_time(start)}: {lost} ms of silence {where}")
-                elif here > SHARP and here > SHARP * there:
-                    found.append(f"{film_time(start)}: a click {where}")
+                clear = outside(cues, begin - near, 2 * near, EDGE, EDGE)
+                if wrong := flaw(*joined, clear):
+                    found.append(f"{film_time(start)}: {wrong[0]} where {parts[i - 1][0]} meets {name}")
                 else:
                     clean += 1
             tails = [x[-half:].copy() for x in (ours, theirs)]
