@@ -29,6 +29,9 @@ from dubbing.media.split_points import kept_whole, plan_cuts, settled
 from dubbing.media.video_encoding import video_args
 
 SR = 16000
+# s to read before a cut. Read from a keyframe on, a Matroska file can lack the sound's packets around it, and a
+# part cut there opened with up to 60 ms of silence.
+EARLY = 1
 
 
 def frame_duration(video):
@@ -98,7 +101,9 @@ def main():
         print(f"{name}: {a:7.2f}-{b:7.2f}s")
         if args.dry_run:
             continue
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{a:.3f}", "-i", str(video), "-t", f"{b - a:.3f}",
+        early = min(a, EARLY)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{a - early:.3f}", "-i", str(video),
+                        "-ss", f"{early:.3f}", "-t", f"{b - a:.3f}",
                         "-map", "0:v:0", "-map", "0:a:0", *encoding, "-c:a", "aac", "-b:a", "192k",
                         "-movflags", "+faststart", str(dst)], check=True)  # fmt: skip
         parts.append({"name": name, "file": str(dst), "start": a, "end": b})

@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,7 @@ from unittest.mock import patch
 import numpy as np
 
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "scripts"))
+from dubbing.audio.voice_free import RATE, decode
 from dubbing.media import split
 from dubbing import core
 from dubbing.media.split_points import plan_cuts
@@ -102,3 +104,34 @@ class CutPlanTests(unittest.TestCase):
             self.assertEqual(
                 [(p["name"], p["start"], p["end"]) for p in parts], [("sample-01", 0, 12), ("sample-02", 12, 20)]
             )
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_a_part_cut_at_a_keyframe_opens_with_its_sound(self):
+        """In a Matroska film without B-frames the sound's packet around a keyframe comes before it: here 56 and
+        72 ms of it are after the cuts."""
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        t = np.arange(4 * RATE) / RATE
+        sound = np.repeat(sum(0.08 * np.sin(2 * np.pi * hz * t) for hz in (310, 740, 1130))[:, None], 2, axis=1)
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x36:rate=25:duration=4",
+                        "-f", "f32le", "-ar", str(RATE), "-ac", "2", "-i", "-", "-c:v", "mpeg4", "-g", "25",
+                        "-c:a", "flac", "-frame_size", "4608", str(root / "sample.mkv")],
+                       input=sound.astype("<f4").tobytes(), check=True)  # fmt: skip
+        args = ["media.py split", str(root / "sample.mkv"), "--encoder", "libx264"]
+        with (
+            patch.object(split, "heard", return_value=np.ones(4 * split.SR)),
+            patch.object(sys, "argv", args + ["--whole", "0-1", "--whole", "1-3", "--whole", "3-4"]),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            split.main()
+        for part in core.load_json(root / "sample-parts/parts.json")["parts"]:
+            begin, length = (round(t * RATE) for t in (part["start"], part["end"] - part["start"]))
+            own = decode(part["file"])
+            self.assertLess(abs(len(own) - length), 100)
+            for ms in range(5, 100):  # the encoder needs the first few to settle
+                here = slice(ms * RATE // 1000, (ms + 1) * RATE // 1000)
+                miss = np.sqrt(np.mean((own[here] - sound[begin:][here]) ** 2))
+                self.assertLess(miss, 0.03, f"{part['name']}: {ms} ms after its start")
+            frames = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-count_frames", "-show_entries",
+                                     "stream=nb_read_frames", "-of", "csv=p=0", part["file"]],
+                                    capture_output=True, encoding="utf-8", check=True).stdout  # fmt: skip
+            self.assertEqual(int(frames.strip().strip(",")), length * 25 // RATE)
