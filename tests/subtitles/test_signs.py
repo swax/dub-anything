@@ -175,6 +175,63 @@ class JobSignsTests(unittest.TestCase):
         self.assertIn("--none needs one of its parts", self.errors.getvalue())
 
 
+class LeftTests(unittest.TestCase):
+    """--left: a scan's large text that no sign covers."""
+
+    def setUp(self):
+        big, small = [0.1, 0.1, 0.5, 0.5], [0.1, 0.1, 0.12, 0.12]
+        rows = [
+            (0, 5, "駅", [0.1, 0.1, 0.2, 0.3]),
+            (0, 5, "出口", big),  # larger, in the same shot
+            (5, 9, "切符", big),  # has a sign
+            (9, 9.5, "北", big),  # gone in half a second
+            (9, 12, "EXIT", big),
+            (12, 15, "足元注意", small),
+        ]
+        self.doc = {
+            "video": "sample.mp4",
+            "source_lang": "ja",
+            "target_lang": "en",
+            "cuts": [5.0, 9.0, 12.0],
+            "candidates": [
+                {"id": n, "start": a, "end": b, "text": text, "box": box, "seen": [a, b]}
+                for n, (a, b, text, box) in enumerate(rows, 1)
+            ],
+        }
+        self.signs = [{"start": 6, "end": 8, "text": "ticket"}]
+
+    def ids(self):
+        return [c["id"] for c, _ in signs.left(self.doc, self.signs, 1920, 1080)]
+
+    def test_names_the_largest_text_of_each_shot_that_has_no_sign(self):
+        self.assertEqual(self.ids(), [2])
+        self.signs = []
+        self.assertEqual(self.ids(), [2, 3])
+
+    def test_latin_letters_count_in_a_language_written_with_them(self):
+        self.doc["source_lang"] = "es"
+        self.assertEqual(self.ids(), [2, 5])
+
+    def test_a_job_lists_its_parts_and_tiles_the_frames(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(core, "WORK", Path(tmp)),
+            patch.object(signs.captions, "size", return_value=(1920, 1080)),
+            patch.object(signs.subprocess, "run", return_value=Mock(stdout=bytes(480 * 270 * 3))) as ffmpeg,
+            patch.object(signs, "tile", return_value=["left-1.jpg"]) as tile,  # OpenCV isn't installed here
+            contextlib.redirect_stdout(io.StringIO()) as log,
+        ):
+            works = [core.part_dir(f"sample-0{n}") for n in (1, 2)]
+            core.save_json(works[0] / "signs.json", self.doc)
+            core.save_json(works[0] / "script.json", {"lines": [], "signs": self.signs})
+            signs.show_left(works, Path(tmp) / "sheets")
+        self.assertEqual([label for label, _ in tile.call_args.args[0]], ["sample-01 #02 0.0"])
+        self.assertIn("2.500", ffmpeg.call_args.args[0])  # the middle of what was seen
+        self.assertIn("sample-01 #02    0.00-   5.00", log.getvalue())
+        self.assertIn("sample-02: its picture hasn't been read yet", log.getvalue())
+        self.assertIn("1 shots with large text and no sign", log.getvalue())
+
+
 class ReadFramesTests(unittest.TestCase):
     def test_frames_come_back_in_order_and_a_still_picture_is_read_once(self):
         pictures = [np.full((60, 60, 3), value, np.uint8) for value in (0, 0, 90, 90, 200, 0)]

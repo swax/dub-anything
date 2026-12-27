@@ -3,6 +3,7 @@
 Usage: scripts/media.py signs <clip> [--fps 2] [--from T0] [--to T1]
        scripts/media.py signs <slug>   (every part of a job that hasn't been read yet)
        scripts/media.py signs <clip> --video <part.mp4> --source ja --target en   (a video without a job or audio prep)
+       scripts/media.py signs <clip or slug> --left   (after directing: what has no sign yet)
        scripts/media.py signs <clip> --preview [SIGN ...]
        scripts/media.py signs <clip> --none "<reason>"
        scripts/media.py signs <clip> --set <signs.json>   (the picture isn't read)
@@ -30,6 +31,12 @@ Writes <part>/signs.json ({"cuts": [...], "candidates": [{id, start, end,
 box, box_end, text, frames}]}; boxes are [x0, y0, x1, y1] as fractions of the
 picture) and prints the candidates.
 
+--left reads no picture either: it lists the scan's large text (a letter's side at least
+a tenth of the picture's height, on screen for a second or more) at times where the
+script has no sign, the largest of each shot, and tiles those frames in left-N.jpg.
+A scan finds far more text than anyone reads through, and one that ends after the
+part was directed is never read at all.
+
 --preview draws the script's signs and dialogue (ass.py, as delivered) into a
 frame from the middle of each sign, or of the signs given by number (1 is the
 first), and tiles them in <part>/signs/preview-N.jpg: check that each
@@ -44,9 +51,11 @@ somebody else is still editing, and a sign that could not be drawn is refused.
 import argparse
 import collections
 import json
+import math
 import pathlib
 import subprocess
 import sys
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -72,6 +81,8 @@ from dubbing.subtitles import ass, captions, sign_tracking
 from dubbing.subtitles import reading as subtitles
 
 ROWS = 720  # frames are read at this height: they gave the text of 1080 rows in half the time
+LARGE = 0.1  # a letter's side, of the picture's height, from which --left names a text
+LASTS = 1.0  # seconds it has to stay
 
 
 def context(work):
@@ -94,25 +105,31 @@ def pair(work):
     return pair_of(context(work))
 
 
-def shot_sheets(thumbs, bounds, out, per=24, cols=4):
-    """One thumbnail per shot, labelled with its number and times, `per` to a sheet:
-    for spotting text the reader missed (vertical brush lettering, handwriting)."""
+def shot_sheets(thumbs, bounds, out):
+    """One thumbnail per shot, labelled with its number and times: for spotting
+    text the reader missed (vertical brush lettering, handwriting)."""
+    return tile([(f"S{n:02d} {bounds[n]:.1f}-{bounds[n + 1]:.1f}", img) for n, img in thumbs], out, "shots")
+
+
+def tile(pictures, out, stem, per=24, cols=4):
+    """(label, picture) in rows, `per` to a sheet: <stem>-1.jpg and on. Older sheets go."""
     import cv2
 
+    for old in out.glob(f"{stem}-*.jpg"):
+        old.unlink()
     paths = []
-    for s in range(0, len(thumbs), per):
-        batch = thumbs[s : s + per]
+    for s in range(0, len(pictures), per):
+        batch = pictures[s : s + per]
         tw, th = batch[0][1].shape[1], batch[0][1].shape[0]
         rows = (len(batch) + cols - 1) // cols
         canvas = np.full((rows * th, cols * tw, 3), 32, np.uint8)
-        for k, (shot, img) in enumerate(batch):
+        for k, (label, img) in enumerate(batch):
             y, x = k // cols * th, k % cols * tw
             canvas[y : y + th, x : x + tw] = img
-            label = f"S{shot:02d} {bounds[shot]:.1f}-{bounds[shot + 1]:.1f}"
             cv2.rectangle(canvas, (x, y), (x + 12 * len(label) + 8, y + 24), (0, 0, 0), -1)
             cv2.putText(canvas, label, (x + 4, y + 18), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA)
             cv2.rectangle(canvas, (x, y), (x + tw - 1, y + th - 1), (32, 32, 32), 2)
-        path = out / f"shots-{s // per + 1}.jpg"
+        path = out / f"{stem}-{s // per + 1}.jpg"
         cv2.imwrite(str(path), canvas, [cv2.IMWRITE_JPEG_QUALITY, 85])
         paths.append(path)
     return paths
@@ -318,6 +335,53 @@ def scan(work, video, src, tgt, w, h, fps, t0, t1):
         )
 
 
+def latin(text):
+    return all(unicodedata.name(c, "").startswith("LATIN") for c in text if c.isalpha())
+
+
+def left(doc, signs, w, h):
+    """A scan's large text at times no sign of the script covers, the largest of each shot,
+    as (candidate, a letter's side as a share of the picture's height)."""
+    foreign = not latin(LANGUAGES[doc["source_lang"]].NATIVE)  # then Latin letters are nobody's problem
+    found = {}
+    for c in doc["candidates"]:
+        letters = sum(ch.isalnum() for ch in c["text"])
+        if not letters or c["end"] - c["start"] < LASTS or (foreign and latin(c["text"])):
+            continue
+        x0, y0, x1, y1 = c["box"]
+        side = math.sqrt((x1 - x0) * w / h * (y1 - y0) / letters)
+        if side < LARGE or any(s["start"] < c["end"] and s["end"] > c["start"] for s in signs):
+            continue
+        shot = sum(cut <= c["start"] + 1e-3 for cut in doc["cuts"])
+        if shot not in found or side > found[shot][1]:
+            found[shot] = (c, side)
+    return [found[shot] for shot in sorted(found)]
+
+
+def show_left(works, out):
+    """Print what `left` finds in each part and tile its frames."""
+    pictures = []
+    for work in works:
+        name, doc = part_name(work), load_json(work / "signs.json")
+        if doc is None:
+            print(f"{name}: its picture hasn't been read yet")
+            continue
+        video = source_of(work)[0]
+        w, h = captions.size(video)
+        for c, side in left(doc, (load_json(work / "script.json") or {}).get("signs", []), w, h):
+            text = c["text"].replace("\n", " / ")
+            print(f"{name} #{c['id']:02d} {c['start']:7.2f}-{c['end']:7.2f}  letters {side:3.0%}  {text[:60]}")
+            raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{sum(c['seen']) / 2:.3f}", "-i", str(video),
+                                  "-frames:v", "1", "-vf", f"scale=480:{480 * h // w}", "-f", "rawvideo",
+                                  "-pix_fmt", "bgr24", "-"], capture_output=True).stdout  # fmt: skip
+            if len(raw) == 480 * (480 * h // w) * 3:
+                img = np.frombuffer(raw, np.uint8).reshape(480 * h // w, 480, 3)
+                pictures.append((f"{name} #{c['id']:02d} {c['start']:.1f}", img))
+    out.mkdir(parents=True, exist_ok=True)
+    sheets = tile(pictures, out, "left")
+    print(f"{len(pictures)} shots with large text and no sign" + "".join(f"\n{path}" for path in sheets))
+
+
 def source_of(work, args=None):
     """(video, source, target) of a part: as given on the command line, else its context."""
     doc = context(work)
@@ -371,6 +435,11 @@ def main():
         help="draw the script's signs into their frames (all, or these by number)",
     )
     ap.add_argument(
+        "--left",
+        action="store_true",
+        help="list the scan's large text at times where the script has no sign, and tile its frames",
+    )
+    ap.add_argument(
         "--none",
         metavar="REASON",
         help="record that the director looked at this part's picture and it has nothing to translate "
@@ -390,8 +459,13 @@ def main():
                "--to": args.t1, "--preview": args.preview, "--none": args.none, "--set": args.set_from}  # fmt: skip
         if given := [option for option, value in one.items() if value is not None]:
             ap.error(f"{args.clip} is a job: {', '.join(given)} needs one of its parts")
+        if args.left:
+            names = [part["name"] for part in job_state.parts(job_state.load_job(args.clip))]
+            return show_left([part_dir(name) for name in names], bulk_dir(args.clip) / "signs")
         return scan_job(args.clip, args.fps)
     work = part_dir(args.clip)
+    if args.left:
+        return show_left([work], bulk_of(work) / "signs")
     if args.set_from is not None:
         try:
             counts = set_signs(work, json.loads(pathlib.Path(args.set_from).read_text(encoding="utf-8")))

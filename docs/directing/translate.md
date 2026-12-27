@@ -233,6 +233,11 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
   a long video with parts marked ready, delivery waits for it after the last
   render. Run `media.py signs` on the parts yourself while the renders go (it takes
   turns with them on the GPU) and place the signs meanwhile.
+  Before delivery, run `scripts/media.py signs <slug> --left`: it lists the large text
+  the scan found where the script has no sign, the largest of each shot, and tiles
+  those frames in `bulk/signs/left-N.jpg`. A film's scan has over a thousand candidates and can
+  finish after its parts are directed. Most of what is left is clutter, but look for
+  inserts that carry the story: a card or a page the camera stays on, a stamp that says how far along the work is.
   When somebody else may still be editing a part's lines (a parallel director,
   or you, rewording after QA), don't save the whole script to add its signs:
   write them to a file of their own, a JSON list (or `{"signs": [...],
