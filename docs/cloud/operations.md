@@ -34,6 +34,10 @@
   also find the shell that runs them when their pattern stands in that same command: a
   wait loop then never ends, and `pkill` stops its own command halfway. Bracket a
   letter (`pgrep -f "[q]a.py check"`), or list the numbers with `ps` first.
+- **Hold your own CPU scripts to a few threads.** PyTorch starts one for every core
+  it sees, 192 on some boxes. A script that measured voices on the CPU that way took
+  50 s a part and held up the render beside it for two minutes. Started with
+  `OMP_NUM_THREADS=2 nice -n 19`, it took 10 s a part and the render never noticed.
 
 ### Split, scan and review
 
