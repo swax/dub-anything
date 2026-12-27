@@ -23,8 +23,23 @@ Read the [account, transfer and label rules](README.md) before renting.
   ones that are in another country than their listing or can't reach Hugging
   Face.
 
+Search, then rent the offer you chose. `rent` does the rest of this page:
+
 ```bash
-python scripts/cloud.py offers [--max-price 0.40]   # the search below, with each host's real location
+python scripts/cloud.py offers [--max-price 0.40]
+python scripts/cloud.py rent <slug> <offer id> --max-price 0.40 --setup --eager-tts
+```
+
+It refuses an offer that is gone, dearer than `--max-price` or not where it is listed, and
+a second box for the job. It makes an SSH key for the job, rents with the job's label
+and the [watchdog](recovery.md#if-you-go-away-the-watchdog), destroys a box whose GPU another
+renter took, writes `work/cloud/<slug>/config` with the hosts `box` and `relay`, and
+measures what [Validate the hardware](#validate-the-hardware) asks for. A slow box ends with exit
+code 3 and is left for you to judge. With `--setup` it starts the [setup](#set-up-the-box) detached with
+the terms saved in `work/cloud/model-terms.txt`: follow `/workspace/setup.log`, whose last
+line is `exit 0`. From the command to a working backend took 8 minutes on one box. By hand, the same goes:
+
+```bash
 vastai search offers 'gpu_name=RTX_3090 num_gpus=1 verified=true rentable=true cuda_vers>=12.8 reliability>=0.98 cpu_cores_effective>=8 cpu_ram>=31 disk_space>=150 inet_down>=300 inet_up>=200 geolocation notin [CN,HK]' -o 'dph_total' --storage 150
 vastai create instance <offer id> --image nvidia/cuda:12.8.1-runtime-ubuntu22.04 --disk 150 --ssh --direct \
   --label dub-anything/<slug> --env '-e DUB_LABEL=dub-anything/<slug>' --onstart scripts/cloud_onstart.sh

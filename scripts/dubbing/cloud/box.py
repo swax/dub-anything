@@ -18,6 +18,7 @@ Needs the `vastai` CLI, signed in (docs/cloud/provisioning.md).
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -39,7 +40,8 @@ def vastai(*args):
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     run = subprocess.run([tool, *args], capture_output=True, text=True, encoding="utf-8", env=env, check=False)
     if run.returncode:
-        raise SystemExit(f"vastai {args[0]} failed: {(run.stderr or run.stdout).strip()[:300]}")
+        said = re.sub(r"[0-9a-f]{32,}", "<key>", (run.stderr or run.stdout).strip())
+        raise SystemExit(f"vastai {args[0]} failed: {said[:300]}")
     return run.stdout
 
 

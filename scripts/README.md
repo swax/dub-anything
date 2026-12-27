@@ -19,7 +19,7 @@ The [command reference](../docs/reference/commands.md) lists the arguments in wo
 | [cast.py](cast.py) | Cluster speakers, manage references and audition fallbacks. |
 | [media.py](media.py) | Split video, inspect frames, read subtitles and signs, preview and deliver. |
 | [qa.py](qa.py) | Check scripts, review takes and mixes, and run trials. |
-| [cloud.py](cloud.py) | Compare offers, transfer files and archive jobs. |
+| [cloud.py](cloud.py) | Compare offers, rent a box, transfer files and archive jobs. |
 | [setup.py](setup.py) and [backend.py](backend.py) | Install VoiceStudio, manage the backend and inspect GPU settings. |
 
 ### Updating older commands
