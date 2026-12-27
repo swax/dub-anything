@@ -2,7 +2,7 @@
 
     scripts/qa.py hearings <part> ... [--all] [--levels]
 
-Prints only the lines heard differently from the script. The take's hearing comes
+Prints only the lines heard differently from the script, and counts those not heard yet. The take's hearing comes
 from qa.py lines (heard.json), the mix's from qa.py transcribe --save or qa.py watch
 (mix.json). Both are matched to the audio by its hash, so a hearing of
 an older take or mix is never shown as the current one. A name or a homophone
@@ -89,7 +89,7 @@ def review(name, levels=False):
         else:
             row["take"] = takes.get(take_fingerprint(wav))
             if row["take"] is None:
-                row["take_note"] = "take not heard"
+                row["take_note"] = "not heard"
             else:
                 row["flags"], ratio = compare(line["text"], row["take"])
                 row["take_differs"] = bool(row["flags"]) or ratio < 1
@@ -106,7 +106,7 @@ def review(name, levels=False):
 
 def show(name, rows, no_mix, typical=None, everything=False):
     for row in rows:
-        differs = row.get("take_differs") or row.get("mix_differs") or row.get("take_note") or row["level"]
+        differs = row.get("take_differs") or row.get("mix_differs") or row["level"]
         if not (differs or everything):
             continue
         print(f"{'*' if row.get('flags') else ' '} {name} L{row['line']:02d} {row['start']:7.2f}  {row['text']}")
@@ -128,7 +128,11 @@ def show(name, rows, no_mix, typical=None, everything=False):
         f"{sum('alone' in r and not r['mix_differs'] for r in rows)} only heard right by themselves"
     )
     level = f"; level: {typical}" if typical else ""
-    print(f"{name}: {len(rows)} lines, takes: {count('flags')} flagged, {count('take_differs')} differ; {mix}{level}")
+    takes = f"takes: {count('flags')} flagged, {count('take_differs')} differ"
+    for note in ("not rendered", "not heard"):
+        if waiting := [f"L{r['line']:02d}" for r in rows if r.get("take_note") == note]:
+            takes += f", {len(waiting)} {note}" + (f" ({' '.join(waiting)})" if len(waiting) < len(rows) else "")
+    print(f"{name}: {len(rows)} lines, {takes}; {mix}{level}")
 
 
 def main():
