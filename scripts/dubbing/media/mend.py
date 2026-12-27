@@ -22,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
+from dubbing.audio.joins import ALIKE, EDGE, FADE, SMEAR, match, mono, over
 from dubbing.jobs.job_state import film_time
 from dubbing.media import aac
 from dubbing.media.aac import RATE, SAMPLES
@@ -29,10 +30,6 @@ from dubbing.qa.film import choose, flaw, outside
 from dubbing.qa.mix_review import split_parts, windows
 
 AROUND = 120  # packets before and after a join to work on: 2.6 s
-START = 0.01  # s at the start of a part to take from the original too
-SMEAR, FADE = 0.003, 0.005  # s by which the encoder blurs a flaw's edges, and s of the crossfade beyond that
-BESIDE, REACH = 0.25, 200  # s beside a flaw to line the original up with, and samples it can be off
-ALIKE = 0.9  # how alike the two have to be there, from 0 to 1
 RATES = (256, 224, 192, 176, 160, 144, 128, 112, 96, 80, 64, 56, 48, 40, 32, 24)  # kb/s for a packet, best first
 USUAL = 192  # kb/s whose choice of windows all of them have to share
 MISS = 0.25  # the part of the sound's level by which new packets may miss it
@@ -99,36 +96,15 @@ def original(film, track, first, count):
     return np.concatenate([out, np.zeros((count - len(out), 2))])
 
 
-def mono(sound):
-    """One channel, as loud as ffmpeg makes it for qa.py film."""
-    return sound.sum(axis=1) * np.sqrt(0.5)
-
-
-def beside(dub, theirs):
-    """(samples the original plays later in the dub, its gain there, how alike they are) over one stretch of both."""
-    x, y = mono(dub), mono(theirs)
-    bends, others = np.diff(x)[REACH:-REACH], np.diff(y)
-    late = max(range(-REACH, REACH + 1), key=lambda k: np.dot(bends, others[REACH - k :][: len(bends)]))
-    x = x[REACH:-REACH]
-    y = y[REACH - late :][: len(x)]
-    both = np.dot(x, y)
-    return late, both / (np.dot(y, y) + 1e-12), both / (np.sqrt(np.dot(x, x) * np.dot(y, y)) + 1e-12)
-
-
 def repaired(dub, theirs, first, last):
     """The dub with the original between two samples, and the first and last one that changed. None where a line
     plays on both sides and there is nothing to line the original up with."""
-    side = round(BESIDE * RATE)
-    sides = [slice(first - side, first - REACH), slice(last + REACH, last + side)]
-    late, gain, alike = max((beside(dub[s], theirs[s]) for s in sides), key=lambda found: found[2])
+    late, gain, alike = match(dub, theirs, first, last)
     if alike < ALIKE:
         return None
-    inner, outer = round(SMEAR * RATE), round((SMEAR + FADE) * RATE)
-    n = np.arange(len(dub))
-    weight = np.clip(np.minimum(n - first + outer, last + outer - n) / (outer - inner), 0, 1)
+    weight = over(len(dub), first, last)
     changed = np.flatnonzero(weight)
-    sound = dub + weight[:, None] * (np.roll(theirs, late, axis=0) * gain - dub)
-    return sound, int(changed[0]), int(changed[-1])
+    return dub + weight * (np.roll(theirs, late, axis=0) * gain - dub), int(changed[0]), int(changed[-1])
 
 
 def replacements(old, sound, first, last):
@@ -192,7 +168,7 @@ def survey(film, job, data, track, other, manifest=None):
             return None
         said, first, last = found
         # Up to the first line after the flaw, if there is one, and not into its first sounds.
-        clear = outside(cues, (k - 1) * SAMPLES + first, max(last, join + round(START * RATE)) - first, 0, 0)
+        clear = outside(cues, (k - 1) * SAMPLES + first, max(last, join + round(EDGE * RATE)) - first, 0, 0)
         free = first + (len(clear) if clear.all() else int(np.argmin(clear)))
         end = free if clear.all() else max(last, free - round((SMEAR + FADE) * RATE))
         done = mend(old, dub, theirs, join, first, end) if free >= last else "a line plays there"

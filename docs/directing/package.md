@@ -83,14 +83,18 @@ Every part is exported on its own, so its sound isn't whole at either end:
   rounding of the cut, and an export whose sound is a fraction of a millisecond longer loses
   the encoder's last frame, up to 23 ms. On five films nearly half the parts did. Each left a
   short silence before the next part, a faint tick where the place itself isn't silent.
-  Assembly now takes the missing end from the part's own file, since the original sound plays
-  there anyway, and names those parts in its log. A line that runs to the end of its part
-  keeps the silence, because the actor may still be speaking in the original.
 - The encoder starts a part from nothing, so its first few milliseconds aren't exact. On the
   same films that, or a dropout of 1 or 2 ms, was a small click at one join in fourteen.
 
-`scripts/qa.py film` [finds both](qa.md#check-the-finished-film), also in a film delivered
-before. Mend them without rendering anything:
+The original sound plays there anyway, so assembly lays the source's over the last and first
+10 ms of the parts, in one piece across each join, and over the whole of a lost end. Its log
+says at how many joins. It lines the two up by the sound beside the join, so with lines close by
+on both sides it only fills a lost end. A line that reaches the join keeps the original out,
+because the actor may still be speaking in it. Five films taken apart and assembled again had
+44 flaws at their 153 joins without this step and none with it.
+
+`scripts/qa.py film` [looks for both](qa.md#check-the-finished-film), also in a film delivered
+before this. Mend them there without rendering anything:
 
 ```powershell
 & $py scripts\media.py mend "<title> (dubbed).mkv" work\jobs\<slug> --out "<title> (mended).mkv"
