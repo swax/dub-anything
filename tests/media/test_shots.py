@@ -3,6 +3,7 @@
 import contextlib
 import io
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -60,6 +61,7 @@ class DetectorTests(unittest.TestCase):
                 shots.changes("film.mp4", 0.0, 5.0)
 
 
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")
 class VideoTests(unittest.TestCase):
     """Three seconds in three shots, a softer change first."""
 

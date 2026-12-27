@@ -5,6 +5,7 @@ Git for Windows' usr/bin on PATH)."""
 
 import contextlib
 import io
+import os
 import shutil
 import subprocess
 import sys
@@ -16,12 +17,15 @@ from unittest.mock import patch
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "scripts"))
 from dubbing.cloud import remote, sync, transfer
 
+# On Windows, bash can be WSL's launcher in System32. Git's sh is bash too.
+BASH = "sh" if os.name == "nt" else "bash"
+
 
 class LocalBox(transfer.Box):
     """Runs each script in a local shell."""
 
     def command(self, script, attempt=0):
-        return ["bash", "-c", script]
+        return [BASH, "-c", script]
 
 
 class CommandTests(unittest.TestCase):
@@ -41,13 +45,12 @@ class CommandTests(unittest.TestCase):
                 ended = stop.code
         return run.call_args.args[0], ended, out.getvalue()
 
+    @unittest.skipUnless(shutil.which(BASH), "needs bash")
     def test_arguments_arrive_as_they_were_given(self):
         command, ended, _ = self.run_on("scripts/cast.py", "voices", "--text", "it's おはよう", "--ready", code=2)
         self.assertEqual(ended, 2)
         self.assertTrue(command.startswith("cd /workspace/dub-anything && source ~/.bashrc && vendor/VoiceStudio/"))
-        said = subprocess.run(
-            ["bash", "-c", "printf '%s|' " + command.split("scripts/cast.py ")[1]], capture_output=True
-        )
+        said = subprocess.run([BASH, "-c", "printf '%s|' " + command.split("scripts/cast.py ")[1]], capture_output=True)
         self.assertEqual(said.stdout.decode("utf-8"), "voices|--text|it's おはよう|--ready|")
 
     def test_detached_names_its_log(self):
@@ -59,7 +62,7 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(ended, "no route")
 
 
-@unittest.skipUnless(shutil.which("bash") and shutil.which("sha256sum") and shutil.which("tar"), "needs bash")
+@unittest.skipUnless(shutil.which(BASH) and shutil.which("sha256sum") and shutil.which("tar"), "needs bash")
 class SyncTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
