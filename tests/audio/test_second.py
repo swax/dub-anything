@@ -1,13 +1,11 @@
 """audio.py second: when the other two recognisers outvote Whisper, and what is kept of them."""
 
 import contextlib
-import importlib
 import io
 import json
 import pathlib
 import sys
 import tempfile
-import types
 import unittest
 from unittest.mock import patch
 
@@ -16,21 +14,7 @@ import soundfile as sf
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
 from dubbing import core
-
-# The recognisers run in an environment of their own, and nothing here loads one: stand-ins
-# for the two packages while the module is read.
-ABSENT = {
-    "sherpa_onnx": types.ModuleType("sherpa_onnx"),
-    "huggingface_hub": types.SimpleNamespace(snapshot_download=None),
-}
-installed = {name: sys.modules.get(name) for name in ABSENT}
-sys.modules.update(ABSENT)
-second = importlib.import_module("dubbing.audio.second")
-for name, module in installed.items():
-    if module is None:
-        del sys.modules[name]
-    else:
-        sys.modules[name] = module
+from dubbing.audio import second
 
 
 class SecondOpinionTests(unittest.TestCase):
