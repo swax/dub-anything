@@ -16,13 +16,17 @@ from dubbing.fileops import exclusive_lock
 
 
 def load_voices():
-    """The cast the active job can use: its own voices.json over those it borrows.
-    Only its own is ever written (update_voices)."""
-    voices = {}
-    for other in core.borrowed_casts():
-        voices.update(cast_of(other)[1])
-    voices.update(core.load_json(core.voices_file(), {}))
+    """The cast the active job can use: its own voices.json, then what those it borrows
+    add, the nearest first. Only its own is ever written (update_voices)."""
+    voices = dict(core.load_json(core.voices_file(), {}))
+    for other in reversed(core.borrowed_casts()):
+        voices |= {key: spec for key, spec in cast_of(other)[1].items() if key not in voices}
     return voices
+
+
+def is_borrowed(key):
+    """Whether a voice is only in a cast the job borrows, so its own needs another key."""
+    return key not in core.load_json(core.voices_file(), {}) and key in load_voices()
 
 
 def cast_of(slug):

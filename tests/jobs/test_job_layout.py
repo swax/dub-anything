@@ -21,7 +21,7 @@ from dubbing.jobs import cli as dub_anything
 from dubbing import core
 from dubbing.casting import embeddings, voicecast
 from dubbing.casting import voices as voice_tool
-from dubbing.jobs import commands, delivery, fingerprints, job_state, job_tools, reporting, scheduler
+from dubbing.jobs import commands, delivery, fingerprints, job_state, job_tools, reporting, scheduler, script_rows
 from dubbing.media import deliver
 from dubbing.subtitles import ass
 
@@ -676,6 +676,24 @@ class JobLayoutTests(unittest.TestCase):
         core.use_job("ep02")
         self.assertEqual(sorted(voicecast.load_voices()), ["hero", "pooled"])
         self.assertEqual(voicecast.voice_wav("hero", rebuild=True), self.work / "voices" / "hero.wav")
+
+    def test_the_job_s_own_fallback_is_used_before_the_ones_it_borrows(self):
+        def cast(slug, *borrowed, **more):
+            self.new_job(slug, *(f"--voices-from={other}" for other in borrowed))
+            core.use_job(slug)
+            voicecast.update_voices(lambda voices: voices.update(more) or True)
+
+        def fallback(clip):
+            return {"from": clip, "clips": [[0, 4]], "register_of": "hero", "register": "conversation"}
+
+        cast("ep01", hero={"from": "ep01-01", "clips": [[0, 9]]}, hero_fb=fallback("ep01-01"))
+        cast("ep02", "ep01", hero_fb2=fallback("ep02-01"))
+        cast("ep03", "ep01", "ep02")
+        self.assertEqual(script_rows.fallbacks({"hero"}, voicecast.load_voices()), {"hero": "hero_fb2"})  # the nearest
+        voicecast.update_voices(lambda voices: voices.update(hero_fb3=fallback("ep03-01")) or True)
+        self.assertEqual(list(voicecast.load_voices())[:2], ["hero_fb3", "hero_fb2"])
+        self.assertEqual(script_rows.fallbacks({"hero"}, voicecast.load_voices()), {"hero": "hero_fb3"})
+        self.assertEqual([voicecast.is_borrowed(k) for k in ("hero_fb3", "hero_fb", "nobody")], [False, True, False])
 
     def earlier_job(self):
         """A delivered job as the version before bulk/ left it: media/, logs/ and each part's references in its folder."""

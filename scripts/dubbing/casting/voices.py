@@ -36,7 +36,9 @@ fallbacks: the directed lines of a voice that last as long as a fallback should,
 nearest the pace and pitch of all its lines first. A line with a `listen` note (its
 speaker may be a guess) or an `effect` (a telephone, a wall) is left out, and so is one
 whose window cuts into speech. Read the words before choosing: a complete, ordinary
-sentence. $DUB_JOB names the job of a voice that isn't built yet.
+sentence. For a character the job borrows, the rows name a key that is still free, and
+`dub.py write` uses the job's own fallback before the borrowed one. $DUB_JOB names the
+job of a voice that isn't built yet.
 
 drop: candidates an audition ruled out. A voice that a script or another voice still
 refers to stays, and is named.
@@ -62,7 +64,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from dubbing.casting.voicecast import load_voices, update_voices, voice_clips, voice_path, voice_wav
+from dubbing.casting.voicecast import is_borrowed, load_voices, update_voices, voice_clips, voice_path, voice_wav
 from dubbing.core import JOBS, adopt_job, langs, load_json, part_dir, said, script_files, whisper_setup
 
 SR = 16000
@@ -226,10 +228,11 @@ def fallbacks(key, show=4):
         clips = sorted({row[1] for row in near})
         found = dict(zip(clips, pool.map(speech, clips)))
     whole = [row for row in near if edges(found[row[1]], row[2]["start"], row[2]["end"])[0] != "CROSS"][:show]
+    name = next(n for n in (f"{key}_fb{x or ''}" for x in (0, *range(2, 99))) if not is_borrowed(n))
     for _, clip, line, faster, off in whole:
         a, b = line["start"], line["end"]
         print(f"# {b - a:.1f} s, pace {faster:+.0%}, pitch {off:+.1f} semitones")
-        print(f"{key}_fb | {clip} {a:.2f}-{b:.2f} | {said(line, langs(clip)[0])} | fallback-of={key}")
+        print(f"{name} | {clip} {a:.2f}-{b:.2f} | {said(line, langs(clip)[0])} | fallback-of={key}")
     if not whole:
         print(
             f"# none of {FALLBACK[0]}-{FALLBACK[1]} s starts and ends in a pause; look for a phrase inside a longer line"

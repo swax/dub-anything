@@ -235,7 +235,8 @@ def row(text, source, drafted=None):
 
 
 def fallbacks(used, cast):
-    """Each used voice's clean conversational reference in the cast, by voice."""
+    """Each used voice's clean conversational reference in the cast, by voice: the job's
+    own before a borrowed one (load_voices lists its own first)."""
     found = {}
     for key, spec in cast.items():
         base = spec.get("register_of")

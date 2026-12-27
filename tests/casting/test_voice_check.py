@@ -114,7 +114,7 @@ cleo | sample-02 5-7 | 切れてない。 | sure
         self.build(changed, cast, replace=True)
         self.assertEqual(cast["anna_fb"]["clips"], [[6.0, 7.95]])
 
-    def fallbacks(self, *lines):
+    def fallbacks(self, *lines, borrowed=()):
         """What `voices fallbacks anna` prints for lines (start, end, pitch, more fields); a unit a character."""
         rows = [{"start": a, "end": b, "voice": "anna", "ja": "あ" * n, **more} for a, b, n, _, more in lines]
         rows.append({"start": 90, "end": 94, "voice": "ben", "ja": "ちがう"})
@@ -125,6 +125,7 @@ cleo | sample-02 5-7 | 切れてない。 | sure
         with (
             patch.object(voices, "script_files", return_value=[("sample-01", script)]),
             patch.object(voices, "langs", return_value=("ja", "en")),
+            patch.object(voices, "is_borrowed", side_effect=borrowed.__contains__),
             patch.object(voices, "speech", return_value=[(r["start"], r["end"]) for r in rows]),
             patch("dubbing.rendering.lengths._omnivoice", return_value=(weight,)),
             patch("dubbing.qa.take_pitch.measure", return_value=[hz for _, _, _, hz, _ in lines] + [100]),
@@ -148,6 +149,15 @@ cleo | sample-02 5-7 | 切れてない。 | sure
         )
         self.assertEqual(said[1], "# 4.0 s, pace +0%, pitch +0.0 semitones")
         self.assertEqual(voices.listed("\n".join(said))[0][3], "anna")  # build reads the rows as they are
+
+    def test_a_borrowed_fallback_leaves_its_key_to_the_other_job(self):
+        line = (0, 4, 40, 200, {})
+        for borrowed, key in (
+            ((), "anna_fb"),
+            (("anna", "anna_fb"), "anna_fb2"),
+            (("anna_fb", "anna_fb2"), "anna_fb3"),
+        ):
+            self.assertEqual(self.fallbacks(line, borrowed=borrowed)[1][-1].split(" | ")[0], key)
 
     def test_a_line_that_cuts_into_speech_is_no_fallback(self):
         with patch.object(voices, "edges", return_value=("CROSS", [])):

@@ -228,7 +228,9 @@ while casting, before any script is written, goes unmeasured: an angry or
 excited line is easy to take for an ordinary one. Look for the warning in
 the output of `qa.py check` when the first directed parts come in, before you mark
 parts ready, and rebuild the fallback with `cast.py voices build <file> --replace`
-from a row that `cast.py voices fallbacks` lists (only its lines re-render). Never
+from a row that `cast.py voices fallbacks` lists (only its lines re-render). A
+fallback borrowed from an earlier episode can be off the pace of this one: add the
+job's own, which the scripts use from their next `dub.py write` on. Never
 build one from a line heard through a telephone or a wall: the effect would come
 with every line that falls back to it.
 
