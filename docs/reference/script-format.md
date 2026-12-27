@@ -102,6 +102,9 @@ you direct a rented box from another machine. Check the parts it names next.
 
 ### Identity and references
 
+- `attenuate_db` (optional): decibels to take off this line in the mix, for a quiet
+  aside that comes out louder than the actor's (see
+  [Render](../directing/render.md)). The take stays as it is.
 - `take` (optional): a number that gives a line repeated word for word its own
   take. VoiceStudio keys takes by the line's voice and text, so two identical
   lines in one part would collide. Repeated English replies with different

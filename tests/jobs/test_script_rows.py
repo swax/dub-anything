@@ -26,7 +26,7 @@ ROWS = """
 # Anna comes home
 4.5 6 ben | おかえり | Welcome back! | listen=said off screen; could be the neighbour
 1 2.25 anna | ただいま | I'm home!
-7 8 anna | ただいま。 | I'm home. | line_ref=false; speed=1.1
+7 8 anna | ただいま。 | I'm home. | line_ref=false; speed=1.1; attenuate_db=6
 cap 9 10 | ハロー | Hello
 sign 11 14.5 0.2,0.1,0.8,0.3 | 春の\\n市 | Spring\\nFair | place=below; box_end=[0.1, 0.1, 0.7, 0.3]
 free 20 30 0.4
@@ -45,6 +45,7 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(script["lines"][1]["listen"], "said off screen; could be the neighbour")
         self.assertEqual(script["lines"][2]["take"], 2)  # the same words from the same voice
         self.assertIs(script["lines"][2]["line_ref"], False)
+        self.assertEqual(script["lines"][2]["attenuate_db"], 6)
         self.assertEqual(script["captions"], [{"start": 9, "end": 10, "ja": "ハロー", "text": "Hello"}])
         sign = script["signs"][0]
         self.assertEqual((sign["text"], sign["box"], sign["place"]), ("Spring\nFair", [0.2, 0.1, 0.8, 0.3], "below"))

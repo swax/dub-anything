@@ -57,7 +57,7 @@ REMARKS = set(core.REMARKS)
 FIELDS = {
     "line": REMARKS
     | {"take", "keep_voice", "line_ref", "fallback_voice", "ref_prefix", "actor_end", "speed", "text_us", "instruct"}
-    | {"effect", "subtitle", "say"},
+    | {"effect", "attenuate_db", "subtitle", "say"},
     "cap": REMARKS | {"subtitle", "voice"},
     "sign": REMARKS | {"place", "box_end", "seen", "size", "width", "boxed"},
     "layout": {"top", "left", "right"},
