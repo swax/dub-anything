@@ -170,8 +170,8 @@ older final jobs without these receipts stay unchanged until reopened or revised
 
 `scripts/qa.py hearings episode-01 episode-02` prints only the lines that the
 recognizer heard differently from the script, in the take (`qa.py lines`), in the
-finished mix (`qa.py watch`) or both, with a `*` on what line QA flags. It loads
-no model, so it is quick to run over a whole film. A hearing belongs to its audio:
+finished mix (`qa.py watch`) or both, with a `*` on what line QA flags and on a rude word
+heard only in the mix. It loads no model, so it is quick to run over a whole film. A hearing belongs to its audio:
 one of an older take or mix is reported as missing, not shown. Names,
 homophones and split compounds differ too (the common English homophones count as
 equal: `HOMOPHONES` in `languages/en.py`), and most rows need nothing. Look for

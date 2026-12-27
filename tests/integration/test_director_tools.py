@@ -229,6 +229,13 @@ class FinishedMixes(Job):
         self.assertIn("mix: 1 differ, 1 only heard right by themselves", text)
         self.assertIn("Open it.", self.shown(everything=True))
 
+    def test_a_rude_word_heard_only_in_the_mix_is_marked(self):
+        self.save_mix("A parcel.", "Three hundred of them.", "", crops={2: "Open shit."})
+        text = self.shown()
+        self.assertIn(f"* {self.name} L02", text)
+        self.assertIn("alone: Open shit.  [rude word: 'shit']", text)
+        self.assertNotIn("L01", text)
+
     def test_never_shows_an_old_hearing_as_current(self):
         self.assertIn("mix not heard", self.shown())
         self.save_mix("A parcel.", "Three hundred of them.", "Open it.")

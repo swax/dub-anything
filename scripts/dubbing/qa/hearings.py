@@ -19,6 +19,7 @@ import subprocess
 from dubbing import core
 from dubbing.fileops import take_fingerprint
 from dubbing.languages import LANGUAGES
+from dubbing.languages.latin import RUDE_WORD
 from dubbing.qa import mix_review
 from dubbing.qa import mix as qa
 from dubbing.casting.voicecast import line_id, load_voices
@@ -100,23 +101,29 @@ def review(name, levels=False):
             if row["mix_differs"] and "crop" in mix:
                 row["alone"] = mix["crop"]  # its window heard by itself
                 row["mix_differs"] = qa.differs(compare, line["text"], mix["crop"])
+            # The mix can turn a name into a rude word that the take alone didn't have.
+            notes = [n for text in (mix["got"], mix.get("crop", "")) for n in compare(line["text"], text)[0]]
+            row["mix_flags"] = sorted({n for n in notes if n.startswith(RUDE_WORD)})
         rows.append(row)
     return rows, no_mix, typical
 
 
 def show(name, rows, no_mix, typical=None, everything=False):
     for row in rows:
-        differs = row.get("take_differs") or row.get("mix_differs") or row["level"]
+        rude = row.get("mix_flags", [])
+        differs = row.get("take_differs") or row.get("mix_differs") or rude or row["level"]
         if not (differs or everything):
             continue
-        print(f"{'*' if row.get('flags') else ' '} {name} L{row['line']:02d} {row['start']:7.2f}  {row['text']}")
+        print(
+            f"{'*' if row.get('flags') or rude else ' '} {name} L{row['line']:02d} {row['start']:7.2f}  {row['text']}"
+        )
         if row.get("take_note"):
             print(f"{'':12s}({row['take_note']})")
         if row.get("take_differs"):
             print(f"{'':12s}take: {row['take']}{'  [' + '; '.join(row['flags']) + ']' if row['flags'] else ''}")
-        if row.get("mix_differs"):
+        if row.get("mix_differs") or rude:
             alone = f"  alone: {row['alone'] or '(nothing)'}" if "alone" in row else ""
-            print(f"{'':12s}mix:  {row['mix'] or '(nothing)'}{alone}")
+            print(f"{'':12s}mix:  {row['mix'] or '(nothing)'}{alone}{'  [' + '; '.join(rude) + ']' if rude else ''}")
         if row["level"]:
             print(f"{'':12s}level: {row['level']}")
     if not rows:

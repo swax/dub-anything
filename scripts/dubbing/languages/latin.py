@@ -6,6 +6,7 @@ import re
 import unicodedata
 
 MATCH = 0.85  # a take's words against its line's, below which QA flags it
+RUDE_WORD = "rude word"  # how the note begins on one the line doesn't have
 
 
 def word_units(text):
@@ -100,5 +101,5 @@ def compare_words(want, got, split, readings, negations, is_number, homophones=N
         notes.append(f"number differs: '{' '.join(nums(want_w))}' -> '{' '.join(nums(got_w))}'")
     # One vowel can turn a harmless word into a rude one, and the rest of the line still matches.
     if slips := [w for w in got_w if w in rude and w not in want_w]:
-        notes.append(f"rude word: '{' '.join(slips)}'")
+        notes.append(f"{RUDE_WORD}: '{' '.join(slips)}'")
     return notes, ratio
