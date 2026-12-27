@@ -26,7 +26,7 @@ small one, which reads Chinese, kana and Latin letters, or PP-OCRv5's Korean or 
    its last ♪ (under the credits, say): find its end by ear or VAD.
 
 --open reads a film's own subtitles instead: the translation of speech in a
-third language (Finnish in a film set in Finland), drawn as white text with a
+third language (locals in a film set abroad), drawn as white text with a
 dark outline over the bottom of the picture, without a box. Only that band is
 read, 2 frames a second.
 

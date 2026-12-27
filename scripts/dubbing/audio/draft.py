@@ -20,7 +20,7 @@ Usage: scripts/audio.py draft <name> [<name> ...] [--cast key,key,...] [--recast
    by Whisper's language detection and re-transcribed in that language (forced
    to the source language, Whisper silently *translates* it). Such lines are
    tagged [English]: keep the original, caption it. So is speech in a third
-   language (Finnish in a film set in Finland). Either counts only when Whisper
+   language (locals in a film set abroad). Either counts only when Whisper
    is also surer of the phrase in that language than in the source language;
    a phrase detected as the target language that fails this keeps its source
    transcript, tagged [English?] with the English reading, to re-listen.

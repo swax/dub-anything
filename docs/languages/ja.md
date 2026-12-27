@@ -51,7 +51,7 @@ Check retained speech in the rendered video's soundtrack. A dub-only stem
 contains silence in those original-speech ranges.
 
 A place name's kanji can have several readings, and Whisper writes the sound
-with whatever kanji it knows (a town written 美寄 came back as 日和, "hiyori").
+with whatever kanji it knows (one town came back as 日和, "hiyori").
 Before the name goes into the English, look for the picture's own reading: a
 station nameboard or a sign with romaji or kana (the candidates from `media.py signs` list
 the OCR text, so search them for the kanji and the Latin letters). In one film

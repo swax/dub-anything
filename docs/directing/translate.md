@@ -171,7 +171,7 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
 - **Keep a third language too.** Speech in neither Japanese nor English (the
   locals in a film set abroad) stays in the original audio with English
   captions, as an English-language film would subtitle it. `audio.py draft` tags it
-  with its language (`[Finnish]`); `scripts/audio.py words ... --lang fi` re-listens.
+  with its language (`[German]`); `scripts/audio.py words ... --lang de` re-listens.
   A Japanese character speaking that language keeps their own voice there too.
 - **Voice-over can be freer.** A narrator isn't on screen, so merge clipped
   narration fragments into full sentences. Short sentence fragments can be

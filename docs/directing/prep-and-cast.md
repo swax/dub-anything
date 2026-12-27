@@ -112,7 +112,7 @@ leaves the other as it was.
 - speech already in English, found by Whisper's language detection and
   transcribed in English. Forced to Japanese, Whisper silently *translates*
   English speech, so without this a scene in English reads like Japanese
-  dialogue. Speech in a third language (Finnish in a film set in Finland) is
+  dialogue. Speech in a third language (locals in a film set abroad) is
   found the same way and transcribed in that language, when Whisper is also
   surer of it there than in Japanese;
 - long hallucinations re-transcribed. A stock phrase ("ご視聴ありがとうございました")
