@@ -44,7 +44,7 @@
   doing: about 35 seconds a minute of film on 13 cores, two frames a second.
   Its log is `bulk/logs/signs.log`. Translate a part's signs as soon as its
   `signs.json` is there. To have one part's now, run `media.py signs <part>`
-  yourself ([environment](../setup/environments.md#run-a-tool-by-hand)): the
+  yourself: the
   runner's scan skips what is already read. Several scans at once can use up the
   container's CPU quota, which also stalls the renders and checks, and `nice` doesn't
   prevent it. Start each with `taskset -c` on cores of its own, leaving three or

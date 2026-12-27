@@ -37,6 +37,8 @@ OCR_RUNTIME = "onnxruntime" if sys.platform == "darwin" or ROCM_TORCH else "onnx
 OCR = UV + ["--python", "3.12", "--with", "rapidocr", "--with"]
 SUBS = OCR + [OCR_RUNTIME, "python", "scripts/media.py", "subs"]
 SIGNS = OCR + ["onnxruntime", "python", "scripts/media.py", "signs"]  # on the CPU: renders keep the GPU
+# The tools whose libraries aren't in VoiceStudio's Python. dubbing.cli starts them there when run by hand.
+OWN = {"audio.separate": SEPARATE, "audio.second": SECOND, "subtitles.subs": SUBS, "subtitles.signs": SIGNS}
 ENV = {**backend.full_env(), "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
 GPU_FULL = re.compile(r"out of memory|Generation failed", re.I)  # the backend's cache filled the card
 BACKEND_RESTART = [PY, "scripts/backend.py", "restart"]

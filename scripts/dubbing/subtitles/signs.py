@@ -1,11 +1,11 @@
 """On-screen text: find the signs, labels and title cards in a clip's picture.
 
-Usage: scripts/media.py signs <clip> [--fps 2] [--from T0] [--to T1]   (the environment for signs, see docs/setup/environments.md)
+Usage: scripts/media.py signs <clip> [--fps 2] [--from T0] [--to T1]
        scripts/media.py signs <slug>   (every part of a job that hasn't been read yet)
        scripts/media.py signs <clip> --video <part.mp4> --source ja --target en   (a video without a job or audio prep)
        scripts/media.py signs <clip> --preview [SIGN ...]
        scripts/media.py signs <clip> --none "<reason>"
-       scripts/media.py signs <clip> --set <signs.json>   (VoiceStudio's Python will do: the picture isn't read)
+       scripts/media.py signs <clip> --set <signs.json>   (the picture isn't read)
 
 Candidates for the director to translate into a part's "signs" (see
 docs/directing/translate.md, "Translate the text in the picture"). Most text in a picture is clutter; the director

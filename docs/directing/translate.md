@@ -198,8 +198,7 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
   labels of a diagram the narration explains, a letter or a screen a character
   reads, a page put up to be read with the pause button. Leave the clutter: shop
   signs in passing, posters, number plates, the channel's logo.
-  `scripts/media.py signs <part>` (its [own environment](../setup/environments.md#run-a-tool-by-hand),
-  on the CPU) lists candidates in `signs.json` with times and boxes, draws a sheet
+  `scripts/media.py signs <part>` (on the CPU) lists candidates in `signs.json` with times and boxes, draws a sheet
   for each (`<part>/signs/NN.jpg`) and a thumbnail of every shot
   (`shots-N.jpg`). Read the sheets, not the OCR: it misreads stylised writing
   and misses vertical brush lettering, handwriting and arched labels altogether,

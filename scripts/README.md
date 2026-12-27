@@ -45,7 +45,9 @@ without its extension. For example, the former `draft` tool is now
 Add a tool to the relevant workflow launcher's `COMMANDS` table. Give it a
 short help summary and a module with a `main()` function in the
 [dubbing package](dubbing/). The [dispatcher](dubbing/cli.py) imports only
-the selected tool so its dependencies stay in its own environment.
+the selected tool so its dependencies stay in its own environment. A tool whose
+libraries VoiceStudio's Python lacks gets its command in `OWN`
+([job_tools.py](dubbing/jobs/job_tools.py)), and the dispatcher starts it there.
 Update the [command reference](../docs/reference/commands.md) and the tests.
 
 The [job](dubbing/jobs/cli.py) and [rendering](dubbing/rendering/cli.py)

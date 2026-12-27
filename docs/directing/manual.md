@@ -66,4 +66,4 @@ Copy-Item -LiteralPath videos\video.mkv -Destination work\video\source\video.mkv
 & $py scripts\media.py deliver work\video\source\video.mkv actor=videos\video-parts\dubbed\video.dubbed.mp4 --director-model manual --voice-models omnivoice
 ```
 
-Use each tool’s [own environment](../setup/environments.md) for separation, OCR and second opinions.
+Separation, OCR and second opinions start themselves in [their own environments](../setup/environments.md).

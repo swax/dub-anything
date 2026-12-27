@@ -42,20 +42,13 @@ environment. Record a custom interpreter in the machine or job notes.
 
 ## Run a tool by hand
 
-- Tools in their own environments (`scripts/dub_anything.py run` starts them itself):
-  - `audio.py separate`:
-    macOS: `uv run --no-project --python 3.11 --with torch --with audio-separator --with onnxruntime python scripts/audio.py separate <clip> ...`
-    Windows and Linux: `uv run --no-project --python 3.11 --index https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match --with torch==2.8.0 --with audio-separator --with onnxruntime python scripts/audio.py separate <clip> ...`
-    Windows with an AMD GPU: the same with VoiceStudio's ROCm torch in place of the
-    CUDA index and torch (`scripts/backend.py gpu` prints the arguments; `dub_anything.py` uses them itself)
-  - `audio.py second`: `uv run --no-project --python 3.12 --with sherpa-onnx --with soundfile --with scipy --with pykakasi --with huggingface_hub python scripts/audio.py second <clip> ...`
-  - `media.py subs` (burned-in captions):
-    macOS: `uv run --no-project --python 3.12 --with rapidocr --with onnxruntime python scripts/media.py subs <clip>`
-    Windows and Linux: `uv run --no-project --python 3.12 --with rapidocr --with "onnxruntime-gpu[cuda,cudnn]==1.23.2" python scripts/media.py subs <clip>`
-    (with an AMD GPU, `--with onnxruntime`: the OCR runs on the CPU)
-  - `media.py signs` (text in the picture to translate) on any machine:
-    `uv run --no-project --python 3.12 --with rapidocr --with onnxruntime python scripts/media.py signs <clip>`
-    (a job's slug in place of the clip reads all of its parts that haven't been read yet)
-  - `audio.py convert` (the `"american"` voice), which `scripts/dub.py generate` starts
-    itself: it needs uv on PATH and a Chatterbox clone in `vendor/chatterbox`
-    (see [models](models.md)).
+Run every tool with VoiceStudio's Python. `audio.py separate`, `audio.py second`,
+`media.py subs` and `media.py signs` start themselves again in their own environment
+when that Python lacks a library they need. They need uv on PATH, and uv downloads the
+libraries the first time. The commands behind them are in
+`scripts/dubbing/jobs/job_tools.py`: on Windows and Linux with CUDA's PyTorch, on Windows with an AMD GPU
+with VoiceStudio's ROCm torch (`scripts/backend.py gpu` prints the arguments), on macOS with PyPI's.
+
+`audio.py convert` (the `"american"` voice), which `scripts/dub.py generate` starts
+itself, needs uv on PATH and a Chatterbox clone in `vendor/chatterbox`
+(see [models](models.md)).

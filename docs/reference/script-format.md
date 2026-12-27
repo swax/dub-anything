@@ -223,8 +223,7 @@ translated>"`. It writes the same `signs.json` a scan would, with no candidates
 and the reason, so the runner skips the scan and delivery doesn't
 wait for it. Look at frames across the whole part first: a title card or a
 next-episode notice can sit between two commercials.
-An unprepped part can be scanned with `scripts/media.py signs <part>` in
-[its environment](../setup/environments.md#run-a-tool-by-hand); it needs no voice
+An unprepped part can be scanned with `scripts/media.py signs <part>`: it needs no voice
 job or audio preparation (a video outside a job also needs `--video <part.mp4>
 --source ja --target en`). The scan saves its
 video and language metadata for later previews and assembly. Put translations

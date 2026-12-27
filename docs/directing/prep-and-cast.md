@@ -94,8 +94,7 @@ is different from a timestamp past the video's end.
 
 Residual music in the vocals can affect clones, transcripts, register
 measurements and level matching. To compare another separator model, run
-`scripts/audio.py separate episode-01 --model <model>` (its own environment; see
-[tool environments](../setup/environments.md)) before drafting and building voices. Parts prepped before prep
+`scripts/audio.py separate episode-01 --model <model>` before drafting and building voices. Parts prepped before prep
 separated them may still have VoiceStudio's htdemucs stems; `--restore` puts
 those back. Changing stems under approved takes also changes their background
 and level measurements. An American-voice copy shares its part's stems by hard
@@ -144,7 +143,7 @@ confidence alone does not prove that a transcription is right.
 flags lines where both disagree with Whisper (for English speech, Parakeet and
 SenseVoice; for Spanish and French, Parakeet v3 and Canary; for Korean, k2's Korean Zipformer
 and SenseVoice; for Chinese, Zipformer CTC and SenseVoice). Re-listen with `audio.py words`
-and decide from context. It needs its own environment (see [tool environments](../setup/environments.md)).
+and decide from context.
 
 Some recordings have the broadcaster's closed captions burned into the
 picture. They are the best transcript there is: the exact words, the names

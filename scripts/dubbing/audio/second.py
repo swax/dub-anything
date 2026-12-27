@@ -1,9 +1,7 @@
 """Second opinions on a clip's transcript from two other recognisers, to catch Whisper's mishearings.
 
-Usage (needs sherpa-onnx, so run it in its own env):
-  uv run --no-project --python 3.12 --with sherpa-onnx --with soundfile --with scipy
-      --with pykakasi --with huggingface_hub python scripts/audio.py second <clip> [<clip> ...] [--script] [--all]
-  ... scripts/audio.py second <clip> <t0>:<t1> [<t0>:<t1> ...] [<clip> <t0>:<t1> ...]
+Usage: scripts/audio.py second <clip> [<clip> ...] [--script] [--all]
+       scripts/audio.py second <clip> <t0>:<t1> [<t0>:<t1> ...] [<clip> <t0>:<t1> ...]
                                                               any stretches of the clip before them
 It runs on the CPU, so it can run beside GPU work (drafting, rendering).
 
@@ -45,6 +43,7 @@ FLAG = 0.3
 
 def recognisers(lang):
     """The two recognisers the language names (its SECOND_OPINIONS), by name."""
+    LANGUAGES[lang].units("")  # a library the comparison lacks shows before the models load
     return {kind: recogniser(kind, repo, lang) for kind, repo in LANGUAGES[lang].SECOND_OPINIONS.items()}
 
 

@@ -3,6 +3,7 @@
 import ast
 import contextlib
 import io
+import os
 import runpy
 import subprocess
 import sys
@@ -103,6 +104,36 @@ class PackageLayoutTests(unittest.TestCase):
                 runpy.run_path(str(SCRIPTS / "qa.py"), run_name="__main__")
             self.assertEqual(stopped.exception.code, 2)
             load.assert_not_called()
+
+    def test_a_tool_that_lacks_a_library_runs_again_in_its_own_environment(self):
+        def run(script, name, **environment):
+            with (
+                patch.object(sys, "argv", [f"scripts/{script}", name, "sample-01", "--preview", "2"]),
+                patch.object(cli, "import_module") as load,
+                patch.object(cli.subprocess, "run") as start,
+                patch.dict(os.environ, environment),
+            ):
+                load.return_value.main.side_effect = ModuleNotFoundError("No module named 'rapidocr'")
+                start.return_value.returncode = 3
+                try:
+                    runpy.run_path(str(SCRIPTS / script), run_name="__main__")
+                except (SystemExit, ModuleNotFoundError) as stopped:
+                    return stopped, start
+
+        for command in (job_tools.SEPARATE, job_tools.SECOND, job_tools.SUBS, job_tools.SIGNS):
+            script, name = command[-2].removeprefix("scripts/"), command[-1]
+            again = [*command[:-2], str(SCRIPTS / script), name, "sample-01", "--preview", "2"]
+            with self.subTest(name):
+                stopped, start = run(script, name)
+                self.assertEqual(stopped.code, 3)
+                self.assertEqual(start.call_args.args[0], again)
+                self.assertIn(cli.OWN, start.call_args.kwargs["env"])
+                stopped, start = run(script, name, **{cli.OWN: "1"})  # missing there too: a mistake to see
+                self.assertIsInstance(stopped, ModuleNotFoundError)
+                start.assert_not_called()
+        stopped, start = run("qa.py", "fit")
+        self.assertIsInstance(stopped, ModuleNotFoundError)
+        start.assert_not_called()
 
     def test_isolated_runner_commands_pass_workflow_and_action_separately(self):
         self.assertEqual(job_tools.SECOND[-3:], ["python", "scripts/audio.py", "second"])
