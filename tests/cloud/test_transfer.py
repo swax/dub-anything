@@ -68,6 +68,38 @@ class PieceTests(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("sh") and shutil.which("sha256sum"), "needs sh and coreutils")
+class PathTests(unittest.TestCase):
+    """Git Bash rewrites a path on the box before a Windows program gets it."""
+
+    def typed(self, path, platform="win32", shell="MINGW64", root="C:/Program Files/Git/\n"):
+        asked = subprocess.CompletedProcess([], 0, root)
+        with (
+            patch.object(transfer.sys, "platform", platform),
+            patch.dict(os.environ, {"MSYSTEM": shell}),
+            patch.object(transfer.subprocess, "run", return_value=asked),
+        ):
+            return transfer.as_typed(path)
+
+    def test_git_bash_gets_its_folder_taken_off_again(self):
+        self.assertEqual(self.typed("C:/Program Files/Git/workspace/a film.mp4"), "/workspace/a film.mp4")
+        self.assertEqual(self.typed("c:/program files/git/workspace/x"), "/workspace/x")
+
+    def test_other_paths_stay(self):
+        for path in ("/workspace/x", "C:/films/x.mp4", "workspace/x"):
+            self.assertEqual(self.typed(path), path)
+        rewritten = "C:/Program Files/Git/workspace/x"
+        self.assertEqual(self.typed(rewritten, shell=""), rewritten)
+        self.assertEqual(self.typed(rewritten, platform="linux"), rewritten)
+
+    def test_without_cygpath_the_path_stays(self):
+        with (
+            patch.object(transfer.sys, "platform", "win32"),
+            patch.dict(os.environ, {"MSYSTEM": "MINGW64"}),
+            patch.object(transfer.subprocess, "run", side_effect=FileNotFoundError),
+        ):
+            self.assertEqual(transfer.as_typed("C:/Program Files/Git/x"), "C:/Program Files/Git/x")
+
+
 class TransferTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

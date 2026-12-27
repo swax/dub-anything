@@ -223,6 +223,18 @@ def get(box, remote, local, streams=6):
     return whole
 
 
+def as_typed(path):
+    """A path on the box as it was typed. Git Bash puts its own folder before one that starts with /
+    when it runs a Windows program: C:/Program Files/Git/workspace/film.mp4 for /workspace/film.mp4."""
+    if sys.platform != "win32" or not os.environ.get("MSYSTEM"):
+        return path
+    try:
+        root = subprocess.run(["cygpath", "-m", "/"], capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return path
+    return path[len(root) - 1 :] if root.endswith("/") and path.lower().startswith(root.lower()) else path
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("direction", choices=("send", "get"))
@@ -235,7 +247,9 @@ def main():
     args = ap.parse_args()
     if args.streams < 1:
         ap.error("--streams must be at least 1")
-    if not (args.destination if args.direction == "send" else args.source).startswith("/"):
+    there = "destination" if args.direction == "send" else "source"
+    setattr(args, there, as_typed(getattr(args, there)))
+    if not getattr(args, there).startswith("/"):
         ap.error("give the path on the box in full, from /")
     began = time.monotonic()
     box = Box(args.config, args.host, args.relay)
