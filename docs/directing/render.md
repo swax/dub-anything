@@ -190,7 +190,8 @@ finish it. If another line's automatic pace change is rejected, that unrelated
 line may keep its fitting published pace while the requested word re-roll
 stays due on the next pass. This preserves the good take without silently
 cancelling the requested repair. A re-roll that itself runs past its room is
-rolled up to twice more before the part stops.
+rolled up to twice more, at the pace its measured length calls for, before the
+part stops.
 `"predict_speed": true` in the `render` block (or `--predict-speed`) renders
 each new line at the speed predicted by `qa.py fit` instead of at
 natural pace first. A prediction can speed up a new take, but slowing waits

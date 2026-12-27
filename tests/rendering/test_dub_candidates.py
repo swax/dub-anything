@@ -254,10 +254,9 @@ class IncrementalRenderTests(unittest.TestCase):
         self.assertFalse(any("seed" in s for s in core.load_json(self.work / "rendered.json").values()))
         self.assertFalse((self.work / "shorttakes" / "active-generation.json").exists())
 
-    def overflow(self, *args):
-        raise client.BackendTaskError(
-            "task", {"type": "error", "segment": 0, "segment_id": "L0", "error_code": "dub_timing_overflow"}
-        )
+    def overflow(self, *args, **measured):
+        event = {"type": "error", "segment": 0, "segment_id": "L0", "error_code": "dub_timing_overflow", **measured}
+        raise client.BackendTaskError("task", event)
 
     def test_a_silenced_start_is_mixed_again_and_an_unselected_take_is_left_alone(self):
         with patch.object(lengths, "quiet_start", side_effect=[0.4, 0]) as quiet:
@@ -379,6 +378,32 @@ class IncrementalRenderTests(unittest.TestCase):
         self.assertEqual((self.root / "L2.wav").read_bytes(), kept)
         self.assertFalse((self.work / "reroll.json").exists())
 
+    def fresh_take(self, speech, room, tries=1):
+        """The speeds asked of a re-roll of L0 that the backend measures at `speech`
+        seconds, `tries` times."""
+        self.write("reroll.json", [{"id": "L0"}])
+
+        def wait(*args):
+            if len(self.requests) <= tries:
+                self.overflow(speech_s=speech, room_s=room)
+            sf.write(self.root / "L0.wav", np.full(8000, 0.2), 16000)
+            return {"type": "done"}
+
+        self.run_generate(self.args(), wait=wait, fill=True, spans=[(0, 0.5), (0, 0.5)])
+        return [r["segments"][0].get("speed") for r in self.requests[: tries + 1]]
+
+    def test_a_fresh_take_a_little_too_long_is_asked_for_faster(self):
+        self.assertEqual(self.fresh_take(1.12, 1.1), [None, 1.18])
+        rendered = json.loads((self.work / "rendered.json").read_text(encoding="utf-8"))
+        self.assertEqual(rendered["L0"]["speed"], 1.18)
+
+    def test_a_fresh_take_far_too_long_or_at_the_director_s_pace_keeps_it(self):
+        self.assertEqual(self.fresh_take(2.0, 1.1), [None, None])
+        self.requests.clear()
+        self.lines[0]["speed"] = 1.05
+        self.write("script.json", {"lines": self.lines})
+        self.assertEqual(self.fresh_take(1.12, 1.1), [1.05, 1.05])
+
     def first_render(self, speech, room, tries=1):
         """A first render whose L0 the backend measures at `speech` seconds, `tries` times."""
         for lid in ("L0", "L2"):
@@ -387,17 +412,7 @@ class IncrementalRenderTests(unittest.TestCase):
 
         def wait(*args):
             if len(self.requests) <= tries:
-                raise client.BackendTaskError(
-                    "task",
-                    {
-                        "type": "error",
-                        "segment": 0,
-                        "segment_id": "L0",
-                        "error_code": "dub_timing_overflow",
-                        "speech_s": speech,
-                        "room_s": room,
-                    },
-                )
+                self.overflow(speech_s=speech, room_s=room)
             for lid in self.requests[-1]["regen_only"]:
                 sf.write(self.root / (lid + ".wav"), np.full(8000, 0.2), 16000)
             return {"type": "done"}

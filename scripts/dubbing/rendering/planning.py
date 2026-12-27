@@ -132,6 +132,7 @@ class RenderPlan:
         self.fitting_paces = {}  # rejected automatic adjustments can reuse a validated published pace
         self.first_paces = {}  # first takes the backend measured too long, and the speed that should fit them
         self.first_tries = Counter()  # and how often each has been asked for again
+        self.fresh_paces = {}  # the same speeds for the fresh takes QA asked for
         self.spans = actor_spans(job_id, self.lines) if mode["fill"] else None
         self.ends = [span and span[1] for span in self.spans] if self.spans else None
         for line in self.lines:
@@ -334,8 +335,10 @@ class RenderPlan:
                 guard = guard_speed(length, room(self.lines, k, self.args.overflow, total), quiet=quiet)
                 if guard and guard > (speed or 1.0):
                     speed = guard
-            if not measured and self.first_paces.get(i, 0) > (speed or 1.0):
-                speed = self.first_paces[i]
+            fresh = self.pending_rerolls and i in self.reroll
+            refit = self.fresh_paces.get(i) if fresh else None if measured else self.first_paces.get(i)
+            if refit and refit > (speed or 1.0):
+                speed = refit
             if speed and abs(speed - 1) >= 0.01:
                 seg["speed"] = settings[i]["speed"] = round(speed, 2)
 

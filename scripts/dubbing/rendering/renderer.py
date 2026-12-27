@@ -238,8 +238,8 @@ class PartRender(planning.RenderPlan):
         to take that fill's slowing can overshoot on a different line in every pass.)
         A fresh take QA asked for that runs past its room is rolled again, up to
         FRESH_ROLLS times, before the part stops for the director. So is a first take
-        that does, at the pace its measured length calls for: one line a few
-        hundredths too long would otherwise throw away every take of the part.
+        that does: one line a few hundredths too long would otherwise throw away every
+        take of the part. Both are asked for at the pace their measured length calls for.
         Returns the last result (None: a line doesn't fit), the last plan's ids,
         whether anything was synthesized, whether the last rejected re-timing fell
         back to the pace already published, and where the backend's check stopped."""
@@ -282,7 +282,11 @@ class PartRender(planning.RenderPlan):
                 recovered_adjustment = self._keep_published_pace(e, ids, settings)
                 if rolls < FRESH_ROLLS and self._fresh_take_rejected(e, ids):
                     roll_again, rolls = True, rolls + 1
-                    print(f"  L{e.event['segment']:02d}: the fresh take ran past its room; rolling it again")
+                    pace = self._fresh_take_pace(e, ids, settings)
+                    print(
+                        f"  L{e.event['segment']:02d}: the fresh take ran past its room; rolling it again"
+                        + (f" at {pace:g}" if pace else "")
+                    )
                 elif pace := self._first_take_pace(e, ids, settings):
                     roll_again = True
                     print(f"  L{e.event['segment']:02d}: the take ran past its room; asking for another at {pace:g}")
@@ -363,6 +367,18 @@ class PartRender(planning.RenderPlan):
         """Whether the rejected line is one QA queued for a fresh take. Takes of one
         line differ by a few tenths of a second, so the next roll may well fit."""
         return self.only is None and self.pending_rerolls and self._rejected_line(e, ids) in self.reroll
+
+    def _fresh_take_pace(self, e, ids, settings):
+        """The speed to ask of the next roll of a fresh take the backend measured too
+        long, so that it isn't left to luck; None (the pace stays) when the director
+        set it, or no speed fill allows would bring the line near."""
+        lid = self._rejected_line(e, ids)
+        if not self.mode["fill"] or self.american or "speed" in self.lines[e.event["segment"]]:
+            return None
+        pace = pacing.refit_pace(e.event.get("speech_s"), e.event.get("room_s"), settings[lid].get("speed", 1.0))
+        if pace is not None:
+            self.fresh_paces[lid] = pace
+        return pace
 
     def _first_take_pace(self, e, ids, settings):
         """The speed to ask of a line whose first take the backend measured too long,
