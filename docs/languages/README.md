@@ -51,7 +51,7 @@ pykakasi through `kana.py`).
 | `OCR` | The recogniser that reads captions and signs in the language: RapidOCR's `(OCRVersion, LangRec, ModelType)`, `("PPOCRV6", "CH", "SMALL")` for Chinese, Japanese, English and Spanish, `("PPOCRV5", "LATIN", "MOBILE")` for French, `("PPOCRV5", "KOREAN", "MOBILE")` for Korean | `media.py subs`, `media.py signs` |
 | `VOICES` | The render voices a dub into the language can have: `("actor",)`, plus `"american"` for English | `dub_anything.py new`, `dub.py` |
 | `JOIN` | What joins Whisper's segments of a take: `" "`, or `""` for a language written without spaces | `qa.py lines` |
-| `compare(want, got)` | QA's check of a take's transcript against its line: `(notes, similarity)`, one note per problem (`match 0.71`, `negation differs`, `number differs: ...`), none when it passes | `qa.py lines` |
+| `compare(want, got)` | QA's check of a take's transcript against its line: `(notes, similarity)`, one note per problem (`match 0.71`, `negation differs`, `number differs: ...`, `rude word: 'x'` for one the take says and its line doesn't), none when it passes | `qa.py lines` |
 | `TITLES` | Track names in the language: `dub` and `subs` per voice, `signs`, `subtitles` (a subtitle job's translation), `transcript` and `original` | `media.py assemble`, `media.py deliver` |
 | `FONT` | A subtitle font that has the language's letters | `ass.py` |
 | `subtitle(text)` | A subtitle cue's text, broken in two when it runs past a line: at the space nearest the middle, or by hand where there are no spaces | `media.py assemble`, `media.py signs`, `reading.py` |

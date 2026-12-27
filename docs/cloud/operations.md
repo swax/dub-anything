@@ -110,9 +110,11 @@
 
 ## Deliver and tear down
 
-1. Before the box goes, run the checks that need its audio: `qa.py hearings` with
-   `--levels` and `audio.py edges --outside` over the film's parts
-   ([QA](../directing/qa.md#read-the-hearings-beside-the-script)).
+1. Before the box goes, run the checks that need its audio or its scans: `qa.py
+   hearings` with `--levels` and `audio.py edges --outside` over the film's parts
+   ([QA](../directing/qa.md#read-the-hearings-beside-the-script)), and `media.py
+   signs <slug> --left` for large text without a sign
+   ([Translate](../directing/translate.md)).
 2. `scripts/cloud.py home <slug> "<library input>" -F <config>`, with the file on
    your machine that the job was made from. It
    - checks the input against the hash recorded at intake (`original_sha256`), and
