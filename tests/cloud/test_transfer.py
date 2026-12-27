@@ -8,6 +8,7 @@ import hashlib
 import io
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -41,6 +42,22 @@ class PieceTests(unittest.TestCase):
         box = transfer.Box("config", "box", "relay")
         self.assertEqual([box.command("x", n)[3] for n in range(4)], ["box", "box", "relay", "box"])
         self.assertEqual(transfer.Box("config").command("x", 2)[3], "box")
+
+    def test_a_host_that_stops_answering_is_left_for_the_relay(self):
+        box = transfer.Box("config", "box", "relay")
+        asked = []
+
+        def ssh(command, **_):
+            asked.append(command[3])
+            return subprocess.CompletedProcess(command, 255 if command[3] == "box" else 0, b"none\n", b"timed out")
+
+        with patch.object(transfer.subprocess, "run", side_effect=ssh), patch.object(transfer.time, "sleep"):
+            self.assertIsNone(transfer.sha_there(box, "/film.mkv"))
+            self.assertEqual(transfer.answer(box, "true", "a script").returncode, 0)
+            self.assertEqual(asked, ["box", "relay", "relay"])
+            box = transfer.Box("config", "box")  # nothing to turn to
+            with self.assertRaisesRegex(transfer.TransferError, "6 times: timed out"):
+                transfer.answer(box, "true", "a script")
 
     def test_gives_up_with_the_last_reason(self):
         def step(attempt):
@@ -93,6 +110,21 @@ class TransferTests(unittest.TestCase):
         # Each piece's hash is asked for; only the damaged and the missing one are read again.
         reads = [s for s in self.box.scripts if s.startswith("dd ") and "sha256sum" not in s]
         self.assertEqual(len(reads), 2)
+
+    def test_a_join_that_finished_after_its_connection_dropped_counts(self):
+        run, dropped = self.box.run, []
+
+        def drops_once(script, attempt=0, check=False, **kw):
+            done = run(script, attempt, check, **kw)
+            if ".joining" in script and not dropped:
+                dropped.append(script)
+                done.returncode = transfer.NO_ANSWER
+            return done
+
+        with patch.object(self.box, "run", side_effect=drops_once):
+            self.assertEqual(transfer.send(self.box, self.source, self.target.as_posix(), 2), self.sha)
+        self.assertEqual(len(dropped), 1)
+        self.assert_done()
 
     def test_send_resumes(self):
         folder = self.target.with_name(self.target.name + ".pieces")

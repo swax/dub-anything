@@ -11,7 +11,8 @@ name. Run it again after a failure: pieces that arrived are kept (in
 never replaced: the same file counts as done, another one is an error.
 
 --host names the host in the config (box). --relay names another host entry for the
-same box, such as Vast's relay, to use for every third try of a piece.
+same box, such as Vast's relay: every third try of a piece uses it, and when --host stops
+answering, everything after that goes to it first.
 Runs with any Python 3.11 or later; the box needs only a shell and coreutils.
 """
 
@@ -30,6 +31,7 @@ from dubbing.fileops import file_sha256 as local_sha
 PIECE = 48 << 20
 TRIES = 6
 BLOCK = 1 << 20
+NO_ANSWER = 255  # ssh's own exit code: the connection failed, not the command
 
 
 class TransferError(Exception):
@@ -49,7 +51,11 @@ class Box:
         kw.setdefault("stderr", subprocess.PIPE)
         if "input" not in kw and "stdin" not in kw:
             kw["stdin"] = subprocess.DEVNULL
-        done = subprocess.run(self.command(script, attempt), **kw)
+        command = self.command(script, attempt)
+        done = subprocess.run(command, **kw)
+        # Of several streams that lose this host together, only the first changes over.
+        if done.returncode == NO_ANSWER and self.relay and command[3] == self.host:
+            self.host, self.relay = self.relay, self.host
         if check and done.returncode:
             raise TransferError(done.stderr.decode(errors="replace").strip() or f"ssh exit {done.returncode}")
         return done
@@ -99,17 +105,35 @@ def tries(step, label):
     raise TransferError(f"{label} failed {TRIES} times: {error}")
 
 
+def sha_there(box, remote):
+    """The file's SHA-256 on the box (None: no such file), asked again while the connection fails."""
+    return tries(lambda attempt: (box.sha(remote, attempt),), f"asking for {remote}")[0]
+
+
+def answer(box, script, label):
+    """A script's result, run again while the connection fails."""
+
+    def step(attempt):
+        done = box.run(script, attempt)
+        if done.returncode == NO_ANSWER:
+            raise TransferError(done.stderr.decode(errors="replace").strip() or "the connection failed")
+        return done
+
+    return tries(step, label)
+
+
 def send(box, local, remote, streams=6):
     local = Path(local)
     whole = local_sha(local)
-    there = box.sha(remote)
+    there = sha_there(box, remote)
     if there == whole:
         print(f"already there: {remote}")
         return whole
     if there:
         raise TransferError(f"{remote} is another file: remove it or choose another name")
     folder = shlex.quote(f"{remote}.pieces")
-    box.run(f"mkdir -p {folder}", check=True)
+    if (made := answer(box, f"mkdir -p {folder}", "making its folder")).returncode:
+        raise TransferError(made.stderr.decode(errors="replace").strip())
 
     def one(i, start, length):
         piece = f"{remote}.pieces/{i:05d}"
@@ -131,18 +155,21 @@ def send(box, local, remote, streams=6):
     # Name each piece: a longer file sent here before may have left more of them.
     names = " ".join(f"{folder}/{i:05d}" for i, _, _ in todo)
     joined, final = shlex.quote(f"{remote}.joining"), shlex.quote(remote)
-    done = box.run(
-        f"cat {names} > {joined} && echo {shlex.quote(whole + '  ' + remote + '.joining')} | sha256sum -c - > /dev/null "
-        f"&& [ ! -e {final} ] && mv {joined} {final} && rm -r {folder}"
+    done = answer(
+        box,
+        f"[ -d {folder} ] && cat {names} > {joined} && echo {shlex.quote(whole + '  ' + remote + '.joining')} | sha256sum -c - > /dev/null "
+        f"&& [ ! -e {final} ] && mv {joined} {final} && rm -r {folder}",
+        "joining the pieces",
     )
-    if done.returncode:
+    # A join whose connection dropped may have finished there: the next try finds no pieces.
+    if done.returncode and sha_there(box, remote) != whole:
         raise TransferError(f"could not join the pieces: {done.stderr.decode(errors='replace').strip()}")
     return whole
 
 
 def get(box, remote, local, streams=6):
     local = Path(local)
-    whole = box.sha(remote)
+    whole = sha_there(box, remote)
     if whole is None:
         raise TransferError(f"no file {remote} on the box")
     if local.exists():
@@ -150,7 +177,7 @@ def get(box, remote, local, streams=6):
             print(f"already here: {local}")
             return whole
         raise TransferError(f"{local} is another file: remove it or choose another name")
-    size = int(box.run(f"wc -c < {shlex.quote(remote)}", check=True).stdout)
+    size = int(answer(box, f"wc -c < {shlex.quote(remote)}", "asking its size").stdout)
     folder = local.with_name(local.name + ".pieces")
     folder.mkdir(parents=True, exist_ok=True)
 
