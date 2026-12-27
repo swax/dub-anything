@@ -63,13 +63,14 @@ def as_written(want_w, got_w, homophones):
     return out
 
 
-def compare_words(want, got, split, readings, negations, is_number, homophones=None):
+def compare_words(want, got, split, readings, negations, is_number, homophones=None, rude=()):
     """Check a take for qa.py lines, word by word: (notes, similarity). split(text,
     reading) gives a text's normalized words with its numbers spelled out in that
     reading, and each side is read in whichever of `readings` matches best ("1979"
     is "nineteen seventy nine", "03" "zero three"). Notes: extra words at either end, the better
-    of word- or letter-level match, a changed count of `negations`, and a number
-    (a word is_number says one) heard as another. `homophones` as in as_written."""
+    of word- or letter-level match, a changed count of `negations`, a number
+    (a word is_number says one) heard as another, and a word of `rude` that the
+    script doesn't have. `homophones` as in as_written."""
     want_w, got_w = max(
         ((split(want, a), split(got, b)) for a in readings for b in readings),
         key=lambda pair: difflib.SequenceMatcher(None, *pair).ratio(),
@@ -97,4 +98,7 @@ def compare_words(want, got, split, readings, negations, is_number, homophones=N
     nums = lambda ws: [w for w in ws if is_number(w)]  # noqa: E731
     if got_w and nums(want_w) != nums(got_w):
         notes.append(f"number differs: '{' '.join(nums(want_w))}' -> '{' '.join(nums(got_w))}'")
+    # One vowel can turn a harmless word into a rude one, and the rest of the line still matches.
+    if slips := [w for w in got_w if w in rude and w not in want_w]:
+        notes.append(f"rude word: '{' '.join(slips)}'")
     return notes, ratio

@@ -194,6 +194,14 @@ def words(text, reading="plain"):
     return out
 
 
+# Words a take must not say unless its line does: an accent makes them of "sit", "sheet",
+# "beach", "can't", "Coke", "peace" or "ask", and a name can sound like one.
+RUDE = set(
+    "ass asses asshole bastard bitch bitches cock cocks cunt cunts dick dicks fag fags faggot fuck fucked fucker "
+    "fucking nigga niggas nigger niggers piss pissed pussy shit shits shitty slut sluts tits whore whores".split()
+)
+
+
 def compare(want, got):
     """Check a take for qa.py lines: word by word (latin.compare_words)."""
     # Whisper can use the same symbol for yen and yuan. Only expand it
@@ -204,7 +212,7 @@ def compare(want, got):
             amount = r"[¥￥]\s*(\d+(?:,\d{3})*(?:\.\d+)?)(?!\w|[.,]\d|\s+(?:yen|yuan)\b)"
             got = re.sub(amount, rf"\1 {currencies.pop()}", got, flags=re.I)
     readings = ("plain", "pairs", "digits")
-    return compare_words(want, got, words, readings, NEGATIONS, NUMBER_WORDS.__contains__, HOMOPHONES)
+    return compare_words(want, got, words, readings, NEGATIONS, NUMBER_WORDS.__contains__, HOMOPHONES, RUDE)
 
 
 # ---- written: track names and subtitles ----

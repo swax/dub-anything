@@ -56,6 +56,11 @@ class EnglishHearings(unittest.TestCase):
             with self.subTest(got=got):
                 self.assertEqual(en.compare(want, got), ([], 1.0))
 
+    def test_a_rude_word_the_line_does_not_have_is_flagged(self):
+        want = "Please sit down, all of you, and we'll begin in just a minute."
+        self.assertEqual(en.compare(want, want.replace("sit", "shit"))[0], ["rude word: 'shit'"])
+        self.assertEqual(en.compare("Oh, shit! Run!", "Oh shit, run!")[0], [])
+
     def test_another_number_or_a_missing_one_still_shows(self):
         for want, got in [
             ("Four days.", "Five days."),
