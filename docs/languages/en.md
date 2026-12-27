@@ -54,12 +54,15 @@ finished mix; leave recognizable names and spelling differences for the listener
 Read what the recognizer wrote for each recurring name in `qa.py hearings`, even
 where QA passed the line: it lets near spellings through. A name with two vowels
 in a row can come out as an ordinary English word each time. Respell it by
-syllable for the voice (`"text": "Good morning, Miss Mah-eda."`) and keep the
-usual spelling in `subtitle`. Then check that the recognizer writes the name.
+syllable in the job's [`say.txt`](../reference/script-format.md#names-the-voices-misread)
+(`Maeda | Mah-eda`): the voice gets that spelling, subtitles and QA keep the usual
+one. Then check that the recognizer writes the name.
 
 Names read by English rules go wrong in two more ways. A first I can turn into
 "eye", mostly after "to", in one line and not in the next. A last -e can fall
-silent. Write `Eetoma` for Itoma and `Karaneh` for Karane. The recognizer often
+silent. Spell Itoma `Eetoma` and Karane `Karaneh` for the voice. A name that is also
+an English word needs an accent in the rows, which the list can tell apart from
+the word: `Miné | Mee-neh` leaves "That one's mine" and "Mine's better" alone. The recognizer often
 writes the right name over a wrong vowel, so take one odd hearing as a sign to
 compare both spellings in every voice that says the name.
 

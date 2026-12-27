@@ -176,13 +176,20 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
 - **Voice-over can be freer.** A narrator isn't on screen, so merge clipped
   narration fragments into full sentences. Short sentence fragments can be
   harder to synthesize clearly.
-- **Check how the clone says names.** If it reads a name as a different word,
-  audition a phonetic spelling on that voice. Keep the successful spoken line
-  in `text` and put the entire line with its conventional spelling in `subtitle`.
-  For example, `{"text": "Hi, Kay.", "subtitle": "Hi, K."}`. Timing and
-  per-take QA use the spoken text. Previews and delivered subtitles use the
-  display spelling. A separate `text_us` replaces both for the American voice.
-  A subtitle-only edit changes delivery without regenerating speech.
+- **Check how the clone says names, before you direct the film.** Speak each
+  recurring name in a short line with every voice that says it often
+  (`scripts/cast.py audition <part> --phrases`) and listen, or read what the
+  recognizer writes. For a name read as another word, audition phonetic
+  spellings and put the one that works in the job's `say.txt`, a row a name:
+  `Miné | Mee-neh`. Write the name as usual in the rows. `dub.py write` then
+  spells it for the voice in every line that has it, while subtitles and QA keep
+  the usual spelling ([format](../reference/script-format.md#names-the-voices-misread)).
+  A changed row in the list renders only the lines with that name again.
+- **When one line has to be said another way,** write the spoken line in `text`
+  and what the subtitle shows in `subtitle`: `{"text": "Hi, Kay.", "subtitle":
+  "Hi, K."}`. Timing and per-take QA use `text`, previews and delivered
+  subtitles use `subtitle`. A separate `text_us` replaces both for the American
+  voice. A subtitle-only edit changes delivery without regenerating speech.
 
 ### Text in the picture
 

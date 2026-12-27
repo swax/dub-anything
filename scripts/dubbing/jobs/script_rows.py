@@ -19,8 +19,9 @@ The last column is optional and takes the fields of docs/reference/script-format
 number, true, a list), else as text. A misspelt field stops the part, with its row.
 
 Written for you: the render settings of a new actor part, each used voice's fallback
-from the cast (cast.py voices add --fallback-of), and a `take` for a line its voice
-says again in the same words. The part is not marked ready: qa.py check does that. When only
+from the cast (cast.py voices add --fallback-of), a `take` for a line its voice says
+again in the same words, and `say` for a line with a word from the job's say.txt
+(say_list), which spells names the way the voices should say them. The part is not marked ready: qa.py check does that. When only
 `sign` or `layout` rows changed, the dialogue stays as it is, with its ready mark.
 
 script.json keeps a stamp of the rows it came from. One without it, or edited since
@@ -47,7 +48,7 @@ from dubbing import core
 from dubbing.casting import voices
 from dubbing.casting.voicecast import load_voices
 from dubbing.fileops import json_sha256
-from dubbing.jobs import directed_script, job_state
+from dubbing.jobs import directed_script, job_state, say_list
 from dubbing.languages import PAIRS
 from dubbing.media import shots
 from dubbing.rendering import lengths
@@ -56,7 +57,7 @@ REMARKS = set(core.REMARKS)
 FIELDS = {
     "line": REMARKS
     | {"take", "keep_voice", "line_ref", "fallback_voice", "ref_prefix", "actor_end", "speed", "text_us", "instruct"}
-    | {"effect", "subtitle"},
+    | {"effect", "subtitle", "say"},
     "cap": REMARKS | {"subtitle", "voice"},
     "sign": REMARKS | {"place", "box_end", "seen", "size", "width", "boxed"},
     "layout": {"top", "left", "right"},
@@ -86,7 +87,7 @@ def extras(column, kind):
         if not eq or key not in FIELDS[kind]:
             raise RowError(f"unknown field {key!r} (known: {', '.join(sorted(FIELDS[kind]))})")
         # A remark, or words to speak or show, stay text even when they look like a number.
-        words = key in REMARKS or key in ("text_us", "subtitle", "instruct")
+        words = key in REMARKS or key in ("text_us", "subtitle", "say", "instruct")
         found[key] = text.strip() if words else value(text.strip())
     return found
 
@@ -162,6 +163,22 @@ def number_takes(lines):
         seen.add(key)
 
 
+def say_of(part):
+    """What the job's say.txt lists: {as written: as said}."""
+    slug = core.job_of(part)
+    try:
+        return say_list.read(core.read_text(core.job_dir(slug) / say_list.FILE) if slug else None)
+    except ValueError as error:
+        raise RowError(str(error)) from None
+
+
+def add_say(lines, say):
+    """Give a line with a listed word its spelling for the voice."""
+    for line in lines:
+        if "say" not in line and say_list.used(line["text"], say):
+            line["say"] = say_list.respelled(line["text"], say)
+
+
 def new_render(pair):
     """The render settings a new part in the actor's voice starts from (docs/directing/render.md)."""
     return {
@@ -174,8 +191,9 @@ def new_render(pair):
     }
 
 
-def build(text, pair, cast):
-    """script.json's content from the rows. RowError lists every row that can't be read."""
+def build(text, pair, cast, say=None):
+    """script.json's content from the rows, `say` being the job's list of words to respell
+    for the voice. RowError lists every row that can't be read."""
     out = {name: [] for name in LISTS.values()}
     settings, wrong = {}, []
     for number, raw in enumerate(text.splitlines(), 1):
@@ -199,6 +217,7 @@ def build(text, pair, cast):
     for entries in out.values():
         entries.sort(key=lambda e: e["start"])
     number_takes(out["lines"])
+    add_say(out["lines"], say or {})
     script = {name: entries for name, entries in out.items() if entries or name == "lines"}
     if out["lines"]:
         script["render"] = new_render(pair)
@@ -220,27 +239,34 @@ def stamp(script):
     return json_sha256(content)[:12]
 
 
-def text_stamp(text):
-    """A fingerprint of rows as they are written, remarks and spacing aside."""
+def text_stamp(text, say=None):
+    """A fingerprint of rows as they are written, remarks and spacing aside, and of how the
+    listed words in them are said."""
     rows = [" ".join(row.split()) for row in text.splitlines()]
-    return json_sha256([row for row in rows if row and not row.startswith("#")])[:12]
+    kept = [row for row in rows if row and not row.startswith("#")]
+    return json_sha256(kept + sorted(map(list, say_list.used("\n".join(kept), say or {}).items())))[:12]
 
 
-def stamps(script, text):
+def stamps(script, text, say=None):
     """What script.json remembers of the rows it was built from: their stamp, one of all
     but the text in the picture, with the window times as written, and the rows' own."""
     heard = {k: v for k, v in script.items() if k not in ("signs", "subtitle_layout", "ready", "rows")}
-    return f"{stamp(script)} {json_sha256(heard)[:12]} {text_stamp(text)}"
+    return f"{stamp(script)} {json_sha256(heard)[:12]} {text_stamp(text, say)}"
 
 
 def unwritten(part, script):
     """What to fix when script.txt no longer says what script.json (None: there is none) was
-    written from: the rows were changed and not written, or refused. Nothing otherwise, or
-    without such rows."""
+    written from: the rows, or how say.txt spells a word in them, were changed and not
+    written, or refused. Nothing otherwise, or without such rows."""
     text = core.read_text(core.part_dir(part) / "script.txt")
     kept = ("" if script is None else script.get("rows", "")).split(" ")
-    if text is None or (script is not None and (len(kept) < 3 or kept[2] == text_stamp(text))):
+    if text is None or (script is not None and len(kept) < 3):
         return []
+    try:
+        if script is not None and kept[2] == text_stamp(text, say_of(part)):
+            return []
+    except RowError as error:
+        return [str(error)]
     return [f"script.txt has changed since script.json was written from it: scripts/dub.py write {part}"]
 
 
@@ -252,7 +278,8 @@ def write(part, force=False):
     if not rows.exists():
         raise RowError(f"no {rows}")
     text = rows.read_text(encoding="utf-8")
-    script = build(text, pair_of(part), cast)
+    say = say_of(part)
+    script = build(text, pair_of(part), cast, say)
     if problems := directed_script.ready_problems(script, cast):
         raise RowError("\n".join(problems))
     was = (old or {}).get("rows", "").split(" ")
@@ -262,7 +289,7 @@ def write(part, force=False):
                 "script.json was edited by hand: --export turns it into rows, --force replaces it with these"
             )
         was = []
-    script["rows"] = stamps(script, text)
+    script["rows"] = stamps(script, text, say)
     if was[1:2] == script["rows"].split(" ")[1:2]:
         # Only the text in the picture changed: the dialogue stays as it was checked.
         script = {**old, **{name: script.get(name) for name in ("signs", "subtitle_layout", "rows")}}
@@ -281,7 +308,7 @@ def summary(script):
     return said
 
 
-def rows_of(script, pair, cast):
+def rows_of(script, pair, cast, say=None):
     """script.json's content as rows that build() turns back into it."""
     source = pair[0]
 
@@ -307,6 +334,8 @@ def rows_of(script, pair, cast):
     number_takes(unnumbered)
     for line, plain in zip(script["lines"], unnumbered):
         automatic = {"take"} if line.get("take") == plain.get("take") else set()
+        if "say" in line and line["say"] == say_list.respelled(line["text"], say):
+            automatic.add("say")
         rows.append((line["start"], columns(f"{span(line)} {line['voice']}", line, {"voice", *automatic})))
     rows += [(c["start"], columns(f"cap {span(c)}", c, ())) for c in script.get("captions", [])]
     rows = [text for _, text in sorted(rows, key=lambda r: r[0])]
@@ -431,7 +460,7 @@ def cmd_write(args):
                     raise RowError("no script.json")
                 if rows.exists() and not args.force:
                     raise RowError("script.txt exists: --force replaces it")
-                core.save_text(rows, rows_of(old, pair, load_voices()))
+                core.save_text(rows, rows_of(old, pair, load_voices(), say_of(part)))
                 print(f"{part}: wrote {rows}")
                 continue
             print(f"{part}: {summary(write(part, args.force))}")

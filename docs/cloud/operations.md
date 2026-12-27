@@ -58,7 +58,7 @@
 
 - **Keep the text here and send it.** Write the cast and each part's
   [rows](../reference/script-format.md#a-script-as-rows) in
-  `work/cloud/jobs/<slug>/` on your machine (`cast.txt`, `parts/NN/script.txt`), where
+  `work/cloud/jobs/<slug>/` on your machine (`cast.txt`, `say.txt`, `parts/NN/script.txt`), where
   a lost box can't take them. This sends what changed, has the box write and
   check those parts and mark them ready, and prints its report:
 

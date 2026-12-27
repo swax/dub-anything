@@ -215,7 +215,7 @@ class RenderPlan:
             seg = {
                 "start": line["start"],
                 "end": line["end"],
-                "text": LANGUAGES[tgt].speakable(line["text"]),
+                "text": LANGUAGES[tgt].speakable(voicecast.spoken_text(line)),
                 "profile_id": profile(line["voice"], None),
                 "target_lang": tgt,
                 "effect_preset": line.get("effect", args.effect),
@@ -230,6 +230,8 @@ class RenderPlan:
                 "effect": seg["effect_preset"],
                 "instruct": seg.get("instruct", ""),
             }
+            if "say" in line:
+                settings[lid]["say"] = line["say"]  # respelled: that take is made again, no other
             if args.engine != "omnivoice":
                 settings[lid]["engine"] = args.engine
             if args.engine == "omnivoice":
@@ -313,7 +315,7 @@ class RenderPlan:
             if not compatible:
                 prev, speed = None, None
             if length is None and end and mode["predict_speed"] and american:
-                length, prev, speed = indextts_length(line["text"], span[1] - span[0]), None, None
+                length, prev, speed = indextts_length(voicecast.spoken_text(line), span[1] - span[0]), None, None
             elif (
                 length is None
                 and mode["predict_speed"]
@@ -323,8 +325,9 @@ class RenderPlan:
                 selected = fallback_voice(line, mode)
                 ref = refs.get(i) or (voice_wav(selected), voices[selected].get("ref_text", ""))
                 # The prediction is at natural pace, whatever speed a lost take had.
-                length, prev, speed = take_length(*ref, line["text"], lang=self.tgt), None, None
-                quiet = take_length(*ref, line["text"], lang=self.tgt, gain=True)
+                words = voicecast.spoken_text(line)
+                length, prev, speed = take_length(*ref, words, lang=self.tgt), None, None
+                quiet = take_length(*ref, words, lang=self.tgt, gain=True)
             if end and length and abs(length - end) > FILL_TOL:
                 speed = pacing.fill_speed(length, end, prev, power=power, measured=measured)
             if length and not measured and mode["predict_speed"] and not american and "speed" not in line:

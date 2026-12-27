@@ -32,6 +32,7 @@ def derived_script(script, voice):
             # The American voice may say something entirely different.
             spoken["text"] = spoken.pop("text_us")
             spoken.pop("subtitle", None)
+            spoken.pop("say", None)
         s["lines"].append(spoken)
     s["render"] = dict(AMERICAN_RENDER)
     if "ambience" in script.get("render", {}):
@@ -89,8 +90,9 @@ def cue_problems(line, label, *, caption, mode, voices, american):
         problems.append(f"{label}.text must be text")
     elif not caption and not line["text"].strip():
         problems.append(f"{label}.text must be nonblank text")
-    if "subtitle" in line and (not isinstance(line["subtitle"], str) or not line["subtitle"].strip()):
-        problems.append(f"{label}.subtitle must be nonblank text")
+    for field in ("subtitle", "say"):
+        if field in line and (not isinstance(line[field], str) or not line[field].strip()):
+            problems.append(f"{label}.{field} must be nonblank text")
     if caption or voices is None:
         return problems
     voice = line.get("voice")

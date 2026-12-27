@@ -350,6 +350,32 @@ class Auditions(Job):
         self.assertEqual(segments[0]["profile_id"], "fixed")
         seed.assert_called_once_with(work, "speaker", 23)
 
+    def test_a_respelled_word_goes_to_the_voice_alone(self):
+        args = SimpleNamespace(
+            name=self.name,
+            full=False,
+            engine="omnivoice",
+            emo_alpha=0,
+            steps=32,
+            effect="broadcast",
+            voice="actor",
+            line_ref=False,
+            fill=False,
+            predict_speed=False,
+        )
+        seen = {}
+        for say in (None, "A par-sell."):
+            line = {**self.script["lines"][0], **({"say": say} if say else {})}
+            core.save_json(self.part / "script.json", {**self.script, "lines": [line]})
+            [segment], [lid], settings = renderer.PartRender(args)._segments(
+                True, self.voices, voice_profiles.pass_profiles(self.part)
+            )
+            seen[say] = segment["text"], lid, settings[lid]
+        (plain, plain_id, was), (spelled, spelled_id, now) = seen.values()
+        self.assertEqual((plain, spelled), ("A parcel.", "A par-sell."))
+        self.assertEqual(plain_id, spelled_id)  # one line: its take is made again under the same name
+        self.assertEqual(now, {**was, "say": "A par-sell."})
+
     def test_uses_fallback_and_distinct_ids_for_repeats(self):
         pairs = audition.selections(self.script, [0, 0], None, self.voices)
         self.assertEqual(pairs, [("alternate", "A parcel.")] * 2)

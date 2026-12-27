@@ -123,6 +123,20 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.there("parts/05/script.txt"), "1 2 anna | ねえ | Say!")
         self.assertEqual(self.there("cast.txt"), "anna and ben")
 
+    def test_a_word_spelled_otherwise_checks_the_parts_that_have_it(self):
+        self.write("parts/06/script.txt", "1 2 anna | ねえ | Hey, Miné!")
+        self.write("parts/07/script.txt", "1 2 anna | ねえ | Mine, Anneke.")
+        self.sync()
+        self.write("say.txt", "Miné | Mee-nay\nAnneke | Ah-neh-keh\n")
+        _, out, checked = self.sync()
+        self.assertIn("sent say.txt", out)
+        self.assertEqual(checked, [("sample", ["06", "07"])])
+        self.write("say.txt", "# names\nMiné | Mee-neh\nAnneke | Ah-neh-keh\n")
+        self.assertEqual(self.sync()[2], [("sample", ["06"])])
+        self.assertIn("Mee-neh", self.there("say.txt"))
+        self.write("say.txt", "Miné\n")
+        self.assertIn("say.txt row 1", self.sync()[0])
+
     def test_a_folder_without_rows_is_a_mistake(self):
         code, _, _ = self.sync("--folder", str(self.here / "parts"))
         self.assertIn("no cast.txt or parts/NN/script.txt", code)

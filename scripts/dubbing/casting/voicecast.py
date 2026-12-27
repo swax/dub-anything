@@ -136,6 +136,12 @@ def voice_wav(key, rebuild=False):
     return ref
 
 
+def spoken_text(line):
+    """The words a voice is given: a line's "say" where the engine would misread its
+    spelling (a name), else its text. Subtitles, QA and the take's ID keep the text."""
+    return line.get("say") or line["text"]
+
+
 def line_id(line, voices=None):
     """Stable id from voice + text, so retiming a line reuses its cached speech;
     changing the voice's clips in voices.json re-synthesizes its lines. A line

@@ -25,7 +25,7 @@ import soundfile as sf
 from dubbing import core
 from dubbing.audio import pitch
 from dubbing.casting.references import fallback_voice
-from dubbing.casting.voicecast import line_id, load_voices, voice_sig
+from dubbing.casting.voicecast import line_id, load_voices, spoken_text, voice_sig
 from dubbing.qa import take_pitch
 from dubbing.rendering import client, part_setup
 
@@ -47,7 +47,7 @@ def selections(script, indices, phrases, voices):
             if not script or not 0 <= i < len(script["lines"]):
                 raise ValueError(f"no directed line {i}")
             line = script["lines"][i]
-            pairs.append((fallback_voice(line, script.get("render", {}), voices), line["text"]))
+            pairs.append((fallback_voice(line, script.get("render", {}), voices), spoken_text(line)))
     for key, text in pairs:
         if key not in voices or not isinstance(text, str) or not text.strip():
             raise ValueError(f"unknown voice or empty phrase for {key!r}")

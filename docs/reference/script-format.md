@@ -40,6 +40,24 @@ the dialogue then stays as it was checked, with the windows `qa.py check` moved.
 `qa.py check` writes changed rows itself before it checks them, and stops at rows it can't
 read, so a part is never marked ready with an older wording than its rows.
 
+### Names the voices misread
+
+`say.txt` in the job's folder, beside its `NOTES.md`, lists words to spell another way
+for the voices, a row a word:
+
+```text
+# as written | as the voice should get it
+Anneke | Ah-neh-keh
+Miné | Mee-neh
+```
+
+`dub.py write` gives each line that has one a `say`: the whole line in that spelling, which
+only the voice gets. `text`, the subtitles, QA and the take's ID keep the word as written.
+A word counts whole and as it is capitalised, "Anneke's" included. Set `say=` on a row
+to spell that line your own way. After a change in the list, the parts with
+that word are written again by `qa.py check`, and only its lines are rendered again. The
+American voice uses the same spellings, except on a line with a wording of its own (`text_us`).
+
 ### Change rows in several parts
 
 After a review, `scripts/dub.py edit <slug> <list>` makes every change in one step.
@@ -70,6 +88,8 @@ you direct a rented box from another machine. Check the parts it names next.
   [language notes](../languages/README.md)).
 - `text`: the English that is spoken (the dub's language: Japanese, Spanish or Cantonese
   when dubbing into it).
+- `say` (optional): the line as the voice gets it, where it would misread the spelling in
+  `text`. Usually filled in from [`say.txt`](#names-the-voices-misread).
 - `instruct` (optional): OmniVoice tags, comma-separated, from a fixed
   vocabulary only. The useful one is `whisper`; the others cover gender, age,
   pitch and accent. `dub.py` rejects anything else, because free text aborts the

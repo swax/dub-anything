@@ -253,7 +253,8 @@ def clips_overflow(lines, i, mode, voices, job_id, lang="en", overflow=0.3):
     key = references.fallback_voice(lines[i], mode, voices)
     if "clips" not in voices[key]:
         return False
-    length = take_length(voicecast.voice_wav(key), voices[key].get("ref_text", ""), lines[i]["text"], lang=lang)
+    words = voicecast.spoken_text(lines[i])
+    length = take_length(voicecast.voice_wav(key), voices[key].get("ref_text", ""), words, lang=lang)
     fastest = lines[i].get("speed", FILL_SPEED[1] if mode.get("fill", True) else 1.0)
     return crowding(length, room(lines, i, overflow, part_length(job_id)), fastest) == "OVER?"
 
@@ -529,9 +530,10 @@ def fit_rows(name, overflow=0.3, predict=False, short=False, voice=None, notes=N
             row["speech"], row["flag"] = None, ""
             ref = own.get(sid) or base.get(references.fallback_voice(line, mode))
             if american and predict:
-                length = row["est"] = indextts_length(line["text"], span[1] - span[0] if span else row["window"])
+                time = span[1] - span[0] if span else row["window"]
+                length = row["est"] = indextts_length(voicecast.spoken_text(line), time)
             elif ref:
-                length = row["est"] = take_length(*ref, line["text"], lang=tgt)
+                length = row["est"] = take_length(*ref, voicecast.spoken_text(line), lang=tgt)
             if length:
                 if "speed" in line:
                     row["est"] = at_speed(length, line["speed"], exponent)

@@ -13,6 +13,7 @@ deleted once the listener accepts the dub:
 |---|---|
 | `job.json`, `report.md` | What the job is, where it stands; the report of what to listen for |
 | `NOTES.md` | The show's notes: story, characters, running jokes, word choices, decisions pending |
+| `say.txt` | How the voices should say names they misread ([format](script-format.md#names-the-voices-misread)) |
 | `voices.json`, `voices/<key>.wav`, `profiles.json` | The cast: per character, clean clips of the actor plus their exact transcript; the joined references; their VoiceStudio profiles |
 | `parts/NN/script.json` | Part `<slug>-NN`'s directed dub, the real work product. `script.txt` beside it when it was written [as rows](script-format.md#a-script-as-rows) |
 | `parts/NN/segments.json`, `ja.srt` | Raw machine transcript, the VoiceStudio job id and the language pair (`prep` overwrites them; the `.srt` is named for the source language) |
