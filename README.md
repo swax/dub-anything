@@ -1,5 +1,7 @@
 # Dub Anything
 
+Part of the Anything family: [Dub Anything](https://github.com/swax/dub-anything) · [Upscale Anything](https://github.com/swax/upscale-anything) · [3D Anything](https://github.com/swax/3d-anything)
+
 Dub any video into another language **in each actor's own voice**, with
 the original music and sound effects intact. An AI coding agent directs the dub line by
 line. Processing can run on your computer or on a rented GPU.
