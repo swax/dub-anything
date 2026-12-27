@@ -223,7 +223,8 @@ is the original sound, and the check compares the two tracks there. It lists
 
 - a part more than 5 ms out of step. One AAC frame is 21 ms, and an earlier second delivery had
   moved a whole dub by that much;
-- silence of 3 ms or more, or a click, where two parts meet;
+- silence of 3 ms or more, or a click, where two parts meet. Assembly [puts back the end of a
+  part](package.md#the-end-of-a-part) that an export lost;
 - a dub that is silent for 0.3 s or more while the original isn't;
 - clipping, a part that doesn't match the original at all, and a track that ends early.
 

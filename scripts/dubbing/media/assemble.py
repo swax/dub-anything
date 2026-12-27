@@ -22,10 +22,10 @@ Every subtitle track is timed for reading (subtitles.timed): a cue stays up
 long enough to read and closes small gaps to the next, so text doesn't flash,
 but never past the end of the video.
 
-The mixes get two repairs on the way, without rendering anything again: the
-singer held out of the pauses in a script's "voice_free" stretches, and the sound
+The mixes get three repairs on the way, without rendering anything again: the
+singer held out of the pauses in a script's "voice_free" stretches, the sound
 of the room put back under lines whose separated background has lost it
-(audio/room_tone.py).
+(audio/room_tone.py), and the end of a part that its export lost (audio/part_end.py).
 
 --subtitles is for a job that subtitles the video instead of dubbing it: no
 audio is mixed and no video written, only the subtitle files beside
@@ -44,7 +44,7 @@ import pathlib
 import re
 import subprocess
 
-from dubbing.audio import room_tone, voice_free
+from dubbing.audio import part_end, room_tone, voice_free
 from dubbing.subtitles import ass
 from dubbing.subtitles import reading as subtitles
 from dubbing.core import (
@@ -103,13 +103,13 @@ def part_audio(part, doc, script, target):
     return mix
 
 
-def repaired(name, mix, script):
-    """A part's mix with the repairs that need no new render. The original stays as it is."""
+def repaired(name, mix, script, duration, own):
+    """A part's mix with the repairs that need no new render. The original (`own`) stays as it is."""
     if not script["lines"]:
         return mix
     if script.get("voice_free"):
         mix = voice_free.write(mix, vocals_wav(name), script)
-    return room_tone.restore(mix, name, script)
+    return part_end.restore(room_tone.restore(mix, name, script), own, script, duration)
 
 
 def write_srt(path, cues):
@@ -186,7 +186,8 @@ def collect_tracks(source, parts, src, tgt, subtitles_only):
         if not subtitles_only:
             duration = p["end"] - p["start"]
             audio_chains.append(part_audio_chain(len(mixes), duration, script))
-            mixes.append((p["name"], part_audio(p, doc, script, tgt), script, duration))
+            own = pathlib.Path(p.get("file", doc["video"]))
+            mixes.append((p["name"], part_audio(p, doc, script, tgt), script, duration, own))
         off = p["start"] - t0
         # "captions": speech left in the original (another language already,
         # names, whispers) that still belongs in the subtitles.
@@ -203,7 +204,7 @@ def collect_tracks(source, parts, src, tgt, subtitles_only):
         burned += [{**e, "start": e["start"] + off, "end": e["end"] + off} for e in shown]
 
     with ThreadPoolExecutor(4) as pool:
-        audio = pool.map(lambda m: repaired(*m[:3]), mixes)
+        audio = pool.map(lambda m: repaired(*m), mixes)
         dubs = [(path, m[3]) for path, m in zip(audio, mixes)]
     dubbed, original = subtitles.timed(dubbed, tgt, t1 - t0), subtitles.timed(original, src, t1 - t0)
     return Tracks(dubs, audio_chains, dubbed, original, signs, subtitle_layout, burned)

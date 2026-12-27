@@ -75,6 +75,19 @@ instead of cutting. Leave longer passages where only the singer is heard out of 
 Gasps and other wordless sounds in those pauses go too. An entry can't cover a caption. It
 needs the part's separated stems, so reassemble before cleanup.
 
+### The end of a part
+
+The backend ends a part's sound with its picture. The two are equally long but for the
+rounding of the cut, and an export whose sound is a fraction of a millisecond longer loses the
+encoder's last frame, up to 23 ms. On three films about two parts in five did. Each left a
+short silence before the next part, a faint tick where the place itself isn't silent. Assembly
+now takes the missing end from the part's own file, since the original sound plays there anyway, and
+names those parts in its log. A line that runs to the end of its part keeps the silence, because
+the actor may still be speaking in the original.
+
+`scripts/qa.py film` [finds such joins](qa.md#check-the-finished-film), also in a film
+delivered before.
+
 ### Deliver the assembled tracks
 
 ```powershell
