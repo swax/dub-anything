@@ -30,6 +30,10 @@
   Follow `/workspace/run.log` (`tail -F` over SSH, filtered to the step lines,
   `BLOCKED` and errors). `run --watch` exits when every part left is waiting on
   you; start it the same way after you mark a part ready or fix a block.
+- **Wait for a program by its process number.** `pgrep -f` and `pkill -f` over SSH
+  also find the shell that runs them when their pattern stands in that same command: a
+  wait loop then never ends, and `pkill` stops its own command halfway. Bracket a
+  letter (`pgrep -f "[q]a.py check"`), or list the numbers with `ps` first.
 
 ### Split, scan and review
 
