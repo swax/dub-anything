@@ -168,6 +168,7 @@ preview rendering still recover it. Delivery disables early interleave flushing
 the video before replacement. Check the packaged track, including dialogue
 under a persistent label, rather than relying only on per-part previews.
 
+The runner [checks the finished film's sound](qa.md#check-the-finished-film) by itself.
 For an independent package check, compare the extracted original-language
 transcript's text and timing with the assembled sidecar. Compare styled ASS
 dialogue together with every used style and layout setting. At audio joins,

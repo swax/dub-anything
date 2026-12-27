@@ -344,7 +344,7 @@ class AudioTrackLanguageTests(unittest.TestCase):
                     patch.object(job_state, "save_job"),
                 ):
                     self.assertTrue(delivery.deliver_job(job, []))
-                self.assertEqual("--quicktime-audio" in tool.call_args.args[2], enabled)
+                self.assertEqual("--quicktime-audio" in tool.call_args_list[0].args[2], enabled)
                 self.assertEqual(deliver_mock.call_args.kwargs["quicktime_audio"], enabled)
 
     def test_changed_playback_option_requires_redelivery(self):

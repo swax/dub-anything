@@ -33,27 +33,33 @@ def read(path):
     return path.read_text(encoding="utf-8-sig")
 
 
+def split_parts(job, manifest=None):
+    """A job's parts as (name, start in the film, script.json). These are the split's actual offsets, never
+    the requested length or subtitle times."""
+    if manifest is None:
+        manifest = job / "bulk/split/parts.json"
+        if not manifest.exists() and (job / "media/split/parts.json").exists():
+            manifest = job / "media/split/parts.json"
+    slug = json.loads(read(job / "job.json"))["slug"]
+    result = []
+    for i, part in enumerate(json.loads(read(manifest))["parts"], 1):
+        name = f"{slug}-{i:02}"
+        if part["name"] != name or not math.isfinite(part["start"]) or part["start"] < 0:
+            raise ValueError(f"expected split entry for {name} with a valid offset")
+        result.append((name, part["start"], job / "parts" / f"{i:02}" / "script.json"))
+    return result
+
+
 def windows(source, manifest=None):
-    """Use actual split offsets, never the requested split length or subtitle times."""
+    """The dialogue windows of a job, or of one script.json, in the time of the film."""
     if source.is_dir():
-        if manifest is None:
-            manifest = source / "bulk/split/parts.json"
-            if not manifest.exists() and (source / "media/split/parts.json").exists():
-                manifest = source / "media/split/parts.json"
-        slug = json.loads(read(source / "job.json"))["slug"]
-        parts = json.loads(read(manifest))["parts"]
-        scripts = []
-        for i, part in enumerate(parts, 1):
-            name = f"{slug}-{i:02}"
-            if part["name"] != name or not math.isfinite(part["start"]) or part["start"] < 0:
-                raise ValueError(f"expected split entry for {name} with a valid offset")
-            scripts.append((source / "parts" / f"{i:02}" / "script.json", part["start"], name))
+        scripts = split_parts(source, manifest)
     else:
         if manifest is not None:
             raise ValueError("--manifest requires a job directory")
-        scripts = [(source, 0, source.stem)]
+        scripts = [(source.stem, 0, source)]
     result = []
-    for path, offset, name in scripts:
+    for name, offset, path in scripts:
         for i, line in enumerate(json.loads(read(path))["lines"]):
             label = f"{name} L{i:02}"
             start, end = line["start"], line["end"]

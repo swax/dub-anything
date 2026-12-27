@@ -37,6 +37,8 @@ def report(job, ps, quiet=False):
         "",
     ]
     problems = list(job.get("problems", []))
+    film = job.get("delivered", {}).get("film", [])  # what qa.py film found in the finished film
+    problems += [f"the finished film, {row['track']}: {message}" for row in film for message in row["found"]]
     listen, original, flags, cues = [], [], {v: [] for v in job["voices"]}, []
     timing = {v: [] for v in job["voices"]}
     early = {v: [] for v in job["voices"]}
@@ -105,6 +107,7 @@ def report(job, ps, quiet=False):
     md += ["## Numbers", ""]
     if cues:
         md.append("- " + subtitles.summary(cues, tgt))
+    md += [f"- The finished film, {row['track']}: {row['rest']}" for row in film]
     for voice in job["voices"]:
         d = timing[voice]
         if d:

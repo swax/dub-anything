@@ -21,7 +21,7 @@ from dubbing.jobs import cli as dub_anything
 from dubbing import core
 from dubbing.casting import embeddings, voicecast
 from dubbing.casting import voices as voice_tool
-from dubbing.jobs import commands, delivery, fingerprints, job_state, job_tools, scheduler
+from dubbing.jobs import commands, delivery, fingerprints, job_state, job_tools, reporting, scheduler
 from dubbing.media import deliver
 from dubbing.subtitles import ass
 
@@ -469,12 +469,21 @@ class JobLayoutTests(unittest.TestCase):
         shutil.copyfile(original, assembly)
         signs = [{"start": 0, "end": 1, "text": "Exit", "box": [0.1, 0.1, 0.3, 0.3]}]
         ass.write(assembly.with_suffix(".en.ass"), 128, 72, [(0, 1, "Hello.")], signs)
-        with patch.object(job_tools, "tool", return_value=(True, "", {"output": str(assembly)})):
+        row = {"track": "English dub", "found": ["0:01:02.0: a click"], "rest": "in step: within 0.5 ms"}
+        results = [(True, "", {"output": str(assembly)}), (True, "", {"film": [row]})]
+        with patch.object(job_tools, "tool", side_effect=results) as tool:
             self.assertTrue(delivery.deliver_job(job, [{"name": "show-01"}]))
+        checked = pathlib.Path(tool.call_args.args[2][3])
+        self.assertEqual(checked.name, "show (dubbed).mkv")
+        self.assertEqual(tool.call_args.args[2][4], str(core.job_dir("show")))
         library = original.with_name("show (dubbed).mkv")
         self.assertFalse(original.exists())
         done = job_state.load_job("show")["delivered"]
         self.assertEqual(done["published"]["files"][0]["sha256"], fingerprints.file_sha256(library))
+        self.assertEqual(done["film"], [row])
+        said = reporting.report(job_state.load_job("show"), [], quiet=True).read_text(encoding="utf-8")
+        self.assertIn("## Needs attention\n\n- the finished film, English dub: 0:01:02.0: a click\n", said)
+        self.assertIn("- The finished film, English dub: in step: within 0.5 ms\n", said)
         tags = deliver.probe(library)["format"]["tags"]
         self.assertEqual(tags["DUB_TOOL"], "Dub Anything")
         self.assertEqual(tags["DUB_SOURCE_LANGUAGE"], "ja")
@@ -581,16 +590,22 @@ class JobLayoutTests(unittest.TestCase):
             target = self.root / "show (dubbed).en.srt"
             target.write_bytes(b"the user's subtitles")
             metadata = {"DUB_DATE": "2026-01-02", "DUB_DIRECTOR_MODEL": "test-model"}
-            self.assertFalse(delivery.delivered(job, out, "second-state", job["delivered"], metadata))
+            with patch.object(job_tools, "tool", return_value=(False, "error: no such film", {})):
+                self.assertFalse(delivery.delivered(job, out, "second-state", job["delivered"], metadata))
             saved = job_state.load_job("show")
             self.assertNotIn("published", saved["delivered"])
             self.assertEqual(saved["delivered"]["publication_previous"], previous)
             self.assertEqual((self.root / "show (dubbed).mkv").read_bytes(), b"first dub")
             # The user resolves the conflict by restoring their earlier sidecar.
             target.write_bytes(b"first subtitles")
-            with patch.object(fingerprints, "delivery_sha", return_value="second-state"):
+            with (
+                patch.object(fingerprints, "delivery_sha", return_value="second-state"),
+                patch.object(job_tools, "tool", side_effect=AssertionError("the film was checked before")),
+            ):
                 self.assertTrue(delivery.deliver_job(saved, []))
-            self.assertEqual(job_state.load_job("show")["delivered"]["metadata"], metadata)
+            done = job_state.load_job("show")["delivered"]
+            self.assertEqual(done["metadata"], metadata)
+            self.assertEqual(done["film"][0]["found"], ["not checked: error: no such film"])
         self.assertEqual((self.root / "show (dubbed).mkv").read_bytes(), b"second dub")
         self.assertEqual(target.read_bytes(), b"second subtitles")
         self.assertNotIn("publication_previous", job_state.load_job("show")["delivered"])

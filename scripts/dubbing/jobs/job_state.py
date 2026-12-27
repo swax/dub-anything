@@ -103,6 +103,7 @@ def job_dir_of(name):
 
 
 def film_time(seconds):
+    seconds = round(seconds, 1)  # first, or 59.96 s would read 0:00:60.0
     return f"{int(seconds // 3600)}:{int(seconds % 3600 // 60):02d}:{seconds % 60:04.1f}"
 
 

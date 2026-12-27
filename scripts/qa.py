@@ -14,6 +14,7 @@ COMMANDS = {
     "hearings": ("qa.hearings", "Compare what was heard in takes and mixes."),
     "starts": ("qa.take_starts", "Find quiet openings to review by ear."),
     "mix": ("qa.mix_review", "Compare dialogue levels in synchronized mixes."),
+    "film": ("qa.film", "Check a delivered film's sync, joins, gaps and clipping."),
     "shorttakes": ("qa.shorttakes", "Compare alternative takes for short lines."),
     "triage": ("qa.qa_triage", "Review QA decisions on a frozen sample."),
 }

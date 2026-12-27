@@ -147,19 +147,33 @@ def deliver_job(job, ps):
     return delivered(job, out, sha, done, metadata)
 
 
+def checked(job, film):
+    """What qa.py film finds in the finished film, a row for each dub, for the report. Nothing waits for it."""
+    cmd = [job_tools.PY, "scripts/qa.py", "film", str(film), str(core.job_dir(job["slug"]))]
+    ok, out, result = job_tools.tool(job, "check the film", cmd, "film")
+    if ok and result.get("film"):
+        return result["film"]
+    return [{"track": "every dub", "found": [f"not checked: {job_tools.last_error(out)}"], "rest": "not checked"}]
+
+
 def delivered(job, out, sha, done, metadata=None):
-    """Record a delivery and publish it in the video library."""
+    """Record a delivery, check the finished film and publish it in the video library."""
     previous = done.get("published") or done.get("publication_previous")
     job["source"] = str(out)
     job["delivered"] = {"path": str(out), "at": time.strftime("%Y-%m-%d %H:%M"), "state": sha}
     if metadata:
         job["delivered"]["metadata"] = metadata
+    if done.get("state") == sha and done.get("film"):  # checked already, only its publication failed
+        job["delivered"]["film"] = done["film"]
     if previous:
         # Keep replacement authority across a failed copy or a process exit.
         # It is not the new publication, so deliver_job must still retry it.
         job["delivered"]["publication_previous"] = previous
     job.pop("problems", None)
     job_state.save_job(job)
+    if metadata and "film" not in job["delivered"]:  # a dub's: a subtitle job has no metadata
+        job["delivered"]["film"] = checked(job, out)
+        job_state.save_job(job)
     if job.get("original"):
         published = publish(job, out, previous)
         if published is None:

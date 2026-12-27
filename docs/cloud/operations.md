@@ -114,7 +114,9 @@
    hearings` with `--levels` and `audio.py edges --outside` over the film's parts
    ([QA](../directing/qa.md#read-the-hearings-beside-the-script)), and `media.py
    signs <slug> --left` for large text without a sign
-   ([Translate](../directing/translate.md)).
+   ([Translate](../directing/translate.md)). Read what [the check of the finished
+   film](../directing/qa.md#check-the-finished-film) put in `report.md`: a join or a part out of
+   step is easy to mend while the parts are there.
 2. `scripts/cloud.py home <slug> "<library input>" -F <config>`, with the file on
    your machine that the job was made from. It
    - checks the input against the hash recorded at intake (`original_sha256`), and

@@ -106,6 +106,7 @@ Use [`DUB_PAUSE_FILE`](../directing/README.md#watch-pause-and-hold) to pause and
 | `scripts/qa.py hearings <name> ... [--all] [--levels]` | The lines heard differently from the script, in the take and in the mix, side by side; `--levels` adds windows far louder or softer than the original. No model |
 | `scripts/qa.py starts <part> ...` | Collect quiet openings for listening before cleanup. |
 | `scripts/qa.py mix <video> <job-dir> --dub 0 --original 1` | [Compare dialogue levels](../directing/qa.md#compare-levels-in-the-finished-mix) in synchronized mixes. |
+| `scripts/qa.py film <video> <job-dir>` | [Check a finished film's sound](../directing/qa.md#check-the-finished-film): sync, gaps and clicks at the joins, silence and clipping. The runner does this after packaging. No model |
 | `scripts/media.py clip <video> <start> <end> <out> [--audio 1 --then 0]` | [Watch a short scene](../directing/qa.md#listening-with-the-picture) with one or two tracks in sequence. |
 | `scripts/media.py preview make\|serve` | Build a [switchable review player](../directing/qa.md#review-on-another-device) and optionally share selected clips through ngrok. |
 

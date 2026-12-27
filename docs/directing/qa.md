@@ -214,6 +214,23 @@ When a cached take appears in several windows, review each occurrence's timing
 and handoffs separately. Persist approvals by occurrence as well as take hash so
 one occurrence cannot overwrite another.
 
+### Check the finished film
+
+After packaging a dub the runner runs `scripts/qa.py film <film> <job-dir>` and puts the result in
+`report.md`: what it finds under "Needs attention", the rest under "Numbers". It never
+holds a delivery up, so read it before you hand the film over. Where no line plays the dub
+is the original sound, and the check compares the two tracks there. It lists
+
+- a part more than 5 ms out of step. One AAC frame is 21 ms, and an earlier second delivery had
+  moved a whole dub by that much;
+- silence of 3 ms or more, or a click, where two parts meet;
+- a dub that is silent for 0.3 s or more while the original isn't;
+- clipping, a part that doesn't match the original at all, and a track that ends early.
+
+It reads both tracks from start to end, under two minutes for a two-hour film, and needs
+no model or stems: give it the archived job directory after teardown. It can't tell whether
+a line is right, and it leaves out half a second around every window.
+
 ### Compare levels in the finished mix
 
 When the export carries both mixes, check the audio indices with ffprobe.

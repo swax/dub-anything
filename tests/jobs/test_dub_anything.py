@@ -112,6 +112,10 @@ class OriginalAudioTextTests(unittest.TestCase):
         self.assertIn('  - 0:01:00.0 "The boat." (1.2 s)', text)
         self.assertNotIn("leaves at nine", text)
 
+    def test_film_times_never_show_sixty_seconds(self):
+        shown = [job_state.film_time(t) for t in (0, 59.94, 59.96, 3599.96, 3725.25)]
+        self.assertEqual(shown, ["0:00:00.0", "0:00:59.9", "0:01:00.0", "1:00:00.0", "1:02:05.2"])
+
     def test_report_includes_the_published_videos_hash(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(core, "WORK", pathlib.Path(tmp)):
             core.job_dir("sample").mkdir(parents=True)
