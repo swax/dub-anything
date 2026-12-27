@@ -519,6 +519,8 @@ def main():
     ap.add_argument("--apply", action="store_true", help="write the earlier starts to script.json")
     ap.add_argument("--outside", action="store_true", help="list where the original voice goes on past a window")
     args = ap.parse_args()
+    if missing := [name for name in args.name if not (part_dir(name) / "script.json").is_file()]:
+        ap.error(f"no script for {' '.join(missing)}")
     if args.outside:
         if args.apply:
             ap.error("--outside only lists; it has nothing to --apply")

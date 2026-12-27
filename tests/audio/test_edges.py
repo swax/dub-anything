@@ -296,6 +296,20 @@ class UnscriptedTests(unittest.TestCase):
         self.assertIn("hear those again: scripts/audio.py second film-01 4.00:4.60\n1 places where", said)
         self.assertIn("past a window, 1 where it speaks in no line or caption", said)
 
+    def test_a_part_without_a_script_is_named_before_any_work(self):
+        said = io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(edges, "part_dir", lambda name: pathlib.Path(tmp) / name),
+            patch.object(edges, "print_outside", side_effect=AssertionError("it should stop first")),
+            patch.object(sys, "argv", ["edges", "film-01", "film-02", "--outside"]),
+            contextlib.redirect_stderr(said),
+        ):
+            (pathlib.Path(tmp) / "film-01").mkdir()
+            (pathlib.Path(tmp) / "film-01" / "script.json").write_text('{"lines": []}', encoding="utf-8")
+            self.assertRaises(SystemExit, edges.main)
+        self.assertIn("no script for film-02\n", said.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
