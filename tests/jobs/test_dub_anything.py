@@ -88,6 +88,30 @@ class OriginalAudioTextTests(unittest.TestCase):
             self.assertIn("Left in the original (not dubbed): 0:01:00.0-0:01:10.0", text)
             self.assertNotIn("Nothing flagged.", text)
 
+    def test_report_names_the_lines_that_stop_long_before_the_actor(self):
+        texts = ["The boat.", "The boat leaves at nine.", "Hurry up!"]
+        lines = [{"start": i * 5, "end": i * 5 + 4, "voice": "anna", "text": t} for i, t in enumerate(texts)]
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(core, "WORK", pathlib.Path(tmp)),
+            patch.object(reporting, "load_voices", return_value={}),
+            patch.object(reporting, "line_id", side_effect=lambda line, voices: line["text"]),
+            patch.object(reporting, "take_wav", side_effect=lambda job_id, line, tgt: pathlib.Path(__file__)),
+            patch.object(reporting, "actor_ends", return_value=[3.0, 3.5, None]),
+            patch.object(reporting, "speech_length", side_effect=[1.8, 3.4]),
+        ):
+            part = core.part_dir("sample-01")
+            core.save_json(part / "script.json", {"lines": lines})
+            core.save_json(part / "segments.json", {"job_id": "x"})
+            core.save_json(part / "state.json", {"stage": "final"})
+            core.job_dir("sample").mkdir(parents=True)
+            job = {"slug": "sample", "title": "Sample", "voices": ["actor"], "default": "actor"}
+            report = reporting.report(job, [{"name": "sample-01", "start": 60, "end": 80}], quiet=True)
+            text = report.read_text(encoding="utf-8")
+        self.assertIn("1 stop 0.9 s or more before the actor does.", text)
+        self.assertIn('  - 0:01:00.0 "The boat." (1.2 s)', text)
+        self.assertNotIn("leaves at nine", text)
+
     def test_report_includes_the_published_videos_hash(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(core, "WORK", pathlib.Path(tmp)):
             core.job_dir("sample").mkdir(parents=True)

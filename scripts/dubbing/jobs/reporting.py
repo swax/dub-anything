@@ -8,6 +8,9 @@ from dubbing.languages import NAMES
 from dubbing.rendering.lengths import actor_ends, speech_length
 from dubbing.subtitles import reading as subtitles
 
+EARLY = 0.9  # s a take stops before its actor does, from which the report names the line
+NAMED = 20  # lines it names at most
+
 
 def report(job, ps, quiet=False):
     """work/jobs/<slug>/report.md: what to listen for, with film times."""
@@ -36,6 +39,7 @@ def report(job, ps, quiet=False):
     problems = list(job.get("problems", []))
     listen, original, flags, cues = [], [], {v: [] for v in job["voices"]}, []
     timing = {v: [] for v in job["voices"]}
+    early = {v: [] for v in job["voices"]}
     for p in ps:
         try:
             script = job_state.load_script(p["name"])
@@ -75,7 +79,10 @@ def report(job, ps, quiet=False):
                 for line, end in zip(lines, actor_ends(seg["job_id"], lines)):
                     wav = take_wav(seg["job_id"], line_id(line, voices), langs(name)[1])
                     if end is not None and wav.exists():
-                        timing[voice].append(end - speech_length(wav))
+                        left = end - speech_length(wav)
+                        timing[voice].append(left)
+                        if left >= EARLY:
+                            early[voice].append((left, p["start"] + line["start"], line["text"]))
     if problems:
         md += ["## Needs attention", ""] + [f"- {t}" for t in problems] + [""]
     md += ["## Check against the original" if subtitles_only(job) else "## Listen for", ""]
@@ -108,6 +115,13 @@ def report(job, ps, quiet=False):
                 f"{within:.0%} end within 0.25 s of the actor "
                 f"(median {med:.2f} s); {len(flags[voice])} still flagged"
             )
+            worst = sorted(sorted(early[voice], reverse=True)[:NAMED], key=lambda e: e[1])
+            if worst:
+                md.append(
+                    f"- {len(early[voice])} stop {EARLY} s or more before the actor does. "
+                    "Read these against the original, in case the translation left something out:"
+                )
+                md += [f'  - {job_state.film_time(t)} "{text}" ({left:.1f} s)' for left, t, text in worst]
     if original:
         what = "Not subtitled" if subtitles_only(job) else "Left in the original (not dubbed)"
         md += ["", f"{what}: {', '.join(original)}"]

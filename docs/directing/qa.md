@@ -73,7 +73,9 @@ older final jobs without these receipts stay unchanged until reopened or revised
   - junk at the start of lines (reference leakage, in [gotchas](gotchas.md))
   - dropped words in fast lists
   - meaning flips like "can" heard as "can't" (any change in negation is flagged)
-    or "seventy" as "forty" (so is any number heard as another)
+    or "seventy" as "forty" (so is any number heard as another), and in English a
+    rude word the line doesn't have ("sit", "sheet" or "beach" in an accent): reword it
+    if a fresh take says it too
   - words a voice can't say
   - lines that came out silent
   - a take that says it right in somebody else's voice: its pitch is 6

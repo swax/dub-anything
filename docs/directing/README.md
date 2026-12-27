@@ -163,7 +163,9 @@ Tell the user at once about anything you can't fix.
 The report (`work/jobs/<slug>/report.md`) lists what QA still
 flags after a fresh take (or three rounds). Reword what a voice can't say (that part renders
 and delivers again by itself). Leave names and near-misses for the user's
-ears.
+ears. It also names the lines whose take stops 0.9 s or more before the actor does: read those
+against the original once the parts have rendered. A slow or halting line can end early and
+still say everything, but some have dropped a "we" or a "perhaps" that gives the time back.
 
 Follow [QA](qa.md) and [packaging](package.md) before handover.
 Notify the user immediately if the backend cannot start, the source cannot be
