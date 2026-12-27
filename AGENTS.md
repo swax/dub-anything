@@ -90,8 +90,8 @@ and on what may be cloned or shared are final.
    through the scene. [Audition](docs/directing/references.md) recurring
    fallbacks on translated lines. Save doubtful choices for a short A/B review.
    Reserve shared prefixes for explicit listening comparisons.
-6. Run `scripts/qa.py check <part>`. Re-read moved lines, look at each `LEFT?`
-   and `SAID?`, snap fallback windows and fix every `!` including `OVER?`. Review each
+6. Run `scripts/qa.py check <part>` and read all it prints. Re-read moved lines, look at each
+   `EARLY?`, `LEFT?`, `SAID?` and `CAST?`, snap fallback windows and fix every `!` including `OVER?`. Review each
    `SHORT?` for missed meaning, pauses or quiet references. Never add padding.
    Run `scripts/qa.py check <part> --ready` once satisfied. Check the actual
    [render](docs/directing/render.md), including laughter and nonverbal tails.

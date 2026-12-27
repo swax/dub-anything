@@ -24,7 +24,7 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
   its ±0.6 s search limit on noise; with times (`audio.py onsets <part> 71.5:74`) it lists
   every stretch where the voice sounds between them. A take begins with its window, so one
   that opens in the silence before a phrase puts the English ahead of the lips.
-  `qa.py check` notes those that open 250 ms or more early. Keep a soft
+  `qa.py check` marks those that open 250 ms or more early (`EARLY?`). Keep a soft
   first consonant inside the window. A voice off screen can start early if the
   line needs the time. The VAD misses shouted and drawn-out lines
   (an excited "Found one!", a sing-song "so yummy"), even when they're the
@@ -83,8 +83,9 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
   asks, a child says one word, and Whisper writes a single sentence. Read a
   draft line that names its own answer with that in mind, and compare the pitch
   of its pieces on both sides of the pause.
-- A `cast review` in the full `qa.py check --all` report gives a draft phrase that fits inside one
-  directed turn and strongly favors another speaker. Compare mouth movement
+- A `CAST?` in `qa.py check` gives a draft phrase that fits inside one
+  directed turn and strongly favors another speaker. It is rare: three in 147 parts of four
+  films and two episodes, and two of the three were lines given to the wrong person. Compare mouth movement
   through the phrase and independent samples of both voices. The person in
   the foreground may be listening to someone behind them. If the disputed
   phrase also supplied a voice reference, check its clip list when correcting

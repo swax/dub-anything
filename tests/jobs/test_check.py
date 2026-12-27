@@ -119,9 +119,9 @@ class ReportTests(unittest.TestCase):
         code, out = part.run("--all", "--ready")
         self.assertEqual(code, 0)
         self.assertTrue(part.ready())
-        self.assertEqual(out.count("cast review"), 1)
-        self.assertIn("cast review L00 0.35-1.80: directed speaker, draft favored other", out)
-        self.assertNotIn("cast review", part.run()[1])
+        self.assertEqual(out.count("CAST?"), 1)
+        self.assertIn("CAST? L00 0.35-1.80: directed speaker, draft favored other", out)
+        self.assertEqual(part.run()[1].count("CAST?"), 1)  # without --all too
         self.assertEqual(
             list(check.cast_disagreements({"lines": [{**match, "alt": "previous"}]}, {"lines": LINES}, cast)), []
         )

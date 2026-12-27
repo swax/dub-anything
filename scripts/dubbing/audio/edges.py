@@ -32,7 +32,7 @@ begins, and a per-line reference cut there ends cleanly.
 
 A take begins as its window opens, so a window that opens in the silence before
 the line puts the English ahead of the lips. When the voice is first heard WAIT or
-more after the start, a 'note' gives the time it begins. That move is left to the
+more after the start, an 'EARLY?' gives the time it begins. That move is left to the
 director: a voice off screen may start early, and the sound found can follow a
 first word too soft to count.
 
@@ -272,7 +272,7 @@ def messages(moved, tails, joins):
             out.append(
                 (
                     False,
-                    f"  note L{i:02d} start {old:7.2f}    the voice starts {(new - old) * 1000:3.0f} ms later, "
+                    f"  EARLY? L{i:02d} start {old:7.2f}  the voice starts {(new - old) * 1000:3.0f} ms later, "
                     f"at {new:.2f}  {text[:40]}",
                 )
             )

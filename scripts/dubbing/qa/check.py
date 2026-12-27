@@ -10,13 +10,15 @@ audio.py tails and qa.py fit (in each of the job's voices) one at a time. For ea
   structure  what `dub_anything.py ready` would refuse; nothing else runs until it's fixed
   edges      audio.py edges --apply: the windows it moved (script.json is rewritten, so
              re-read the lines it names before editing them) and the edges it left alone;
-             LEFT? is 100 ms or more of the original voice, still heard past a window
+             EARLY? is a window that opens 250 ms or more before its voice, and LEFT? is
+             100 ms or more of the original voice, still heard past a window
   unscripted SAID? is speech in no line or caption that two recognizers agree on or the
              draft has no phrase for; the shorter, fainter or doubtful ones are on one line
   echo       wet lines found by audio.py tails that have no "effect" yet
   <voice>    qa.py fit in each of the job's voices: flagged lines, each with the reason
              it falls back to the character's reference, and references whose pace or
              pitch is off
+  speakers   CAST? is a line the draft's voice match strongly gives to somebody else
 
 A part to subtitle gets its structure and reading speed only.
 
@@ -24,9 +26,9 @@ Lines marked "!" must be fixed before rendering: structural problems, OVER and
 OVER?, "risk" on a window under 1 s (short English is stretched past what fill
 can recover), a reference 7 semitones or more from its character's usual pitch and
 from the lines it serves, and in subtitles FAST, LONG and SPLIT?. The rest are to review, not to
-pad: SHORT?, LEFT?, SAID?, risk, edges left alone, wet lines, fallbacks, reference reviews.
-Only what needs a look is printed. --all also lists strong disagreements between a
-draft voice match and the script.
+pad: SHORT?, EARLY?, LEFT?, SAID?, CAST?, risk, edges left alone, wet lines, fallbacks,
+reference reviews. Only what needs a look is printed, so read all of it; --all prints
+every line of each check.
 
 --ready marks each part ready when nothing must be fixed (as `dub_anything.py
 ready` does), so the run renders it: review the rest first. --dry-run leaves
@@ -244,11 +246,11 @@ def check(name, apply=True, show_all=False):
             must += 1
         for voice in voices:
             must += check_voice(name, voice, show_all)
-    if show_all and not subs:
+    if not subs:
         draft = load_json(work / "draft.json", {})
         for i, start, end, actor, best, score, runner_up in cast_disagreements(draft, CHECKED[name], cast):
             print(
-                f"  cast review L{i:02d} {start:.2f}-{end:.2f}: directed {actor}, "
+                f"  CAST? L{i:02d} {start:.2f}-{end:.2f}: directed {actor}, "
                 f"draft favored {best} ({score:.2f}, next {runner_up:.2f})"
             )
     return must

@@ -154,7 +154,9 @@ class EarlyWindowTests(unittest.TestCase):
         self.assertEqual(kept["lines"], [line])
         ((fix, text),) = edges.messages(moved, ends, joins)
         self.assertFalse(fix)
-        self.assertRegex(text, r"note L00 start +1\.00 +the voice starts 6[789]0 ms later, at 1\.6[789]  What was it")
+        self.assertRegex(
+            text, r"EARLY\? L00 start +1\.00 +the voice starts 6[789]0 ms later, at 1\.6[789]  What was it"
+        )
 
 
 class OutsideTests(unittest.TestCase):
