@@ -160,6 +160,14 @@ more from both, a mother's line in a man's voice or a call an octave up.
   reference mended 7 of the 13 lines that got one. A clip of the character's
   ordinary speech, in place of the actor's own muttered second, then mended 3 of
   the 6 it was tried on, so the third take is now made from the voice's clips.
+- *A wide gap in the embeddings is rare, and worth a fresh take.* In an episode
+  with two hosts of one age, 28% of 485 takes lay nearer to another voice of the
+  cast than to their own actor's, but only about 1% by more than 0.2. Six lines
+  beyond that got one fresh take from the same reference. Four came back to 0.12
+  or less, one lost its first words, and one stayed as it was: its actor murmurs
+  it 6 semitones under her usual pitch. Five of the six first takes had been 4-7
+  semitones above that pitch, inside the limit or beside a high line of the
+  actor's own, so nothing flagged them. No tool looks for this yet.
 - *The rest was the wording.* A musing line was murmured 6 semitones low from
   either clip, in two scenes, and came right at once as a direct question. A
   call written with an exclamation mark was shouted 8 semitones high three
