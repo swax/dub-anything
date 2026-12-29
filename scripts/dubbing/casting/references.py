@@ -203,8 +203,10 @@ def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
     compared with), not by the take: rewording the
     dub's text keeps it, and rebuilding another of the clip's voices checks its lines
     again. Lines cast in other parts aren't in the key, so a decision stays put
-    while the show's other parts are directed. Whisper listens in the part's source
-    language, and the line's original words are its field named for it."""
+    while the show's other parts are directed. "Heard as" said before the second
+    recognizers have heard the part is kept as {"why": ...} and judged again once they have.
+    Whisper listens in the part's source language, and the line's original words are its
+    field named for it."""
     src = core.langs(core.part_name(work))[0]
     normalize = getattr(LANGUAGES[src], "normalize_source", lambda text: (text, []))
     # Spelling is not speech: a language that can read its text aloud (Japanese, as kana)
@@ -212,6 +214,9 @@ def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
     reading = getattr(LANGUAGES[src], "source_reading", None)
     cache_path = core.bulk_of(work) / "refs" / "clean.json"
     cache = core.load_json(cache_path, {})
+    second = core.load_json(work / "second.json", {}).get("lines")
+    if second is not None:
+        cache = {k: v for k, v in cache.items() if not (isinstance(v, dict) and "why" in v)}
     keys = source_check_keys(work, lines, dips, cast_lines)
     if any(k not in cache for k in keys):
         from dubbing.audio import draft, edges, whisper_safe
@@ -255,7 +260,6 @@ def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
         review_path = core.bulk_of(work) / "refs" / "source-review.json"
         reviews = core.load_json(review_path, {})
         source_stat = (core.JOBS / job_id / "vocals.wav").stat()
-        second = core.load_json(work / "second.json", {}).get("lines", [])
 
         def apart(line, heard):
             """How far a hearing is from the line's words, by spelling or by reading, and both sides' numbers."""
@@ -293,8 +297,11 @@ def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
                 err, expected_numbers, observed_numbers = apart(line, heard)
                 if expected_numbers != observed_numbers:
                     why = f"number differs: {expected_numbers} -> {observed_numbers}"
-                elif err > LINE_REF_CER and not any(heard_right(line, h) for h in second_hearings(second, line)):
+                elif err > LINE_REF_CER and not any(heard_right(line, h) for h in second_hearings(second or [], line)):
                     why = f"heard as '{heard}' ({err:.0%} off)"
+                    if second is None:
+                        cache[key] = {"why": why}
+                        continue
                 elif b - a >= 0.6 and line.get("line_ref") != SURE:
                     e = embed(x)
                     best = max(cast, key=lambda v: float(e @ cast[v]))
@@ -306,7 +313,8 @@ def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
             cache[key] = {"cut": cut} if cut and not why else why
         core.save_json(cache_path, cache)
         core.save_json(review_path, reviews)
-    return [(None, cache[k]["cut"]) if isinstance(cache[k], dict) else (cache[k], None) for k in keys]
+    kept = [cache[k] for k in keys]
+    return [(v.get("why"), v.get("cut")) if isinstance(v, dict) else (v, None) for v in kept]
 
 
 def line_refs(

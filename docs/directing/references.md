@@ -36,7 +36,8 @@ or the actor's own tail. The line's original is then cut at the dip. In a
 quick family argument this gave 5 of 13 run-on lines their own reference;
 the rest overlapped for real. Nor is a window clean if Whisper hears
 something other than the line's `ja` (crosstalk) and neither of the second
-recognizers heard the line there when the part was drafted (`second.json`):
+recognizers heard the line there when the part was drafted (`second.json`;
+a window checked before that file is there is checked again once it is):
 Whisper alone mishears many short windows
 ([finding 31](../research/voice-cloning.md#finding-31)). Nor is it clean if the voice is nearer
 another character. With `cast_lines` (the `render` block's fourth switch) that

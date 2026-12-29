@@ -267,6 +267,24 @@ class SourceWindowNumberTests(unittest.TestCase):
         self.write_source()
         self.assertEqual(check(right), ("voice nearer speaker_b", None))
 
+    def test_a_window_judged_before_the_second_recognizers_ran_is_judged_again_once_they_have(self):
+        self.heard = "三千六百円で電車は別の駅から出発しました。"
+        self.assertIn("heard as", self.check()[0][0])
+        self.assertIn("heard as", self.check()[0][0])
+        self.assertEqual(self.model.call_count, 1)  # until then the decision is reused
+        second = {"lines": [{"start": 0.1, "end": 0.9, "heard": {"sensevoice": ["3,600円です", 0.2]}}]}
+        core.save_json(self.work / "second.json", second)
+        self.transcribe.reset_mock()
+        self.assertEqual(self.check()[0], (None, None))
+        self.assertEqual(self.transcribe.call_count, 1)  # that window alone
+
+    def test_a_decision_from_before_the_second_recognizers_counted_stays(self):
+        self.check()
+        keys = references.source_check_keys(self.work, self.lines)
+        core.save_json(self.work / "refs" / "clean.json", {keys[0]: "heard as 'x' (60% off)", keys[1]: None})
+        core.save_json(self.work / "second.json", {"lines": []})
+        self.assertEqual(self.check()[0], ("heard as 'x' (60% off)", None))
+
     def test_words_split_over_two_draft_lines_are_joined(self):
         second = [
             {"start": 0.1, "end": 0.4, "heard": {"reazon": ["one", 0], "sensevoice": ["uno", 0]}},
