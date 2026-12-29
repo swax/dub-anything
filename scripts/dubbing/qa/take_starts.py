@@ -7,8 +7,6 @@ like leaked reference speech. This tool never queues a retake or alters QA.
 """
 
 import argparse
-import hashlib
-import io
 import tempfile
 from pathlib import Path
 
@@ -60,14 +58,13 @@ def make(names):
         state = core.load_json(core.part_dir(name) / "state.json", {})
         if not fingerprints.is_final(state, script):
             raise ValueError(f"{name}: wait for a final render of the current script and cast")
-        job = core.segments_of(name)["job_id"]
+        job, tgt = core.segments_of(name)["job_id"], core.langs(name)[1]
+        hashes = fingerprints.current_take_hashes(name, script)
         for i, line in enumerate(script["lines"]):
             lid = line_id(line, voices)
-            raw = core.take_wav(job, lid, core.langs(name)[1]).read_bytes()
-            sha = hashlib.sha256(raw).hexdigest()
-            if state.get("qa_take_hashes", {}).get(lid) != sha:
+            if state.get("qa_take_hashes", {}).get(lid) != hashes[lid]:
                 raise ValueError(f"{name} L{i:02}: missing QA receipt or changed take")
-            samples, sr = sf.read(io.BytesIO(raw), always_2d=True)
+            samples, sr = sf.read(core.take_wav(job, lid, tgt), always_2d=True)
             if not len(samples) or not np.isfinite(samples).all():
                 raise ValueError(f"{name} L{i:02}: invalid audio")
             mono = samples.mean(axis=1)
@@ -91,7 +88,7 @@ def make(names):
                     start=line["start"],
                     reel=pos / sr,
                     pause_ms=pause * 10,
-                    sha256=sha,
+                    sha256=hashes[lid],
                 )
             )
             gap = np.zeros(round(sr * 0.25))
