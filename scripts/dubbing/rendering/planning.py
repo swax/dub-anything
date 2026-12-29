@@ -104,7 +104,7 @@ class RenderPlan:
         self.refits = {}  # takes the backend measured too long, and the speed that should fit them
         self.rolls, self.first_tries = 0, Counter()  # how often fresh takes, and each first take, were asked for again
         self.spans = actor_spans(job_id, self.lines) if mode["fill"] else None
-        self.ends = [span and span[1] for span in self.spans] if self.spans else None
+        self.ends = [span and span[1] for span in self.spans] if self.spans is not None else None
         for line in self.lines:
             if re.search(r"(\.\.\.|…)\s*$", line["text"]):
                 print(f"  warning {line['start']}: ends in '…'; the last word tends to get swallowed")

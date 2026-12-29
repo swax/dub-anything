@@ -230,7 +230,7 @@ In the script, use
 render settings.
 Clean lines retain their own source audio and cache identity. Fallback takes
 include the selected reference's fingerprint, so changing that reference
-regenerates those takes and recomputes their pace. `qa.py fit --predict` likewise
+regenerates those takes and recomputes their pace. `qa.py check` likewise
 estimates from the new reference instead of measuring an incompatible old take.
 This fallback routing applies to the actor voice; the American voice keeps its
 existing IndexTTS reference path.

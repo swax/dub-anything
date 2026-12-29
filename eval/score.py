@@ -34,11 +34,11 @@ import torch
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 from dubbing.casting import embeddings
-from dubbing.audio import draft, whisper_safe
+from dubbing.audio import whisper_safe
 from dubbing.audio.whisper_safe import decode_audio
 from dubbing.casting import register as R
-from dubbing.core import langs, load_json, part_dir, take_wav
-from dubbing.rendering.lengths import speech_length
+from dubbing.core import langs, load_json, part_dir, take_wav, vocals_wav
+from dubbing.rendering.lengths import SOURCE_VAD, speech_length, speech_spans
 from dubbing.casting.voicecast import line_id, load_voices
 from dubbing.runtime.gpulock import hold_gpu
 
@@ -74,7 +74,7 @@ def main():
     lines, vocals, spans = [], {}, {}
     for p, clip in enumerate(origs):
         vocals[p] = R.vocals(clip)
-        spans[p] = draft.vad_spans(vocals[p])
+        spans[p] = speech_spans(vocals_wav(clip), SOURCE_VAD)
         lines += [(p, line) for line in load_json(part_dir(clip) / "script.json")["lines"]]
     vmaps = {
         name: [
