@@ -3,6 +3,7 @@
 The box is a local shell here, so these need sh and coreutils (Linux, macOS, or
 Git for Windows' usr/bin on PATH)."""
 
+import argparse
 import contextlib
 import hashlib
 import io
@@ -58,6 +59,14 @@ class PieceTests(unittest.TestCase):
             box = transfer.Box("config", "box")  # nothing to turn to
             with self.assertRaisesRegex(transfer.TransferError, "6 times: timed out"):
                 transfer.answer(box, "true", "a script")
+
+    def test_a_command_that_names_its_job_finds_the_settings_itself(self):
+        parser = argparse.ArgumentParser()
+        parser.add_argument("slug")
+        transfer.box_options(parser)
+        with patch.object(transfer.core, "WORK", Path("work")):
+            self.assertEqual(transfer.box_of(parser.parse_args(["sample"])).config, Path("work/cloud/sample/config"))
+        self.assertEqual(transfer.box_of(parser.parse_args(["sample", "-F", "mine"])).config, "mine")
 
     def test_gives_up_with_the_last_reason(self):
         def step(attempt):

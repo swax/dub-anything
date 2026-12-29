@@ -16,7 +16,7 @@ import shlex
 import sys
 import time
 
-from dubbing.cloud.transfer import Box
+from dubbing.cloud.transfer import box_of, box_options
 
 REPO = "/workspace/dub-anything"
 PYTHON = "vendor/VoiceStudio/.venv/bin/python"
@@ -39,13 +39,12 @@ def detached(command, log):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("-F", dest="config", required=True, metavar="SSH_CONFIG")
-    ap.add_argument("--host", default="box")
+    box_options(ap, required=True)
     ap.add_argument("--detach", action="store_true", help="leave it running on the box")
     ap.add_argument("script", help="as on this machine, e.g. scripts/qa.py")
     ap.add_argument("arguments", nargs=argparse.REMAINDER)
     args = ap.parse_args()
-    box, command = Box(args.config, args.host), python([args.script, *args.arguments])
+    box, command = box_of(args), python([args.script, *args.arguments])
     if not args.detach:
         sys.exit(box.run(in_repo(command), stdout=None, stderr=None).returncode)
     log = f"/workspace/{args.script.rpartition('/')[2].removesuffix('.py')}-{time.strftime('%H%M%S')}.log"

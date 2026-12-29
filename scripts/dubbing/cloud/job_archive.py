@@ -147,7 +147,7 @@ def unpack(archive, sha, folder):
 
 
 def install(slug, archive, sha, dest=None):
-    dest = Path(dest or core.WORK / "cloud" / "jobs" / slug)
+    dest = Path(dest or core.brought_dir(slug))
     dest.mkdir(parents=True, exist_ok=True)
     home = dest.resolve()
     stage = Path(tempfile.mkdtemp(prefix=".incoming-", dir=home))

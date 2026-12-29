@@ -45,10 +45,10 @@ Use [`DUB_PAUSE_FILE`](../directing/README.md#watch-pause-and-hold) to pause and
 | `scripts/cloud_setup.sh` | Install the [rented Linux environment](../cloud/provisioning.md#set-up-the-box) on the box. |
 | `scripts/cloud.py rent <slug> <offer id> --max-price <dollars an hour> [--disk <GB>] [--setup [--eager-tts] [--american]]` | Rent that offer for a job with its label and watchdog, write its SSH config, try the box out and start its setup |
 | `scripts/cloud.py transfer send\|get <source> <destination> -F <ssh config>` | Copy a big file to or from a rented box in checked pieces over several connections; resumes, never replaces a file |
-| `scripts/cloud.py sync <slug> -F <ssh config> [--folder <folder>] [--code] [--no-check] [--force]` | Send a job's changed `cast.txt`, `say.txt` and `script.txt` files from `work/cloud/jobs/<slug>/` to a rented box, have it check those parts and mark them ready, and print its report. `--code`: bring the box's checkout to this one's commit first |
+| `scripts/cloud.py sync <slug> [--folder <folder>] [--code] [--no-check] [--force]` | Send a job's changed `cast.txt`, `say.txt` and `script.txt` files from `work/cloud/jobs/<slug>/` to a rented box, have it check those parts and mark them ready, and print its report. `--code`: bring the box's checkout to this one's commit first |
 | `scripts/cloud.py on -F <ssh config> [--detach] <script> [<argument> ...]` | Run one of the repo's scripts on a rented box, its arguments passed as they are given |
 | `scripts/cloud.py archive pack <slug>`, `install <slug> <tar> <sha256>` | Bring what a delivered job keeps home from a rented box, checked at both ends |
-| `scripts/cloud.py home <slug> <library input> -F <ssh config>` | Bring a finished dub into the library under its final name, and its job home, checked against the box's receipt |
+| `scripts/cloud.py home <slug> <library input>` | Bring a finished dub into the library under its final name, and its job home, checked against the box's receipt |
 | `scripts/cloud.py box <slug> [--destroy [--unfinished]]` | Show a job's rented box and its cost so far, or destroy it once the film and the job's archive are home |
 
 ## Prep and transcription

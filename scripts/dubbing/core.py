@@ -54,6 +54,16 @@ def job_dir(slug):
     return WORK / "jobs" / slug
 
 
+def rental_dir(slug):
+    """What this machine keeps for a job's rented box: its SSH key and settings."""
+    return WORK / "cloud" / slug
+
+
+def brought_dir(slug):
+    """A rented job's text while it runs on the box (cloud.py sync), and all it keeps once it is home."""
+    return WORK / "cloud" / "jobs" / slug
+
+
 def job_of(name):
     """The job a part belongs to (its name's slug, when that job exists), else None."""
     m = PART_NAME.fullmatch(name)

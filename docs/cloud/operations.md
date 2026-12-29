@@ -71,7 +71,7 @@
   check those parts and mark them ready, and prints its report:
 
   ```bash
-  python scripts/cloud.py sync <slug> -F <config>
+  python scripts/cloud.py sync <slug>
   ```
 
   Stopping it leaves the check running there. A file that changed on the box since it was
@@ -125,7 +125,7 @@
    ([Translate](../directing/translate.md)). Read what [the check of the finished
    film](../directing/qa.md#check-the-finished-film) put in `report.md`: a join or a part out of
    step is easy to mend while the parts are there.
-2. `scripts/cloud.py home <slug> "<library input>" -F <config>`, with the file on
+2. `scripts/cloud.py home <slug> "<library input>"`, with the file on
    your machine that the job was made from. It
    - checks the input against the hash recorded at intake (`original_sha256`), and
      stops before the first download on a changed input or a name another file has;

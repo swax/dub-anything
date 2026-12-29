@@ -11,7 +11,7 @@ cut short, the same one again goes on with the box the job already has. In order
 2. The box is rented under the label dub-anything/<slug>, with the watchdog started at
    every boot. When somebody else has just taken the GPU, Vast creates a box that never
    starts: that one is destroyed again.
-3. work/cloud/<slug>/config is written, which the other cloud.py commands take as -F.
+3. work/cloud/<slug>/config is written, which the other cloud.py commands use.
    `box` there is the host's own SSH port and `relay` is Vast's.
 4. The box is tried out: its card, the cores and memory that are really its own, and how
    fast Hugging Face and SSH answer. Too slow a box ends this command with exit code 3.
@@ -36,7 +36,7 @@ from pathlib import Path
 
 from dubbing import core
 from dubbing.cloud import remote, sync
-from dubbing.cloud.box import LABEL, boxes, row, vastai
+from dubbing.cloud.box import LABEL, boxes, direct_port, row, vastai
 from dubbing.cloud.cloud_offers import locate, verdict
 from dubbing.cloud.transfer import Box, TransferError
 from dubbing.fileops import save_text
@@ -73,10 +73,6 @@ cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.li
 curl -sL -o /dev/null -m 12 --range 0-314572799 -w '%{speed_download}\n' \
   https://huggingface.co/Systran/faster-whisper-large-v3/resolve/main/model.bin
 """
-
-
-def folder_of(slug):
-    return core.WORK / "cloud" / slug
 
 
 def find(offer, disk):
@@ -145,7 +141,7 @@ def wait(slug, made, new=True, minutes=10):
 
 def write_config(folder, box):
     """The SSH settings for the box; without a port of its own, `box` is Vast's relay too."""
-    direct = ((box.get("ports") or {}).get("22/tcp") or [{}])[0].get("HostPort")
+    direct = direct_port(box)
     relay = box["ssh_host"], box["ssh_port"]
     host, port = ((box.get("public_ipaddr") or "").strip(), direct) if direct else relay
     config = folder / "config"
@@ -215,7 +211,7 @@ def main():
     parser.add_argument("--disk", type=int, default=150, help="GB of disk (default 150)")
     parser.add_argument("--setup", nargs=argparse.REMAINDER, metavar="OPTION", help="start cloud_setup.sh with these")
     args = parser.parse_args()
-    folder = folder_of(args.slug)
+    folder = core.rental_dir(args.slug)
     there = boxes(args.slug)
     new = len(there) != 1
     if new and (why := refusal(args.slug, find(args.offer, args.disk), args.max_price)):

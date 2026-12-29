@@ -1,6 +1,6 @@
 """Bring a finished dub home from a rented box: the film into the library, then the job's files.
 
-    scripts/cloud.py home <slug> <library input> -F <ssh config> [--relay <host>]
+    scripts/cloud.py home <slug> <library input> [--relay <host>]
 
 <library input> is the file on this machine that the job was made from. In order:
 
@@ -29,7 +29,7 @@ from pathlib import Path, PurePosixPath
 
 from dubbing import core
 from dubbing.cloud import job_archive, remote, transfer
-from dubbing.cloud.transfer import Box, TransferError
+from dubbing.cloud.transfer import TransferError, box_of, box_options
 from dubbing.fileops import file_sha256, save_checkpoint, save_text
 from dubbing.media.deliver import SUBTITLED, SUFFIX, delivered_name
 
@@ -58,7 +58,7 @@ def plan(job, source):
 
 def brought(slug):
     """Hashes of the files this job brought home before."""
-    path = core.WORK / "cloud" / "jobs" / slug / "job.json"
+    path = core.brought_dir(slug) / "job.json"
     if not path.is_file():
         return set()
     done = (json.loads(path.read_text(encoding="utf-8")).get("delivered") or {}).get("published") or {}
@@ -94,7 +94,7 @@ def bring(box, planned):
 
 def install(box, slug, planned):
     """The job's files in work/cloud/jobs/<slug>/, with a receipt for the film here."""
-    home = core.WORK / "cloud" / "jobs" / slug
+    home = core.brought_dir(slug)
     packed = box.run(remote.in_repo(remote.python(["scripts/cloud.py", "archive", "pack", slug])), check=True)
     sha, there = packed.stdout.decode("utf-8").strip().splitlines()[-1].split(maxsplit=1)
     archive = home / "scratch" / PurePosixPath(there).name
@@ -138,12 +138,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("slug")
     parser.add_argument("source", metavar="library input", type=Path)
-    parser.add_argument("-F", dest="config", required=True, metavar="SSH_CONFIG")
-    parser.add_argument("--host", default="box")
-    parser.add_argument("--relay")
+    box_options(parser)
     args = parser.parse_args()
     try:
-        bring_home(Box(args.config, args.host, args.relay), args.slug, args.source.absolute())
+        bring_home(box_of(args), args.slug, args.source.absolute())
     except (TransferError, OSError, ValueError) as error:
         sys.exit(f"not home yet: {error}")
 

@@ -1,13 +1,14 @@
 """Send a job's changed rows to a rented box, and check the parts they are in.
 
-    scripts/cloud.py sync <slug> -F <ssh config> [--folder <folder>] [--code] [--no-check] [--force]
+    scripts/cloud.py sync <slug> [--folder <folder>] [--code] [--no-check] [--force]
 
 Directing a rental from another machine keeps the job's text here, where losing the box
 can't take it: cast.txt, say.txt and parts/NN/script.txt in work/cloud/jobs/<slug>/ (--folder).
 This sends the files the box has another version of. The box then writes and checks
 each part whose rows changed, or that has a word say.txt now spells otherwise, and marks
-it ready when nothing must be fixed (qa.py check --ready), and the report is printed here. A check may wait minutes for the GPU: stopping
-this command, or losing the connection, leaves it running.
+it ready when nothing must be fixed (qa.py check --ready), and the report is printed here.
+A check may wait minutes for the GPU: stopping this command, or losing the connection,
+leaves it running.
 
 --code first brings the box's checkout to this one's commit. The runner keeps the code it
 started with; every tool started after it uses the new. A file that changed on the box
@@ -25,8 +26,9 @@ import tarfile
 import time
 from pathlib import Path
 
+from dubbing import core
 from dubbing.cloud import remote
-from dubbing.cloud.transfer import Box, TransferError
+from dubbing.cloud.transfer import TransferError, box_of, box_options
 from dubbing.fileops import file_sha256, save_text
 from dubbing.jobs import say_list
 
@@ -107,8 +109,7 @@ def check(box, slug, parts, everything=False):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("slug")
-    ap.add_argument("-F", dest="config", required=True, metavar="SSH_CONFIG")
-    ap.add_argument("--host", default="box")
+    box_options(ap)
     ap.add_argument("--folder", type=Path, help="the job's text here (default work/cloud/jobs/<slug>)")
     ap.add_argument("--code", action="store_true", help="bring the box's checkout to this one's commit first")
     ap.add_argument("--no-check", action="store_true", help="only send")
@@ -117,8 +118,8 @@ def main():
     args = ap.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # the report quotes the original
-    folder = args.folder or Path("work/cloud/jobs") / args.slug
-    box, job = Box(args.config, args.host), job_on_box(args.slug)
+    folder = args.folder or core.brought_dir(args.slug)
+    box, job = box_of(args), job_on_box(args.slug)
     try:
         if args.code:
             push_code(box)

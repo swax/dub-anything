@@ -26,6 +26,7 @@ import sys
 import time
 from pathlib import Path
 
+from dubbing import core
 from dubbing.fileops import file_sha256 as local_sha
 
 PIECE = 48 << 20
@@ -65,6 +66,18 @@ class Box:
         q = shlex.quote(path)
         out = self.run(f"if [ -f {q} ]; then sha256sum < {q}; else echo none; fi", attempt, check=True).stdout.split()
         return None if out[0] == b"none" else out[0].decode()
+
+
+def box_options(parser, required=False):
+    """The options every command for a box takes. One that names its job finds the settings itself."""
+    where = None if required else "default work/cloud/<slug>/config"
+    parser.add_argument("-F", dest="config", required=required, metavar="SSH_CONFIG", help=where)
+    parser.add_argument("--host", default="box")
+    parser.add_argument("--relay")
+
+
+def box_of(args):
+    return Box(args.config or core.rental_dir(args.slug) / "config", args.host, args.relay)
 
 
 def pieces(size):
@@ -240,9 +253,7 @@ def main():
     ap.add_argument("direction", choices=("send", "get"))
     ap.add_argument("source")
     ap.add_argument("destination")
-    ap.add_argument("-F", dest="config", required=True, metavar="SSH_CONFIG")
-    ap.add_argument("--host", default="box")
-    ap.add_argument("--relay")
+    box_options(ap, required=True)
     ap.add_argument("--streams", type=int, default=6)
     args = ap.parse_args()
     if args.streams < 1:
@@ -252,7 +263,7 @@ def main():
     if not getattr(args, there).startswith("/"):
         ap.error("give the path on the box in full, from /")
     began = time.monotonic()
-    box = Box(args.config, args.host, args.relay)
+    box = box_of(args)
     try:
         sha = (send if args.direction == "send" else get)(box, args.source, args.destination, args.streams)
     except (TransferError, OSError) as exc:

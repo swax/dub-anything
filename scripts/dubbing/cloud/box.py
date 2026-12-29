@@ -52,11 +52,16 @@ def boxes(slug):
     return [box for box in found if box.get("label") == LABEL + slug]
 
 
+def direct_port(box):
+    """The host's own port for the box's SSH, or None when it has only Vast's relay."""
+    return ((box.get("ports") or {}).get("22/tcp") or [{}])[0].get("HostPort")
+
+
 def row(box, now=None):
     """One box in a line, without its keys."""
     hours = max(0.0, ((now or time.time()) - (box.get("start_date") or now or time.time())) / 3600)
     price = box.get("dph_total") or 0.0
-    direct = ((box.get("ports") or {}).get("22/tcp") or [{}])[0].get("HostPort")
+    direct = direct_port(box)
     ssh = [f"{(box.get('public_ipaddr') or '').strip()}:{direct}"] if direct else []
     ssh += [f"{box['ssh_host']}:{box['ssh_port']} (relay)"] if box.get("ssh_host") else []
     return (
@@ -93,7 +98,7 @@ def charge(box):
 
 def not_home(slug):
     """Why the job isn't safe here yet, or None when it is."""
-    path = core.WORK / "cloud" / "jobs" / slug / "job.json"
+    path = core.brought_dir(slug) / "job.json"
     if not path.is_file():
         return f"no {path}: cloud.py archive install hasn't run"
     delivered = json.loads(path.read_text(encoding="utf-8")).get("delivered") or {}

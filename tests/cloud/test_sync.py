@@ -32,10 +32,8 @@ class CommandTests(unittest.TestCase):
     def run_on(self, *args, code=0):
         with (
             patch.object(sys, "argv", ["cloud.py on", "-F", "config", *args]),
-            patch.object(remote, "Box", LocalBox),
-            patch.object(
-                remote.Box, "run", return_value=subprocess.CompletedProcess([], code, b"", b"no route")
-            ) as run,
+            patch.object(transfer, "Box", LocalBox),
+            patch.object(LocalBox, "run", return_value=subprocess.CompletedProcess([], code, b"", b"no route")) as run,
             contextlib.redirect_stdout(io.StringIO()) as out,
         ):
             try:
@@ -72,7 +70,7 @@ class SyncTests(unittest.TestCase):
         (self.job / "parts" / "05").mkdir(parents=True)
         self.write("cast.txt", "anna")
         self.write("parts/05/script.txt", "1 2 anna | ねえ | Say!")
-        for p in (patch.object(remote, "REPO", self.repo.as_posix()), patch.object(sync, "Box", LocalBox)):
+        for p in (patch.object(remote, "REPO", self.repo.as_posix()), patch.object(transfer, "Box", LocalBox)):
             p.start()
             self.addCleanup(p.stop)
 
