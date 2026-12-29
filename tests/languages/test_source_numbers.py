@@ -19,6 +19,33 @@ from dubbing.casting import references
 from dubbing.languages import ja
 
 
+class JapaneseTakeNumbersTests(unittest.TestCase):
+    """ja.compare: a take's transcript against its line, by the readings pykakasi gives them."""
+
+    def compare(self, want, got, *readings):
+        with patch.object(ja.kana, "readings", return_value=list(readings)):
+            return [n for n in ja.compare(want, got)[0] if n.startswith("number")]
+
+    def test_a_number_written_another_way_is_not_another_number(self):
+        for want, got, *readings in (
+            ("二人で行く。", "ふたりで来る。", "ふたりでいく。", "ふたりでくる。"),
+            ("千葉で会おう。", "ちばで会った。", "ちばであおう。", "ちばであった。"),
+            ("十分だよ。", "じゅうぶんだ。", "じゅうぶんだよ。", "じゅうぶんだ。"),
+            ("三万六千円です。", "36,000円だ。", "さんまんろくせんえんです。", "さんまんろくせんえんだ。"),
+            ("一度だけ。", "いちどだけ。", "いちどだけ。", "いちどだけ。"),
+        ):
+            with self.subTest(want=want, got=got):
+                self.assertEqual(self.compare(want, got, *readings), [])
+
+    def test_another_number_is_noted(self):
+        for want, got, *readings in (
+            ("二人で行く。", "三人で行く。", "ふたりでいく。", "さんにんでいく。"),
+            ("三週間だ。", "2週間だ。", "さんしゅうかんだ。", "にしゅうかんだ。"),
+        ):
+            with self.subTest(want=want, got=got):
+                self.assertEqual(len(self.compare(want, got, *readings)), 1)
+
+
 class JapaneseSourceNumbersTests(unittest.TestCase):
     def test_equivalent_spellings_have_the_same_text_and_ordered_values(self):
         for want, heard in (

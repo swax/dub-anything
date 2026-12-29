@@ -43,13 +43,10 @@ def kansuji(n):
     return out + (DIGITS[n] if n else "")
 
 
-UNITS = {"十": 10, "百": 100, "千": 1000}
-BIG = {"万": 10**4, "億": 10**8}
-
 # Source-reference checks retain ordinary kanji spelling: only written numeric
 # forms are equivalent here, not homophones or dictionary readings.
 SOURCE_DIGITS = str.maketrans("零" + DIGITS, "0" + "0123456789")
-SOURCE_PLACES = {**UNITS, **BIG, "兆": 10**12}
+SOURCE_PLACES = {"十": 10, "百": 100, "千": 1000, "万": 10**4, "億": 10**8, "兆": 10**12}
 SOURCE_NUMBER = re.compile(
     r"(?:マイナス|[-−+])?[0-9零〇一二三四五六七八九十百千万億兆]+"
     r"(?:[.点][0-9零〇一二三四五六七八九]+[万億兆]?)?"
@@ -153,32 +150,6 @@ def normalize_source_numbers(text):
         return value
 
     return SOURCE_NUMBER.sub(replace, text), values
-
-
-def numbers(text):
-    """The numbers in a text, written in digits or kanji ("三十年代" 30, "2026年" 2026,
-    "二〇二六" 2026). A lone 一 is left out: it's in too many words (一家, 一緒)."""
-    out = []
-    for run in re.findall(r"\d+|[〇一二三四五六七八九十百千万億]+", unicodedata.normalize("NFKC", text)):
-        if run == "一":
-            continue
-        if run.isdigit():
-            out.append(int(run))
-        elif not any(c in UNITS or c in BIG for c in run):
-            out.append(int("".join(str(DIGITS.index(c)) for c in run)))  # read digit by digit
-        else:
-            total = section = digit = 0
-            for c in run:
-                if c in UNITS:
-                    section += (digit or 1) * UNITS[c]
-                    digit = 0
-                elif c in BIG:
-                    total += (section + digit) * BIG[c]
-                    section = digit = 0
-                else:
-                    digit = DIGITS.index(c)
-            out.append(total + section + digit)
-    return out
 
 
 def numerals(text):

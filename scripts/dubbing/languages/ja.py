@@ -82,8 +82,9 @@ def compare(want, got):
     if got_k and len(NEGATION.findall(want)) != len(NEGATION.findall(got)):
         notes.append("negation differs")
     # Numbers the script writes in digits or kanji (a number spelled in kana is compared by its reading only).
-    if got_k and kana.numbers(want) and sorted(kana.numbers(want)) != sorted(kana.numbers(got)):
-        notes.append(f"number differs: {kana.numbers(want)} -> {kana.numbers(got)}")
+    want_numbers, got_numbers = (kana.normalize_source_numbers(t)[1] for t in (want, got))
+    if got_k and want_k != got_k and want_numbers and sorted(want_numbers) != sorted(got_numbers):
+        notes.append(f"number differs: {want_numbers} -> {got_numbers}")
     latin = re.findall(r"[A-Za-z]+", got)
     if sum(map(len, latin)) >= 3 and not re.search(r"[A-Za-z]{3}", want):
         notes.append(f"English in the take: '{' '.join(latin)}'")
