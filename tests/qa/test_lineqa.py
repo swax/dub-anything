@@ -228,6 +228,40 @@ class PitchTests(unittest.TestCase):
             self.assertIn("pitch: 8 semitones", printed)
 
 
+class NextStepTests(unittest.TestCase):
+    """What a flagged line gets next, decided from the takes it has had."""
+
+    def step(self, said, failed, own=None, engine_got=None, overflows=False):
+        step, note = lineqa.next_step(said, own, failed, engine_got, lambda: overflows)
+        self.assertEqual(note is None, step == "fresh")
+        return step
+
+    def test_wrong_words_settle_on_the_second_failed_take(self):
+        self.assertEqual([self.step(False, n) for n in (1, 2, 3)], ["fresh", "settled", "settled"])
+        self.assertEqual(self.step(False, 2, own="0.00-1.00"), "settled")
+
+    def test_a_wrong_pitch_gets_one_more_take(self):
+        self.assertEqual([self.step(True, n) for n in (1, 2, 3)], ["fresh", "fresh", "settled"])
+
+    def test_after_two_takes_from_the_actor_s_line_the_next_is_from_the_clips_if_it_fits(self):
+        self.assertEqual([self.step(True, n, own="0.00-1.00") for n in (1, 2)], ["fresh", "clips"])
+        self.assertEqual(self.step(True, 2, own="0.00-1.00", overflows=True), "settled")
+
+    def test_a_right_engine_take_is_converted_again_however_many_takes_failed(self):
+        self.assertEqual([self.step(False, n, engine_got="Hello.") for n in (1, 5)], ["reconvert"] * 2)
+
+    def test_the_clips_are_measured_only_when_they_are_next(self):
+        def measured():
+            raise AssertionError("measured")
+
+        for said, own, failed in ((True, None, 2), (False, "0.00-1.00", 2), (True, "0.00-1.00", 1)):
+            lineqa.next_step(said, own, failed, None, measured)
+
+    def test_settling_can_be_turned_off_for_wrong_words(self):
+        with patch.object(lineqa, "SETTLE_TAKES", 0):
+            self.assertEqual(self.step(False, 9), "fresh")
+
+
 class RollsKeyTests(unittest.TestCase):
     def test_a_seed_and_its_profile_are_the_same_way_of_making_a_take(self):
         settings = {"steps": 32, "effect": "broadcast"}
