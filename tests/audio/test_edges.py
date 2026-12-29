@@ -28,7 +28,6 @@ class OriginalSpeechEdgesTests(unittest.TestCase):
             (part / "segments.json").write_text('{"job_id": "sample"}', encoding="utf-8")
             with (
                 patch.object(core, "WORK", root),
-                patch.object(edges, "JOBS", root),
                 patch.object(edges, "decode_audio", return_value=audio),
                 contextlib.redirect_stdout(io.StringIO()),
             ):
@@ -156,7 +155,6 @@ class EarlyWindowTests(unittest.TestCase):
             (root / "sample" / "segments.json").write_text('{"job_id": "sample"}', encoding="utf-8")
             with (
                 patch.object(core, "WORK", root),
-                patch.object(edges, "JOBS", root),
                 patch.object(edges, "decode_audio", return_value=audio),
             ):
                 moved, ends, joins = edges.analyse("sample", apply=True)

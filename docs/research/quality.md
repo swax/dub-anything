@@ -181,7 +181,7 @@ more from both, a mother's line in a man's voice or a call an octave up.
   shortest period that fits nearly as well as the best. Against each actor's
   usual pitch it made fewer octave errors than pYIN and five variants of
   YIN on the same lines, and takes about 0.1 s for a line and its take, so
-  `audio.py pitch` and `contour` no longer need librosa.
+  `audio.py pitch` no longer needs librosa.
 
 <a id="finding-33"></a>
 ## 33. Speech that no line covers

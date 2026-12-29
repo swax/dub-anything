@@ -5,19 +5,10 @@ import unittest
 import numpy as np
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
-from dubbing.audio.energy import levels
-from dubbing.audio.onsets import active_frames, stretches
+from dubbing.audio.energy import levels, stretches
 
 
-class OnsetTests(unittest.TestCase):
-    def test_silent_and_short_recordings_have_no_activity(self):
-        self.assertFalse(active_frames(np.zeros(1000), 1000).any())
-        self.assertEqual(len(active_frames(np.ones(19), 1000)), 0)
-
-    def test_counts_the_last_complete_frame_and_ignores_a_partial_frame(self):
-        samples = np.repeat([0.01, 0.1, 1.0], 20)
-        np.testing.assert_array_equal(active_frames(np.r_[samples, 1.0], 1000), [False, True, True])
-
+class StretchTests(unittest.TestCase):
     def test_lists_where_the_voice_sounds_between_two_times(self):
         mono = np.zeros(4000)
         for start, end, level in ((0.5, 0.7, 0.1), (1.2, 1.5, 0.1), (1.56, 2.0, 0.5), (2.4, 2.6, 0.001)):

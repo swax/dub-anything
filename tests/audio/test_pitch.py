@@ -10,7 +10,7 @@ import soundfile as sf
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
 
-from dubbing.audio import contour, pitch
+from dubbing.audio import energy, pitch
 
 SR = 24000
 
@@ -49,14 +49,12 @@ class PitchTests(unittest.TestCase):
         both = pitch.median((voice(100, 0.4), SR), (voice(200, 1.0, 16000), 16000))
         self.assertAlmostEqual(both, 200, delta=4)
 
-    def test_a_contour_shows_a_rise_and_a_pause(self):
+    def test_the_pitch_around_a_time_shows_a_rise_and_a_pause(self):
         mono = np.concatenate([voice(120, 0.4), np.zeros(int(0.4 * SR)), voice(240, 0.45) * 2])
-        steps = list(contour.rows(mono, SR))
-        self.assertEqual([round(t, 1) for t, _, _ in steps], [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2][: len(steps)])
-        self.assertAlmostEqual(steps[0][2], 120, delta=3)
-        self.assertIsNone(steps[2][2])
-        self.assertAlmostEqual(steps[4][2], 240, delta=5)
-        self.assertGreater(steps[4][1], steps[0][1] + 5)
+        self.assertAlmostEqual(energy.hz_at(mono, SR, 0.02), 120, delta=3)
+        self.assertAlmostEqual(energy.hz_at(mono, SR, 0.2), 120, delta=3)
+        self.assertIsNone(energy.hz_at(mono, SR, 0.6))
+        self.assertAlmostEqual(energy.hz_at(mono, SR, 1.0), 240, delta=5)
 
     def test_reads_a_stretch_of_a_stereo_file(self):
         with tempfile.TemporaryDirectory() as tmp:

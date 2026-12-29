@@ -226,7 +226,7 @@
     "width": 300,
     "height": 120
    },
-   "label": "audio.py pitch\naudio.py contour\nuse pitch to help resolve\nuncertain matches",
+   "label": "audio.py pitch\naudio.py energy\nuse pitch to help resolve\nuncertain matches",
    "shape": "rounded-rectangle",
    "nodeColor": "#546E7A",
    "labelColor": "#ECEFF1",

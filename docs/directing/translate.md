@@ -20,9 +20,8 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
 - **Snap windows to real speech, not Whisper's timestamps.** Whisper's word times
   run about 0.4 s early. Find true onsets with Silero VAD on `vocals.wav`
   (`faster_whisper.vad.get_speech_timestamps`, `min_silence_duration_ms≈120`) or
-  with `audio.py contour`. `audio.py onsets` gives a quicker energy-based check, but it hits
-  its ±0.6 s search limit on noise; with times (`audio.py onsets <part> 71.5:74`) it lists
-  every stretch where the voice sounds between them. A take begins with its window, so one
+  with `audio.py energy <part> 71.5 74`, which lists every stretch where the voice sounds
+  between two times, under its loudness and pitch. A take begins with its window, so one
   that opens in the silence before a phrase puts the English ahead of the lips.
   `qa.py check` marks those that open 250 ms or more early (`EARLY?`). Keep a soft
   first consonant inside the window. A voice off screen can start early if the

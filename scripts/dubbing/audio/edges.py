@@ -63,7 +63,7 @@ from difflib import SequenceMatcher
 import numpy as np
 
 from dubbing.casting.references import DIP_DB, bare, end_dip
-from dubbing.core import JOBS, langs, load_json, part_dir, read_text, save_text_unchanged, vocals_wav
+from dubbing.core import langs, load_json, part_dir, read_text, save_text_unchanged, vocals_wav
 from dubbing.rendering.lengths import speech_spans
 
 # Load the job cache settings before faster-whisper imports huggingface_hub.
@@ -188,10 +188,7 @@ def analyse(name, apply=False, min_shift=0.015):
     script = json.loads(was)
     lines = script["lines"]
     captions = script.get("captions", [])
-    audio = decode_audio(
-        str(JOBS / load_json(part_dir(name) / "segments.json")["job_id"] / "vocals.wav"), sampling_rate=SR
-    )
-    db = frames_db(audio)
+    db = frames_db(vocals(name))
     moved, tails, joins = [], [], []
     for i, line in enumerate(lines):
         level = line_level(db, line["start"], line["end"])

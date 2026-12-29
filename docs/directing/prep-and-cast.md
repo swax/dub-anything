@@ -233,7 +233,7 @@ others. Decide each line's speaker from:
    Start with `media.py frames <out.jpg> <part.mp4> --shots`: a frame of every shot, with
    the time it starts. In dialogue cut from face to face, the draft's times
    against those shots settle most speakers at once.
-3. **Pitch** (`audio.py pitch`, `audio.py contour`). Rough guide: male 80–180 Hz, female
+3. **Pitch** (`audio.py pitch`, `audio.py energy <part> <t0> <t1>`). Rough guide: male 80–180 Hz, female
    200–450 Hz. Actors go outside their range when playful or shouting, so a
    theatrical male lead can hit 400 Hz. Never cast on pitch alone.
 4. The dialogue itself: who would say it, and who answers.

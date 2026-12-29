@@ -52,21 +52,19 @@ import re
 
 from dubbing.audio import edges
 from dubbing.casting import embeddings
-from dubbing.core import JOBS, langs, load_json, part_dir, save_json, whisper_setup
+from dubbing.core import langs, load_json, part_dir, save_json, vocals_wav, whisper_setup
 from dubbing.languages import LANGUAGES, NAMES
+from dubbing.rendering.lengths import SOURCE_VAD, speech_spans
 
 whisper_setup()
-from faster_whisper.audio import decode_audio  # noqa: E402
-from faster_whisper.vad import VadOptions, get_speech_timestamps  # noqa: E402
+
+# casting/references.py takes these from here.
+from faster_whisper.audio import decode_audio  # noqa: E402, F401
+from faster_whisper.vad import VadOptions, get_speech_timestamps  # noqa: E402, F401
 from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper  # noqa: E402
 
 SR = embeddings.SR
 EARLY = 0.35  # typical Whisper lead when no VAD span is near
-
-
-def vad_spans(audio):
-    opts = VadOptions(threshold=0.5, min_silence_duration_ms=120, speech_pad_ms=30)
-    return [(s["start"] / SR, s["end"] / SR) for s in get_speech_timestamps(audio, opts)]
 
 
 def hallucination(text, lang="ja", recovered=False):
@@ -266,10 +264,10 @@ def main():
 
 def draft(name, cast, model, embed_once):
     work = part_dir(name)
-    job = load_json(work / "segments.json")["job_id"]
     src, tgt = langs(name)
-    audio = decode_audio(str(JOBS / job / "vocals.wav"), sampling_rate=SR)
+    audio = edges.vocals(name)
     duration = len(audio) / SR
+    spans = speech_spans(vocals_wav(name), SOURCE_VAD)
     if model is None:
         # --recast: the transcript and windows stay; only the speakers are suggested again.
         phrases = [
@@ -279,9 +277,8 @@ def draft(name, cast, model, embed_once):
             }
             for line in load_json(work / "draft.json")["lines"]
         ]
-        return suggest(name, work, audio, phrases, vad_spans(audio), cast, embed_once)
+        return suggest(name, work, audio, phrases, spans, cast, embed_once)
 
-    spans = vad_spans(audio)
     phrases = settle([snap(p, spans, duration) for p in transcribe(model, audio, language=src)])
     # Focused passes (with 1 s of context) over speech the full pass skipped;
     # keep only the words that land in the gap.

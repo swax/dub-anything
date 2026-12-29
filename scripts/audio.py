@@ -11,10 +11,8 @@ COMMANDS = {
     "tails": ("audio.tails", "Measure how long voices ring out."),
     "ambience": ("audio.ambience", "Compare a background repair with the original."),
     "room": ("audio.room_tone", "List the windows whose background has lost the sound of the room."),
-    "onsets": ("audio.onsets", "Locate the start of a sound."),
-    "energy": ("audio.energy", "Chart vocal levels over time."),
+    "energy": ("audio.energy", "Chart vocal levels and pitch over time, and where the voice sounds."),
     "pitch": ("audio.pitch", "Measure pitch in a passage."),
-    "contour": ("audio.contour", "Show how pitch changes over time."),
     "convert": ("rendering.vc", "Convert rendered takes to an actor's timbre."),
 }
 

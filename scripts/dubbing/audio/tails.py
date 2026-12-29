@@ -18,11 +18,10 @@ import argparse
 import numpy as np
 import soundfile as sf
 
-from dubbing.core import JOBS, langs, load_json, part_dir, take_wav
-from dubbing.audio.edges import HOP, SR, frames_db
-from faster_whisper.audio import decode_audio
-from faster_whisper.vad import VadOptions, get_speech_timestamps
+from dubbing.core import langs, load_json, part_dir, segments_of, take_wav, vocals_wav
+from dubbing.audio.edges import HOP, SR, frames_db, vocals
 from dubbing.casting.voicecast import line_id
+from dubbing.rendering.lengths import TAKE_VAD, speech_spans
 
 WET_MS = 200
 
@@ -47,13 +46,9 @@ def rows(name):
     """Each line's reverb tail: (i, line, original ms, capped, the take's ms or None),
     for lines whose tail can be measured. WET_MS or more is wet."""
     lines = load_json(part_dir(name) / "script.json")["lines"]
-    job = load_json(part_dir(name) / "segments.json")["job_id"]
-    audio = decode_audio(str(JOBS / job / "vocals.wav"), sampling_rate=SR)
-    db = frames_db(audio)
-    onsets = [
-        s["start"] / SR
-        for s in get_speech_timestamps(audio, VadOptions(threshold=0.5, min_silence_duration_ms=120, speech_pad_ms=0))
-    ]
+    job = segments_of(name)["job_id"]
+    db = frames_db(vocals(name))
+    onsets = [start for start, _ in speech_spans(vocals_wav(name), TAKE_VAD)]
     out = []
     for i, line in enumerate(lines):
         nxt = lines[i + 1]["start"] if i + 1 < len(lines) else line["end"] + 2
