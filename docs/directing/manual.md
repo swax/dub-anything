@@ -41,8 +41,8 @@ You can run the [workflow](README.md) one step at a time. Use
 2. Read burned-in captions with `media.py subs` when needed. Run `audio.py draft`
    and get a second opinion with `audio.py second`.
 3. Direct each part and run `qa.py check`. If many of one character's fallback
-   lines sound wrong, use `cast.py register` with `report`, `build`, `route --apply`
-   and `check` to try another reference.
+   lines sound wrong, try another reference with `cast.py voices fallbacks`,
+   `cast.py voices build` and `cast.py audition`.
 4. Render each part with `dub.py generate --match-level` and check takes with
    `qa.py lines --reroll`. Review the results before assembly and delivery.
 

@@ -134,9 +134,6 @@ you direct a rented box from another machine. Check the parts it names next.
   Check these identities again after shortening dialogue: two previously
   different sentences can become identical while retaining the same `take`
   value. Give the later occurrence an unused value before rendering.
-- `keep_voice` (optional): `true` stops `scripts/cast.py register route` from moving
-  the line to another of the character's references, e.g. when one of them can't
-  say a word in it.
 - `line_ref` (optional): `false` keeps the character's reference for this line
   instead of its own original (see [Render](../directing/render.md)). `"sure"`
   keeps its own original when the window check only finds the voice nearer

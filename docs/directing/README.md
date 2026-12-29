@@ -134,7 +134,7 @@ and why). Read all of it: a filter for the marks you know hides the others. It
 rewrites any windows moved by `audio.py edges`, so re-read those lines before editing them.
 Fix, run it again, and `scripts/qa.py check <part> --ready` marks the part ready
 once nothing must be fixed. A tool never writes over a script saved since it
-read it: if you save while `qa.py check`, `audio.py edges --apply` or `cast.py register`
+read it: if you save while `qa.py check` or `audio.py edges --apply`
 works, it writes nothing (or leaves the ready mark off) and says to run it
 again. A `script.json` that isn't valid JSON doesn't stop `run`: the part
 waits, `status` shows `INVALID SCRIPT`, and after a minute `run --watch` stops

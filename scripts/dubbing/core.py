@@ -415,10 +415,10 @@ def save_json(path, value, indent=1):
 
 
 # A script.json has several writers: the director, and the tools that complete or
-# correct it (the runner's render defaults, the ready mark, window moves by audio.py edges,
-# routing by cast.py register). None of them holds a lock the director's editor would
-# respect, so a tool writes only what it read: if the file changed since, it reads
-# again (update_json) or leaves the file alone and says so (save_text_unchanged).
+# correct it (the runner's render defaults, the ready mark, window moves by audio.py edges).
+# None of them holds a lock the director's editor would respect, so a tool writes only
+# what it read: if the file changed since, it reads again (update_json) or leaves the
+# file alone and says so (save_text_unchanged).
 def save_text_unchanged(path, text, was, newline=None):
     """save_text, unless the file is no longer the text `was` it was read as
     (read_text). Returns whether it was written."""

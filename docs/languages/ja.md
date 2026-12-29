@@ -83,7 +83,8 @@ unclear acknowledgment rather than guessing its polarity.
   each take from the character's clips alone (`"render": {"line_ref": false}`,
   written on its first render) and the window check doesn't run. That makes the
   character's reference the register of every line: build it from lines in
-  their usual register, and use `cast.py register` if one sounds wrong. A part can
+  their usual register, and [audition](../directing/references.md#audition-the-fallback)
+  another if it sounds wrong. A part can
   still opt in (`"line_ref": true`, for a calmer cast whose accent is light);
   compare by ear.
 - **Translate concisely.** Japanese needs more morae than English needs

@@ -1,4 +1,4 @@
-"""Review relative changes in delivery without changing takes or reference routing."""
+"""Review relative changes in delivery without changing takes or scripts."""
 
 import contextlib
 import io
@@ -45,9 +45,7 @@ class RegisterReviewTests(unittest.TestCase):
             return {"pitch": i, "level": i, "effort": i}
 
         lines = [("demo-01", i, {"voice": "a", "text": str(i)}, feat(i)) for i in range(10)]
-        show = types.SimpleNamespace(
-            lines={"a": lines}, norm={"a": register.norms([feat(i) for i in range(10)])}, fam={"a": ["a"]}
-        )
+        show = types.SimpleNamespace(lines={"a": lines}, norm={"a": register.norms([feat(i) for i in range(10)])})
         with (
             patch.object(register, "Show", return_value=show),
             patch.object(register, "part_dir", return_value=pathlib.Path(".")),

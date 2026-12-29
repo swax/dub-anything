@@ -57,7 +57,6 @@ class FitReferenceCastTests(unittest.TestCase):
                 embedder=lambda: lambda audio: np.array([1.0, 0.0]) if audio.mean() < 0.25 else np.array([0.0, 1.0]),
                 cast_centroids=lambda *args, **kwargs: {},
             )
-            register = types.SimpleNamespace(cer=lambda a, b: float(a != b))
             with (
                 patch.object(core, "WORK", root),
                 patch.object(core, "JOBS", root / "jobs"),
@@ -65,7 +64,6 @@ class FitReferenceCastTests(unittest.TestCase):
                 patch.object(casting_package, "embeddings", draft, create=True),
                 patch.object(audio_package, "whisper_safe", draft, create=True),
                 patch.object(audio_package, "draft", draft, create=True),
-                patch.dict(sys.modules, {"dubbing.casting.register": register}),
             ):
                 ids = [voicecast.line_id(line) for line in lines]
                 # Generation compares both speakers: the second window belongs to

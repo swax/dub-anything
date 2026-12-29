@@ -103,8 +103,8 @@ default, recorded in each script's `render` block (see
 OmniVoice's own rule before the first render. It flags `SHORT?` lines for review
 of omitted meaning, source pauses and quiet-reference estimation. The director
 checks a measured take before expanding an already complete translation.
-The calm and raised references from `cast.py register` are now a fallback for characters whose lines can't use their own
-original. A show can instead take the `"american"` voice: IndexTTS with the
+Lines that can't use their own original fall back to a [conversational reference](../directing/references.md#choose-a-conversational-fallback)
+of the same character. A show can instead take the `"american"` voice: IndexTTS with the
 emotion reference and fill, then `audio.py convert` converts each settled take to the
 actor's timbre. Fill re-times its seeded takes exactly through IndexTTS's
 duration factor, `qa.py fit` predicts their length from the English and the

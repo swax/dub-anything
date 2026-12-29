@@ -1,6 +1,5 @@
 """Japanese number spelling must not reject a clean reference or bypass its speaker check."""
 
-import difflib
 import json
 import pathlib
 import sys
@@ -150,16 +149,6 @@ class SourceWindowNumberTests(unittest.TestCase):
         self.enterContext(
             patch.object(
                 audio_package, "edges", types.SimpleNamespace(frames_db=lambda audio: np.zeros(20)), create=True
-            )
-        )
-        self.enterContext(
-            patch.dict(
-                sys.modules,
-                {
-                    "dubbing.casting.register": types.SimpleNamespace(
-                        cer=lambda a, b: 1 - difflib.SequenceMatcher(None, a, b).ratio()
-                    ),
-                },
             )
         )
 

@@ -123,8 +123,7 @@ fallback to fill the pause would erase the original timing. Assess
 neutrality relative to that speaker's ordinary conversation and recording
 conditions. Screen pitch, pitch variation, level, speaking rate and spectral
 balance separately for extremes; quiet whispers and unnaturally flat speech
-also need review. The existing register measurements are heuristic screening
-features, not a validated neutrality classifier. Audition shortlisted references
+also need review. Audition shortlisted references
 through the same small set of translated lines in context, then keep the
 approved fallback consistent through the scene. Clean per-line Japanese
 references still supply their own original performance.

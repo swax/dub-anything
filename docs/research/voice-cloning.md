@@ -14,7 +14,7 @@ about as reliably as the actor's original lines were.
 **Delivery was.** With one reference per character, the takes' intensity
 barely followed the originals. OmniVoice copies the delivery of its
 reference, so every line got the reference's delivery. Calm/raised
-references (`cast.py register`) helped the characters who had enough clean speech
+references, each serving the lines nearest to it, helped the characters who had enough clean speech
 for them, and only as far as two buckets can.
 
 <a id="finding-4"></a>

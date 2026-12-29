@@ -100,6 +100,17 @@ def bare(text):
     return unicodedata.normalize("NFC", text).translate(KANA)
 
 
+def cer(a, b):
+    """Character error rate of a hearing `b` against the words `a`."""
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1] / max(1, len(a))
+
+
 # Speech running on past a window's end still leaves a clean reference when the
 # voice dips to near silence (this far below the line's speech level) within
 # DIP_REACH of the end: a turn change, or the actor's tail, too quick for the
@@ -216,7 +227,6 @@ def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
         from dubbing.audio import draft, edges, whisper_safe
         from dubbing.casting import embeddings
         from dubbing.casting.reference_review import speech_margins
-        from dubbing.casting.register import cer
 
         sr = draft.SR
         audio = draft.decode_audio(str(core.JOBS / job_id / "vocals.wav"), sampling_rate=sr)

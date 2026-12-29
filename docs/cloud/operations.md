@@ -20,7 +20,7 @@
   The lender needs a `job.json` for `--voices-from` to find it. A minimal copy with
   its slug, language pair and voice modes avoids transferring library paths.
   Upload only the approved entries of `voices.json`, their matching WAVs in
-  `voices/` and any approved show notes. Include the parent voice of each register.
+  `voices/` and any approved show notes. Include the parent voice of each fallback.
 - **Start the machine detached,** so it outlives the SSH command:
 
   ```bash

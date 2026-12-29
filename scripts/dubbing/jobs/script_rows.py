@@ -66,7 +66,7 @@ from dubbing.rendering import lengths
 REMARKS = set(core.REMARKS)
 FIELDS = {
     "line": REMARKS
-    | {"take", "keep_voice", "line_ref", "fallback_voice", "ref_prefix", "actor_end", "speed", "text_us", "instruct"}
+    | {"take", "line_ref", "fallback_voice", "ref_prefix", "actor_end", "speed", "text_us", "instruct"}
     | {"effect", "attenuate_db", "subtitle", "say"},
     "cap": REMARKS | {"subtitle", "voice"},
     "sign": REMARKS | {"place", "box_end", "seen", "size", "width", "boxed"},

@@ -134,19 +134,13 @@ hardware's are in [troubleshooting](troubleshooting.md).
   voice identity. With per-line references this matters only for lines that
   fall back to the character's reference. When many of a character's lines
   fall back and they sound wrong, e.g. a character whose reference is projected
-  but whose fallback lines are quiet asides, give them a reference in their
-  register with `cast.py register`:
-  1. `report` measures pitch, vocal effort and loudness relative to each
-     speaker's own lines and flags mismatches.
-  2. `build <voice> calm|raised` builds another reference from clean lines
-     with matching voice and transcript. It requires at least 5 s of speech
-     and a register difference of at least 0.8.
-  3. `route <clip> --apply` selects a reference only when it is nearer by
-     at least 0.5. Only moved lines need new takes.
-  4. Render and QA. `qa.py fit` learns each reference's pace. Use
-     `"keep_voice": true` for lines that should keep a particular reference.
-  5. `check` verifies that the takes deliver the intended register;
-     `drop <voice>` retires a reference that fails this check.
+  but whose fallback lines are quiet asides, give them another
+  [fallback](references.md#choose-a-conversational-fallback). `cast.py voices
+  fallbacks <voice>` lists the character's own lines that could be one,
+  `cast.py voices build <file>` adds those you pick, and `cast.py audition` lets you
+  hear them on the lines that sound wrong. Set the one you choose in
+  `render.fallback_voices`, or as `fallback_voice` on single lines: only the lines
+  that fall back to it need new takes.
 
   Check voice continuity across adjacent takes as well as each take's words.
   One correctly cast speaker can sound like different people when successive
