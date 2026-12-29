@@ -62,9 +62,11 @@ here when a step takes minutes instead of seconds. Nothing inside the container 
 
 1. Label the box `dub-anything/<slug>-old` and rename its folder in `work/cloud/` to match.
 2. [Rent another](provisioning.md) for the same slug.
-3. With both backends stopped, `rsync` the job folder and VoiceStudio's `data` folder from the old box
-   to the new one.
+3. With both backends stopped, `rsync` the job folder, VoiceStudio's `data` folder and the input in
+   `/workspace/videos` from the old box to the new one. Without the input everything runs until the last
+   step, and then the finished film cannot be published.
 4. Check `dub_anything.py status <slug>` and the source's hash there, then destroy the old box.
+
 ## Recover on another machine
 
 When recovering a job on a different machine, verify the source and each
