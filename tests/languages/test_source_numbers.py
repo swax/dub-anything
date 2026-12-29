@@ -156,7 +156,7 @@ class SourceWindowNumberTests(unittest.TestCase):
         sf.write(self.source, self.audio, self.sr)
 
     def check(self):
-        return references.unclean_windows(self.work, "sample", self.lines, ["L00", "L01"])
+        return references.unclean_windows(self.work, "sample", self.lines)
 
     def legacy_cache(self, first):
         with patch.object(ja, "SOURCE_CHECK_VERSION", "", create=True):

@@ -154,7 +154,7 @@ def source_check_keys(work, lines, dips=False, cast_lines=False):
     ]
 
 
-_kept = None  # what unclean_windows loaded, inside keep_models()
+_kept = None  # what models() loaded, inside keep_models()
 
 
 @contextlib.contextmanager
@@ -170,6 +170,24 @@ def keep_models():
         _kept = None
 
 
+def models():
+    """Whisper, the speaker embedder and the voices it has embedded so far."""
+    from dubbing.audio import whisper_safe
+    from dubbing.casting import embeddings
+    from dubbing.runtime.gpulock import hold_gpu
+
+    kept = {} if _kept is None else _kept
+    if not kept:
+        if whisper_safe.whisper_on_gpu():  # else Whisper and the embeddings both run on the CPU
+            hold_gpu("window check")
+        embed = embeddings.embedder()
+        if embed is None:
+            raise SystemExit("no WeSpeaker model in the cache (see audio.py draft)")
+        whisper = whisper_safe.WhisperModel("Systran/faster-whisper-large-v3", device="auto", compute_type="default")
+        kept.update(whisper=whisper, embed=embed, voices={})
+    return kept["whisper"], kept["embed"], kept["voices"]
+
+
 def second_hearings(second, line):
     """What each second recognizer heard where the line's window is: its texts for the
     draft lines (audio.py second's, from the part's second.json) at least half inside."""
@@ -182,7 +200,84 @@ def second_hearings(second, line):
     return [" ".join(heard[name][0] for heard in inside if name in heard) for name in (inside[0] if inside else ())]
 
 
-def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
+def window_judge(work, job_id, lines, second, dips, cast_lines):
+    """Load a part's sound, its cast's voices and the models. Returns judge(line), which gives
+    what refs/clean.json keeps of the line's window (unclean_windows) and what was heard in it,
+    None where its end had settled the matter."""
+    from dubbing.audio import draft, edges
+    from dubbing.casting import embeddings
+    from dubbing.casting.reference_review import speech_margins
+
+    src = core.langs(core.part_name(work))[0]
+    normalize = getattr(LANGUAGES[src], "normalize_source", lambda text: (text, []))
+    # Spelling is not speech: a language that can read its text aloud (Japanese, as kana)
+    # compares readings too, so 南条さん heard as なんじょうさん still matches.
+    reading = getattr(LANGUAGES[src], "source_reading", None)
+    sr = draft.SR
+    vocals = core.JOBS / job_id / "vocals.wav"
+    source = {"job": job_id, "size": vocals.stat().st_size, "mtime_ns": vocals.stat().st_mtime_ns}
+    audio = draft.decode_audio(str(vocals), sampling_rate=sr)
+    db = edges.frames_db(audio)
+    # 50 ms: a turn change in fast dialogue often leaves no longer pause, and a
+    # longer minimum would merge the two speakers into one span.
+    opts = draft.VadOptions(threshold=0.5, min_silence_duration_ms=50, speech_pad_ms=0)
+    spans = [(s["start"] / sr, s["end"] / sr) for s in draft.get_speech_timestamps(audio, opts)]
+    whisper, embed, embedded = models()
+    voices = voicecast.load_voices()
+    who = {v: voicecast.character(v, voices) for v in {line["voice"] for line in lines}}
+    cast = {}
+    for v in who:
+        sig = (v, voicecast.voice_sig(v, voices))
+        if sig not in embedded:
+            embedded[sig] = embed(draft.decode_audio(str(voicecast.voice_path(v)), sampling_rate=sr))
+        cast[v] = embedded[sig]
+    # Exclude this part's own lines: a line mustn't vouch for itself.
+    cents = embeddings.cast_centroids(embed, set(who.values()), exclude=core.part_name(work)) if cast_lines else {}
+
+    def apart(line, heard):
+        """How far a hearing is from the line's words, by spelling or by reading, and both sides' numbers."""
+        (expected, wanted), (observed, numbers) = normalize(core.said(line, src)), normalize(heard)
+        err = cer(bare(expected), bare(observed))
+        if err > LINE_REF_CER and reading:
+            err = min(err, cer(bare(reading(expected)), bare(reading(observed))))
+        return err, wanted, numbers
+
+    def heard_right(line, heard):
+        err, wanted, numbers = apart(line, heard)
+        return err <= LINE_REF_CER and wanted == numbers
+
+    def doubt(line, x, heard):
+        """Why a window whose end is clean can't be its line's reference, or None."""
+        err, wanted, numbers = apart(line, heard)
+        if wanted != numbers:
+            return f"number differs: {wanted} -> {numbers}"
+        if err > LINE_REF_CER and not any(heard_right(line, h) for h in second_hearings(second or [], line)):
+            why = f"heard as '{heard}' ({err:.0%} off)"
+            return {"why": why} if second is None else why
+        if line["end"] - line["start"] >= 0.6 and line.get("line_ref") != SURE:
+            e, mine = embed(x), who[line["voice"]]
+            nearest = lambda vectors: max(vectors, key=lambda v: float(e @ vectors[v]))  # noqa: E731
+            if who[nearest(cast)] != mine and not (cents and nearest(cents) == mine):
+                return f"voice nearer {nearest(cast)}"
+        return None
+
+    def judge(line):
+        start, end, cut = line["start"], line["end"], None
+        if any(a < end - 0.05 and b > end + 0.05 for a, b in spans):
+            cut = end_dip(db, start, end) if dips else None
+            if cut is None:
+                return "speech runs on past the window's end", None
+        x = audio[int(start * sr) : int((cut or end) * sr)]
+        found = draft.transcribe(whisper, x, language=src)
+        heard = "".join(p["said"] for p in found)
+        review = {"start": start, "end": cut or end, "voice": line["voice"], "heard": heard, "source": source}
+        verdict = doubt(line, x, heard) or ({"cut": cut} if cut else None)
+        return verdict, {**review, **speech_margins(found, len(x) / sr)}
+
+    return judge
+
+
+def unclean_windows(work, job_id, lines, dips=False, cast_lines=False):
     """Whether each line's window can be its own reference, as (why, cut) per line.
     `why` says why it can't, or is None if it can: speech running on past the
     window's end (the reference would end mid-sound, which OmniVoice finishes at
@@ -207,11 +302,6 @@ def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
     recognizers have heard the part is kept as {"why": ...} and judged again once they have.
     Whisper listens in the part's source language, and the line's original words are its
     field named for it."""
-    src = core.langs(core.part_name(work))[0]
-    normalize = getattr(LANGUAGES[src], "normalize_source", lambda text: (text, []))
-    # Spelling is not speech: a language that can read its text aloud (Japanese, as kana)
-    # compares readings too, so 南条さん heard as なんじょうさん still matches.
-    reading = getattr(LANGUAGES[src], "source_reading", None)
     cache_path = core.bulk_of(work) / "refs" / "clean.json"
     cache = core.load_json(cache_path, {})
     second = core.load_json(work / "second.json", {}).get("lines")
@@ -219,98 +309,14 @@ def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
         cache = {k: v for k, v in cache.items() if not (isinstance(v, dict) and "why" in v)}
     keys = source_check_keys(work, lines, dips, cast_lines)
     if any(k not in cache for k in keys):
-        from dubbing.audio import draft, edges, whisper_safe
-        from dubbing.casting import embeddings
-        from dubbing.casting.reference_review import speech_margins
-
-        sr = draft.SR
-        audio = draft.decode_audio(str(core.JOBS / job_id / "vocals.wav"), sampling_rate=sr)
-        db = edges.frames_db(audio)
-        # 50 ms: a turn change in fast dialogue often leaves no longer pause, and a
-        # longer minimum would merge the two speakers into one span.
-        opts = draft.VadOptions(threshold=0.5, min_silence_duration_ms=50, speech_pad_ms=0)
-        spans = [(s["start"] / sr, s["end"] / sr) for s in draft.get_speech_timestamps(audio, opts)]
-        from dubbing.runtime.gpulock import hold_gpu
-
-        kept = {} if _kept is None else _kept
-        if not kept:
-            if whisper_safe.whisper_on_gpu():  # else Whisper and the embeddings both run on the CPU
-                hold_gpu("window check")
-            embed = embeddings.embedder()
-            if embed is None:
-                raise SystemExit("no WeSpeaker model in the cache (see audio.py draft)")
-            whisper = whisper_safe.WhisperModel(
-                "Systran/faster-whisper-large-v3", device="auto", compute_type="default"
-            )
-            kept.update(whisper=whisper, embed=embed, voices={})
-        model, embed = kept["whisper"], kept["embed"]
-        voices = voicecast.load_voices()
-        who = lambda v: voicecast.character(v, voices)  # noqa: E731
-        cast = {}
-        for v in {line["voice"] for line in lines}:
-            sig = (v, voicecast.voice_sig(v, voices))
-            if sig not in kept["voices"]:
-                clip = draft.decode_audio(str(voicecast.voice_path(v)), sampling_rate=sr)
-                kept["voices"][sig] = embed(clip)
-            cast[v] = kept["voices"][sig]
-        # Exclude this part's own lines: a line mustn't vouch for itself.
-        cents = (
-            embeddings.cast_centroids(embed, {who(v) for v in cast}, exclude=core.part_name(work)) if cast_lines else {}
-        )
+        judge = window_judge(work, job_id, lines, second, dips, cast_lines)
         review_path = core.bulk_of(work) / "refs" / "source-review.json"
         reviews = core.load_json(review_path, {})
-        source_stat = (core.JOBS / job_id / "vocals.wav").stat()
-
-        def apart(line, heard):
-            """How far a hearing is from the line's words, by spelling or by reading, and both sides' numbers."""
-            (expected, wanted), (observed, numbers) = normalize(core.said(line, src)), normalize(heard)
-            err = cer(bare(expected), bare(observed))
-            if err > LINE_REF_CER and reading:
-                err = min(err, cer(bare(reading(expected)), bare(reading(observed))))
-            return err, wanted, numbers
-
-        def heard_right(line, heard):
-            err, wanted, numbers = apart(line, heard)
-            return err <= LINE_REF_CER and wanted == numbers
-
         for line, key in zip(lines, keys):
-            if key in cache:
-                continue
-            a, b = line["start"], line["end"]
-            why, cut = None, None
-            if any(s < b - 0.05 and e > b + 0.05 for s, e in spans):
-                cut = end_dip(db, a, b) if dips else None
-                if cut is None:
-                    why = "speech runs on past the window's end"
-            x = audio[int(a * sr) : int((cut or b) * sr)]
-            if why is None:
-                found = draft.transcribe(model, x, language=src)
-                heard = "".join(p["said"] for p in found)
-                reviews[key] = {
-                    "start": a,
-                    "end": cut or b,
-                    "voice": line["voice"],
-                    "heard": heard,
-                    "source": {"job": job_id, "size": source_stat.st_size, "mtime_ns": source_stat.st_mtime_ns},
-                    **speech_margins(found, len(x) / sr),
-                }
-                err, expected_numbers, observed_numbers = apart(line, heard)
-                if expected_numbers != observed_numbers:
-                    why = f"number differs: {expected_numbers} -> {observed_numbers}"
-                elif err > LINE_REF_CER and not any(heard_right(line, h) for h in second_hearings(second or [], line)):
-                    why = f"heard as '{heard}' ({err:.0%} off)"
-                    if second is None:
-                        cache[key] = {"why": why}
-                        continue
-                elif b - a >= 0.6 and line.get("line_ref") != SURE:
-                    e = embed(x)
-                    best = max(cast, key=lambda v: float(e @ cast[v]))
-                    if who(best) != who(line["voice"]) and not (
-                        who(line["voice"]) in cents
-                        and max(cents, key=lambda v: float(e @ cents[v])) == who(line["voice"])
-                    ):
-                        why = f"voice nearer {best}"
-            cache[key] = {"cut": cut} if cut and not why else why
+            if key not in cache:
+                cache[key], review = judge(line)
+                if review:
+                    reviews[key] = review
         core.save_json(cache_path, cache)
         core.save_json(review_path, reviews)
     kept = [cache[k] for k in keys]
@@ -350,7 +356,7 @@ def line_refs(
     refs_dir.mkdir(parents=True, exist_ok=True)
     refs = {}
     repeated = {key for key, count in Counter(ids).items() if count > 1}
-    checks = unclean_windows(work, job_id, lines, ids, dips, cast_lines)
+    checks = unclean_windows(work, job_id, lines, dips, cast_lines)
     reviews = core.load_json(refs_dir / "source-review.json", {})
     off_pitch = core.load_json(off_pitch_file(work), {})
     keys = source_check_keys(work, lines, dips, cast_lines) if reviews else [None] * len(lines)
