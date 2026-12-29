@@ -41,7 +41,7 @@ import sys
 from dubbing import core
 from dubbing.audio import edges, tails
 from dubbing.casting import references
-from dubbing.casting.voicecast import load_voices
+from dubbing.casting.voicecast import character, load_voices
 from dubbing.core import base_part, load_json, part_dir
 from dubbing.jobs import directed_script, script_rows
 from dubbing.qa import fit
@@ -73,12 +73,12 @@ def cast_disagreements(draft, script, cast):
         if best not in cast or runner_up is None or score < 0.45 or score - runner_up < 0.15:
             continue
         start, end = p["start"], p["end"]
-        if end - start < 0.75 or p.get("suspect") or p.get("song") or cast[best].get("register_of"):
+        if end - start < 0.75 or p.get("suspect") or p.get("song") or character(best, cast) != best:
             continue
         for i, line in enumerate(script["lines"]):
             actor = line["voice"]
             if line["start"] - 0.15 <= start and end <= line["end"] + 0.15:
-                if actor in scored and best != actor and not cast[actor].get("register_of"):
+                if actor in scored and best != actor and character(actor, cast) == actor:
                     yield i, start, end, actor, best, score, runner_up
                 break
 
