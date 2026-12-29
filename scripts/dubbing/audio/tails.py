@@ -21,7 +21,7 @@ import soundfile as sf
 from dubbing.core import langs, load_json, part_dir, segments_of, take_wav, vocals_wav
 from dubbing.audio.edges import HOP, SR, frames_db, vocals
 from dubbing.casting.voicecast import line_id
-from dubbing.rendering.lengths import TAKE_VAD, speech_spans
+from dubbing.rendering.lengths import SOURCE_VAD, speech_spans
 
 WET_MS = 200
 
@@ -48,7 +48,7 @@ def rows(name):
     lines = load_json(part_dir(name) / "script.json")["lines"]
     job = segments_of(name)["job_id"]
     db = frames_db(vocals(name))
-    onsets = [start for start, _ in speech_spans(vocals_wav(name), TAKE_VAD)]
+    onsets = [start for start, _ in speech_spans(vocals_wav(name), {**SOURCE_VAD, "speech_pad_ms": 0})]
     out = []
     for i, line in enumerate(lines):
         nxt = lines[i + 1]["start"] if i + 1 < len(lines) else line["end"] + 2
