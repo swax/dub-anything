@@ -57,7 +57,8 @@ class CurrentTakeGateTests(unittest.TestCase):
         (self.work / name).write_text(json.dumps(value), encoding="utf-8")
 
     def state(self, stage="qa", **extra):
-        self.write("state.json", {"script": fingerprints.script_sha(self.script), "stage": stage, "round": 0, **extra})
+        made_from = {"script": fingerprints.script_sha(self.script), "cast": fingerprints.cast_sha(self.script)}
+        self.write("state.json", {**made_from, "stage": stage, "round": 0, **extra})
 
     def current_state(self):
         return json.loads((self.work / "state.json").read_text(encoding="utf-8"))
@@ -213,9 +214,14 @@ class CurrentTakeGateTests(unittest.TestCase):
         tool.assert_not_called()
         self.assertEqual(self.current_state()["stage"], "qa")
 
+    @contextlib.contextmanager
     def rebuilt(self):
-        """The script's lines under the ids a rebuilt voice gives them: no take has them yet."""
-        return patch.object(fingerprints, "line_id", side_effect=lambda line, voices: line["id"] + "-rebuilt")
+        """A rebuilt voice, and the script's lines under the ids it gives them: no take has them yet."""
+        with (
+            patch.object(fingerprints, "line_id", side_effect=lambda line, voices: line["id"] + "-rebuilt"),
+            patch.object(fingerprints, "load_voices", return_value={"speaker_a": {"clips": [[0.0, 2.5]]}}),
+        ):
+            yield
 
     def render_rebuilt(self, *args):
         for line in self.script["lines"]:
@@ -287,20 +293,7 @@ class CurrentTakeGateTests(unittest.TestCase):
         tool.assert_not_called()
         self.assertIn("missing or unreadable", self.current_state()["problem"])
 
-    def test_legacy_final_without_receipt_is_not_migrated(self):
-        self.state("final")
-        self.wav("Lfirst").unlink()
-        before = (self.work / "state.json").read_bytes()
-        with (
-            patch.object(job_tools, "tool") as tool,
-            patch.object(fingerprints, "current_take_hashes", side_effect=AssertionError("legacy migration")),
-        ):
-            self.assertTrue(fingerprints.finished({"name": self.name}, "actor"))
-            self.assertEqual(progress.advance({}, self.name), "final")
-        tool.assert_not_called()
-        self.assertEqual((self.work / "state.json").read_bytes(), before)
-
-    def test_resumed_legacy_remix_needs_a_current_qa_receipt(self):
+    def test_remix_without_a_receipt_needs_a_current_qa_receipt(self):
         self.state("remix")
         with patch.object(job_tools, "tool", return_value=(True, "done", {})):
             self.assertEqual(progress.advance({}, self.name), "busy")

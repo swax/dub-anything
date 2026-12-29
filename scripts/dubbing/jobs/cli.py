@@ -67,17 +67,15 @@ already going sees it on its next pass.
 
 Current take hashes are recorded after QA. A re-mix that changes checked audio
 returns to ordinary QA; after two such rechecks for one unchanged script, another
-changed re-mix blocks for the director instead of looping. Legacy final parts
-without these receipts stay final until explicitly reopened or revised.
+changed re-mix blocks for the director instead of looping.
 
 A part renders again when what its render is made from changes (script_sha: the
 lines and render settings), not when the director writes a remark ("listen",
 "note", "notes": core.REMARKS) or, in the actor's voice, the American voice's
 "text_us". A delivery is made again when a render, a subtitle or a sign changes
 (delivery_sha), not for a remark or a ready mark; the report is written either
-way. Records from before these fingerprints were narrowed are recognised and
-brought up to date when run starts (adopt_fingerprints). A part also renders
-again when a voice its takes are made from is rebuilt in voices.json (cast_sha):
+way. A part also renders again when a voice its takes are made from is rebuilt
+in voices.json (cast_sha):
 the lines of that voice get new takes, the rest are mixed in as they were.
 
 A tool tells run what it decided in a report, not in its wording: run names a file

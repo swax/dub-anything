@@ -47,20 +47,19 @@ def verify_part(name, script, st):
     if bad:
         raise ValueError(f"check timing of lines {bad}")
     export = client.get("export")
-    if st.get("verify_export") or export is not None:
-        if not isinstance(export, dict) or export.get("takes") != current or export.get("order") != list(current):
-            raise ValueError("export does not match the checked takes in order")
-        mp4 = core.out_dir(doc) / f"{name}.{langs(name)[1]}.mp4"
-        if not mp4.stat().st_size or file_sha256(mp4) != export.get("video_sha256"):
-            raise ValueError(f"changed or empty exported mix {mp4}")
+    if not isinstance(export, dict) or export.get("takes") != current or export.get("order") != list(current):
+        raise ValueError("export does not match the checked takes in order")
+    mp4 = core.out_dir(doc) / f"{name}.{langs(name)[1]}.mp4"
+    if not mp4.stat().st_size or file_sha256(mp4) != export.get("video_sha256"):
+        raise ValueError(f"changed or empty exported mix {mp4}")
     return len(current)
 
 
-def verify_job(job, ps, *, automatic=False):
-    """Existing finals without receipts stay usable. Manual audits report missing evidence."""
+def verify_job(job, ps):
+    """Verify every spoken part in every voice, and return how many takes that is."""
     if not ps:
         raise ValueError("no split manifest")
-    counts = {"takes": 0, "exports": 0, "legacy": 0}
+    takes = 0
     for p in ps:
         script = job_state.load_script(p["name"])
         if script is None or (script["lines"] and not script.get("ready")):
@@ -70,19 +69,12 @@ def verify_job(job, ps, *, automatic=False):
         for voice in job["voices"]:
             name = voice_part(p["name"], voice)
             st = load_json(part_dir(name) / "state.json", {})
-            if not st.get("verify_export"):
-                counts["legacy"] += 1
-                if automatic and "qa_take_hashes" not in st and st.get("stage") == "final":
-                    continue
             try:
-                counts["takes"] += verify_part(name, derived_script(script, voice), st)
+                takes += verify_part(name, derived_script(script, voice), st)
             except (OSError, ValueError, KeyError) as exc:
                 raise ValueError(f"{name}: {exc}") from exc
-            counts["exports"] += int(bool(st.get("verify_export")))
-    job_tools.log(
-        f"Verified {counts['takes']} takes and timings, {counts['exports']} exports, {counts['legacy']} legacy parts"
-    )
-    return counts
+    job_tools.log(f"Verified {takes} takes, their timing and the exported mixes")
+    return takes
 
 
 def deliver_job(job, ps):

@@ -3,7 +3,7 @@
 import subprocess
 import time
 
-from dubbing.core import ROOT, langs, load_json, logs_dir, part_dir, split_dir, update_json, voice_part
+from dubbing.core import ROOT, langs, logs_dir, part_dir, split_dir, update_json, voice_part
 from dubbing.jobs import job_state, job_tools
 from dubbing.jobs.directed_script import ACTOR_RENDER, derived_script, subtitles_only
 from dubbing.languages import PAIRS
@@ -228,10 +228,6 @@ def variant(job, p, voice):
     script = job_state.load_script(p["name"])
     if voice == "actor":
         want = {**ACTOR_RENDER, "line_ref": PAIRS[langs(p["name"])]["line_ref"]}
-        if load_json(base / "rendered.json"):
-            # Rendered before "cast_lines" existed: dub.py reads it missing as off, and
-            # writing it would change the script's record and render the part again.
-            want.pop("cast_lines")
 
         def complete(current):
             # Complete it before the first render, so dub.py doesn't change the script under
@@ -258,10 +254,4 @@ def variant(job, p, voice):
         if not ok:
             job_state.problem(job, f"fork {name} failed: {job_tools.last_error(out)}")
             return None
-    if (job_state.job_dir_of(p["name"]) / "separator.json").exists() and not (
-        job_state.job_dir_of(name) / "separator.json"
-    ).exists():
-        # Uploaded before forks, and stopped before its stems were shared.
-        job_state.problem(job, f"{name}: no separated stems; remove {work / 'segments.json'} to fork {p['name']} again")
-        return None
     return name

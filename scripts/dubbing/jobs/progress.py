@@ -16,7 +16,6 @@ def advance(job, name):
         return "final"
     path = work / "state.json"
     st = load_json(path, {})
-    sha = fingerprints.script_sha(script)
     rewritten = not fingerprints.rendered_from(st, script)
     if rewritten or fingerprints.cast_changed(st, script):
         # A rebuilt voice starts the part over as a changed script does: its lines
@@ -26,13 +25,11 @@ def advance(job, name):
         for f in ("reroll.json", "reroll-left.json"):
             (work / f).unlink(missing_ok=True)
         st = {
-            "script": sha,
+            "script": fingerprints.script_sha(script),
             "cast": fingerprints.cast_sha(script),
             "round": 0,
             "stage": "render",
-            "verify_export": True,
         }
-    st["script"] = sha
     if st.get("problem"):
         return "blocked"
 
@@ -41,15 +38,13 @@ def advance(job, name):
 
     stage = st["stage"]
     if stage == "final":
-        if "qa_take_hashes" not in st:
-            return "final"
         try:
             current = fingerprints.current_take_hashes(name, script)
         except (OSError, ValueError) as error:
             st["problem"] = str(error)
             save()
             return "blocked"
-        if current == st["qa_take_hashes"]:
+        if current == st.get("qa_take_hashes"):
             return "final"
         job_tools.log(f"{name}: current takes changed since QA; checking the current audio")
         st["stage"] = "qa"

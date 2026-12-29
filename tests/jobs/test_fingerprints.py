@@ -62,8 +62,8 @@ class RenderFingerprintTests(unittest.TestCase):
             fingerprints.script_sha(directed_script.derived_script(plain, "american")),
         )
 
-    def test_script_without_remarks_keeps_its_earlier_fingerprint(self):
-        self.assertEqual(fingerprints.script_sha(script()), fingerprints.legacy_script_sha(script()))
+    def test_fingerprint_stays_what_recorded_states_hold(self):
+        self.assertEqual(fingerprints.script_sha(script()), "e2f931fa46c2")
 
 
 class VoiceFingerprintTests(unittest.TestCase):
@@ -108,7 +108,7 @@ class VoiceFingerprintTests(unittest.TestCase):
 
 
 class RecordedFingerprintTests(unittest.TestCase):
-    """State and delivery records written before the fingerprints were narrowed."""
+    """What a final part's record and a delivery's still hold after a change."""
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -122,18 +122,13 @@ class RecordedFingerprintTests(unittest.TestCase):
         self.script["lines"][0]["listen"] = "speaker_a or the neighbour?"
         self.script["lines"][0]["text_us"] = "The package is here."
         self.job = {"slug": "sample", "source": "sample.mp4", "langs": ["ja", "en"], "voices": ["actor"]}
-        self.saved = []
-        self.ids = {
-            "speaker_a": "Lfirst",
-            "speaker_b": "Lsecond",
-        }  # each line's id, which holds its voice's fingerprint
+        self.voices = {"speaker_a": {"clips": [[1.0, 2.0]]}, "speaker_b": {"clips": [[3.0, 4.0]]}}
         for patcher in (
             patch.object(core, "WORK", self.root),
             patch.object(job_state, "parts", return_value=[self.part]),
             patch.object(job_state, "job_dir_of", return_value=None),
             patch.object(job_state, "load_job", return_value=self.job),
-            patch.object(job_state, "save_job", side_effect=lambda job: self.saved.append(copy.deepcopy(job))),
-            patch.object(fingerprints, "line_id", side_effect=lambda line, voices: self.ids[line["voice"]]),
+            patch.object(fingerprints, "load_voices", side_effect=lambda: self.voices),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -141,7 +136,8 @@ class RecordedFingerprintTests(unittest.TestCase):
         self.write(
             "state.json",
             {
-                "script": fingerprints.legacy_script_sha(self.script),
+                "script": fingerprints.script_sha(self.script),
+                "cast": fingerprints.cast_sha(self.script),
                 "stage": "final",
                 "round": 1,
                 "qa_take_hashes": {"Lfirst": "aa", "Lsecond": "bb"},
@@ -160,15 +156,7 @@ class RecordedFingerprintTests(unittest.TestCase):
             commands.cmd_status(types.SimpleNamespace(slug="sample"))
         return output.getvalue()
 
-    def test_earlier_record_still_counts_before_it_is_adopted(self):
-        self.assertNotEqual(fingerprints.legacy_script_sha(self.script), fingerprints.script_sha(self.script))
-        self.assertTrue(fingerprints.rendered_from(self.state(), self.script))
-        self.assertIn("actor: final r1", self.status())
-
-    def test_adopted_part_stays_final_through_a_new_remark(self):
-        fingerprints.adopt_fingerprints(self.job, [self.part])
-        self.assertEqual(self.state()["script"], fingerprints.script_sha(self.script))
-        self.assertEqual(self.state()["qa_take_hashes"], {"Lfirst": "aa", "Lsecond": "bb"})
+    def test_final_part_stays_final_through_a_new_remark(self):
         self.script["lines"][1]["listen"] = "the name may be wrong"
         self.script["lines"][0]["text_us"] = "Your package is here."
         self.write("script.json", self.script)
@@ -177,38 +165,19 @@ class RecordedFingerprintTests(unittest.TestCase):
         self.write("script.json", self.script)
         self.assertIn("actor: script changed; render pending", self.status())
 
-    def test_adopted_record_names_the_cast_it_was_rendered_in(self):
-        fingerprints.adopt_fingerprints(self.job, [self.part])
-        self.assertEqual(self.state()["cast"], fingerprints.cast_sha(self.script))
+    def test_rebuilt_voice_is_rendered_again(self):
+        self.voices["speaker_b"]["note"] = "from the kitchen scene"
         self.assertIn("actor: final r1", self.status())
-
-    def test_record_of_a_rebuilt_voice_is_left_to_render_again(self):
-        before = self.state()
-        self.ids["speaker_b"] = "Lsecond-rebuilt"
-        fingerprints.adopt_fingerprints(self.job, [self.part])
-        self.assertEqual(self.state(), before)
+        self.voices["speaker_b"]["clips"] = [[3.0, 5.0]]
         self.assertIn("actor: a voice changed; render pending", self.status())
 
-    def test_unchanged_delivery_is_not_delivered_again(self):
-        self.job["delivered"] = {
-            "path": "sample (dubbed).mkv",
-            "state": fingerprints.legacy_delivery_sha(self.job, [self.part]),
-        }
-        fingerprints.adopt_fingerprints(self.job, [self.part])
-        self.assertEqual(self.job["delivered"]["state"], fingerprints.delivery_sha(self.job, [self.part]))
-        self.assertEqual(self.saved[-1]["delivered"], self.job["delivered"])
-        delivered = self.job["delivered"]["state"]
+    def test_a_remark_delivers_nothing_again(self):
+        before = fingerprints.delivery_sha(self.job, [self.part])
         self.script["lines"][1]["listen"] = "the name may be wrong"
         self.script["notes"] = "heard on the second viewing"
         self.script.pop("ready")
         self.write("script.json", self.script)
-        self.assertEqual(fingerprints.delivery_sha(self.job, [self.part]), delivered)
-
-    def test_delivery_changed_since_is_left_to_deliver_again(self):
-        self.job["delivered"] = {"path": "sample (dubbed).mkv", "state": "earlier"}
-        fingerprints.adopt_fingerprints(self.job, [self.part])
-        self.assertEqual(self.job["delivered"]["state"], "earlier")
-        self.assertEqual(self.saved, [])
+        self.assertEqual(fingerprints.delivery_sha(self.job, [self.part]), before)
 
     def test_what_a_delivery_carries_changes_it(self):
         before = fingerprints.delivery_sha(self.job, [self.part])

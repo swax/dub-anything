@@ -32,10 +32,6 @@ def run_job(args, job):
     ps = job_state.parts(job)
     job.pop("problems", None)
     job_state.save_job(job)
-    try:
-        fingerprints.adopt_fingerprints(job, ps)
-    except job_state.ScriptError as error:
-        return job_state.problem(job, f"{error}: fix it and start run again") or 2
     # A later failure on a previously blocked part is new, including the same
     # failure after the director has changed its script.
     known = set()
@@ -134,7 +130,7 @@ def run_job(args, job):
             try:
                 if not subtitles_only(job):
                     try:
-                        delivery.verify_job(job, ps, automatic=True)
+                        delivery.verify_job(job, ps)
                     except (OSError, ValueError) as exc:
                         job_state.problem(job, f"pre-delivery verification failed: {exc}")
                         return 2

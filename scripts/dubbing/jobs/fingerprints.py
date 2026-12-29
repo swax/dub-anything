@@ -5,10 +5,10 @@ import json
 import os
 
 from dubbing.casting.voicecast import line_id, load_voices, voice_sig
-from dubbing.core import langs, load_json, part_dir, save_json, take_wav, voice_part, without_remarks
+from dubbing.core import langs, load_json, part_dir, take_wav, voice_part, without_remarks
 from dubbing.fileops import file_sha256
 from dubbing.jobs import job_state
-from dubbing.jobs.directed_script import derived_script, subtitles_only
+from dubbing.jobs.directed_script import derived_script
 
 
 def render_view(script):
@@ -32,15 +32,9 @@ def script_sha(script):
     return _sha(render_view(script))
 
 
-def legacy_script_sha(script):
-    """script_sha as it was while it covered every field of a line: what a
-    state.json written then holds (adopt_fingerprints)."""
-    return _sha({"lines": script["lines"], "render": script.get("render")})
-
-
 def rendered_from(st, script):
-    """Whether a part's state is for this script, by either fingerprint."""
-    return st.get("script") in (script_sha(script), legacy_script_sha(script))
+    """Whether a part's state is for this script."""
+    return st.get("script") == script_sha(script)
 
 
 def cast_sha(script):
@@ -62,18 +56,8 @@ def cast_sha(script):
 def cast_changed(st, script):
     """Whether a voice of the part was rebuilt (or dropped) since the render its
     state is for: the takes on disk are then another voice's, or under ids no line
-    has any more. A state from before the cast was recorded shows it by its QA
-    receipts, which name the takes by line id, and a line's id holds its voice's
-    fingerprint; without receipts either, nothing can tell and it counts as unchanged."""
-    if "cast" in st:
-        return st["cast"] != cast_sha(script)
-    if "qa_take_hashes" not in st:
-        return False
-    try:
-        voices = load_voices()
-        return set(st["qa_take_hashes"]) != {line_id(line, voices) for line in script["lines"]}
-    except KeyError:  # a voice the script names is gone from the cast
-        return True
+    has any more."""
+    return st.get("cast") != cast_sha(script)
 
 
 def is_final(st, script):
@@ -94,16 +78,10 @@ def finished(p, voice):
         return True
     st = load_json(part_dir(voice_part(p["name"], voice)) / "state.json", {})
     wanted = derived_script(script, voice)
-    if st.get("stage") != "final" or not rendered_from(st, wanted) or cast_changed(st, wanted):
-        return False
-    # Do not migrate or invalidate unrelated legacy finals. New receipts must
-    # still describe the actual current takes before delivery can use them.
-    if "qa_take_hashes" not in st:
-        return True
-    if st.get("problem"):
+    if not is_final(st, wanted):
         return False
     try:
-        return st["qa_take_hashes"] == current_take_hashes(voice_part(p["name"], voice), wanted)
+        return st.get("qa_take_hashes") == current_take_hashes(voice_part(p["name"], voice), wanted)
     except (OSError, ValueError):
         return False
 
@@ -154,54 +132,3 @@ def delivery_sha(job, ps):
             heard = [voice, script_sha(derived_script(script, voice)), st.get("qa_take_hashes")]
             h.update(json.dumps(heard, sort_keys=True).encode())
     return h.hexdigest()[:12]
-
-
-def legacy_delivery_sha(job, ps):
-    """delivery_sha as it was while it covered each script and state file whole:
-    what a job delivered then recorded (adopt_fingerprints)."""
-    h = hashlib.sha1()
-    if job.get("quicktime_audio"):
-        h.update(b"quicktime-audio")
-    for p in ps:
-        if subtitles_only(job):
-            h.update(json.dumps(load_json(part_dir(p["name"]) / "script.json"), sort_keys=True).encode())
-        for voice in job["voices"]:
-            name = voice_part(p["name"], voice)
-            h.update(
-                json.dumps(
-                    [load_json(part_dir(name) / "script.json"), load_json(part_dir(name) / "state.json")],
-                    sort_keys=True,
-                    ensure_ascii=False,
-                ).encode()
-            )
-    return h.hexdigest()[:12]
-
-
-def adopt_fingerprints(job, ps):
-    """Bring a job's records up to the current fingerprints, so that narrowing what
-    they cover makes nothing render or deliver again: a state.json holding the
-    earlier fingerprint of its part's unchanged script gets the current one and the
-    cast it was rendered in, and the record of a delivery nothing has changed since
-    gets the current one too. Only run does this, as it starts: status and ready
-    leave the records alone, since a run started before an update still reads them
-    by the earlier fingerprint and would render every part they rewrote."""
-    done = job.get("delivered") or {}
-    # Read before the states change: the earlier fingerprint covers them whole.
-    delivered = bool(done) and done.get("state") == legacy_delivery_sha(job, ps)
-    for p in ps:
-        script = job_state.load_script(p["name"])
-        if not script or not script["lines"]:
-            continue
-        for voice in job["voices"]:
-            path = part_dir(voice_part(p["name"], voice)) / "state.json"
-            st, wanted = load_json(path, {}), derived_script(script, voice)
-            if not rendered_from(st, wanted) or cast_changed(st, wanted):
-                continue  # it renders again, and that writes its record
-            # The cast as it is now is taken for the one the part was rendered in:
-            # its takes still carry its lines' ids, or nothing recorded says otherwise.
-            adopted = {**st, "script": script_sha(wanted), "cast": st.get("cast", cast_sha(wanted))}
-            if adopted != st:
-                save_json(path, adopted)
-    if delivered:
-        job["delivered"]["state"] = delivery_sha(job, ps)
-        job_state.save_job(job)

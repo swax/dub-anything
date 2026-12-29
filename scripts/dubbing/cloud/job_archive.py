@@ -73,8 +73,7 @@ def check(root, slug):
             state = read(root / "parts" / (m["nn"] + core.VOICE_SUFFIX[voice]) / "state.json")
             if state.get("stage") != "final" or state.get("problem"):
                 raise ValueError(f"{part['name']}: not final in the {voice} voice")
-            # Parts rendered before QA kept receipts have none.
-            if len(state.get("qa_take_hashes", lines)) != len(lines):
+            if len(state.get("qa_take_hashes", ())) != len(lines):
                 raise ValueError(f"{part['name']}: its checked takes don't match its lines")
         counts.update(
             parts=1, lines=len(lines), captions=len(script.get("captions", [])), signs=len(script.get("signs", []))

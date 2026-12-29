@@ -240,30 +240,6 @@ class ForkTests(unittest.TestCase):
             self.assertEqual(ran.call_args.args[2][1:], ["scripts/dub.py", "fork", "sample-01.us"])
             self.assertFalse((work / "sample-01.us.mp4").exists(), "no copy of the video to upload")
 
-    def test_a_variant_uploaded_before_forks_without_stems_waits_for_the_director(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            work = pathlib.Path(tmp)
-            for name in ("sample-01", "sample-01.us"):
-                (work / name).mkdir()
-            script = {"lines": [{"start": 0, "end": 1, "voice": "a", "text": "Hi."}]}
-            (work / "sample-01" / "script.json").write_text(json.dumps(script), encoding="utf-8")
-            (work / "sample-01.us" / "segments.json").write_text("{}", encoding="utf-8")
-            (work / "vs-actor").mkdir()
-            (work / "vs-actor" / "separator.json").write_text("{}", encoding="utf-8")
-            (work / "vs-american").mkdir()
-            jobs = {"sample-01": work / "vs-actor", "sample-01.us": work / "vs-american"}
-            with (
-                patch.object(core, "WORK", work),
-                patch.object(job_state, "job_dir_of", side_effect=jobs.get),
-                patch.object(job_state, "problem") as problem,
-                patch.object(job_tools, "tool") as ran,
-            ):
-                self.assertIsNone(
-                    preparation.variant({"slug": "sample"}, {"name": "sample-01", "file": "p.mp4"}, "american")
-                )
-            ran.assert_not_called()
-            self.assertIn("fork sample-01 again", problem.call_args.args[1])
-
 
 class UnloadTests(unittest.TestCase):
     def unload(self, answer):

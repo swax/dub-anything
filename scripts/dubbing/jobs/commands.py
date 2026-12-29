@@ -194,22 +194,17 @@ def cmd_status(args):
         problems = []
         for voice in job["voices"]:
             st = load_json(part_dir(voice_part(name, voice)) / "state.json", {})
-            if st and script and script["lines"] and not fingerprints.rendered_from(st, derived_script(script, voice)):
-                cols.append(f"{voice}: script changed; render pending")
-                continue
-            if st and script and script["lines"] and fingerprints.cast_changed(st, derived_script(script, voice)):
-                cols.append(f"{voice}: a voice changed; render pending")
-                continue
-            if (
-                script
-                and script["lines"]
-                and st.get("stage") == "final"
-                and "qa_take_hashes" in st
-                and not st.get("problem")
-                and not fingerprints.finished(p, voice)
-            ):
-                cols.append(f"{voice}: current take QA coverage pending (changed or missing audio)")
-                continue
+            if st and script and script["lines"]:
+                wanted, pending = derived_script(script, voice), None
+                if not fingerprints.rendered_from(st, wanted):
+                    pending = "script changed; render pending"
+                elif fingerprints.cast_changed(st, wanted):
+                    pending = "a voice changed; render pending"
+                elif fingerprints.is_final(st, wanted) and not fingerprints.finished(p, voice):
+                    pending = "current take QA coverage pending (changed or missing audio)"
+                if pending:
+                    cols.append(f"{voice}: {pending}")
+                    continue
             left = len(load_json(part_dir(voice_part(name, voice)) / "reroll-left.json", []))
             s = ("BLOCKED" if st.get("problem") else st.get("stage", "-")) + (
                 f" r{st['round']}" if st.get("round") else ""

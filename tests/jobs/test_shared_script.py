@@ -90,7 +90,7 @@ class RunnerScriptTests(unittest.TestCase):
             p.start()
         home = core.job_dir("show")
         (home / "parts").mkdir(parents=True)
-        self.job = {"slug": "show", "source": "show.mp4", "voices": ["actor"]}
+        self.job = {"slug": "show", "title": "Show", "source": "show.mp4", "voices": ["actor"], "default": "actor"}
         core.save_json(home / "job.json", self.job)
         core.use_job("show")
         self.part = {"name": "show-01", "start": 0, "end": 9}

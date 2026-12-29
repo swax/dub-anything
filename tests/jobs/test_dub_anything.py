@@ -669,7 +669,9 @@ class StatusTests(unittest.TestCase):
             work = root / part["name"]
             work.mkdir()
             script = {"lines": [{"start": 0, "end": 2, "text": "Good morning."}], "ready": True}
-            state = {"script": fingerprints.script_sha(script), "stage": "final", "round": 1}
+            with patch.object(core, "WORK", root):
+                made_from = {"script": fingerprints.script_sha(script), "cast": fingerprints.cast_sha(script)}
+            state = {**made_from, "stage": "final", "round": 1}
             (work / "state.json").write_text(json.dumps(state), encoding="utf-8")
             (work / "reroll-left.json").write_text('[{"id": "old"}]', encoding="utf-8")
 
@@ -683,6 +685,7 @@ class StatusTests(unittest.TestCase):
             with (
                 patch.object(core, "WORK", root),
                 patch.object(job_state, "parts", return_value=[part]),
+                patch.object(fingerprints, "finished", return_value=True),
                 patch.object(job_state, "job_dir_of", return_value=None),
                 patch.object(
                     job_state,

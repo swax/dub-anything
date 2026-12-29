@@ -640,7 +640,6 @@ class Verification(Job):
             "round": 0,
             "script": fingerprints.script_sha(self.script),
             "cast": fingerprints.cast_sha(self.script),
-            "verify_export": True,
             "qa_take_hashes": hashes,
         }
         core.save_json(self.part / "state.json", self.st)
@@ -660,10 +659,10 @@ class Verification(Job):
 
     def verify(self):
         core.save_json(self.part / "generate-result.json", self.receipt)
-        return delivery.verify_job(self.job, [{"name": self.name}], automatic=True)
+        return delivery.verify_job(self.job, [{"name": self.name}])
 
     def test_valid_and_changed_audio(self):
-        self.assertEqual(self.verify(), {"takes": 1, "exports": 1, "legacy": 0})
+        self.assertEqual(self.verify(), 1)
         self.wav.write_bytes(b"new audio")
         with self.assertRaisesRegex(ValueError, "changed takes"):
             self.verify()
@@ -681,7 +680,7 @@ class Verification(Job):
             download.return_value.text = "subtitles"
             self.receipt["client"]["export"] = render.export()
         self.assertEqual(self.movie.read_bytes(), b"exported bytes")
-        self.assertEqual(self.verify()["exports"], 1)
+        self.assertEqual(self.verify(), 1)
 
     def test_stale_mix_and_wrong_timing(self):
         self.movie.write_bytes(b"other")

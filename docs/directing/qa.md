@@ -9,15 +9,13 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
 Run `python scripts/dub_anything.py verify sample` while delivery is held.
 The runner also checks before assembly. For each spoken part and voice it
 checks the script, cast, current WAVs against QA, and one successful timing
-result per line. New exports include the ordered take IDs, take hashes and
+result per line. Exports include the ordered take IDs, take hashes and
 the hash of the downloaded MP4. A changed take can require a new mix even
 when line QA clears it. A mismatch stops delivery. Investigate it before
 rendering again with `dub.py generate <part> --match-level` and resuming
 the runner. Use the normal export path without a tag.
 
-Older parts without export records are counted separately. The automatic
-check leaves legacy parts with no take receipts alone. A manual audit
-reports missing QA evidence. Run this on the machine that rendered the
+Run this on the machine that rendered the
 film before cleaning up its working files. Verification cannot establish
 whether the speaker, translation or performance is right.
 
@@ -32,8 +30,7 @@ The normal runner records exact current-take hashes after QA. A re-mix can
 regenerate audio while fitting, so it is final only when those checked hashes
 still match; changed takes return to ordinary QA. After two such rechecks,
 another changed re-mix blocks for a timing/reference review instead of cycling.
-Missing takes also block. New final receipts are checked again before delivery;
-older final jobs without these receipts stay unchanged until reopened or revised.
+Missing takes also block. The hashes are checked again before delivery.
 
 - `scripts/qa.py transcribe episode-01` transcribes the finished MP4 in English and lines
   it up with the script. Whisper stamps many a line's first word with the sentence before

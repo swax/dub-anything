@@ -107,9 +107,7 @@ class ArchiveTests(unittest.TestCase):
                     job_archive.pack("parcel")
                 (self.box / name).write_bytes(before)
         self.assertFalse((self.box / "bulk/parcel-archive.tar").exists())
-        # Parts from before QA kept receipts, and a job that only subtitles its film.
-        self.put("parts/01/state.json", {"stage": "final"})
-        job_archive.pack("parcel")
+        # A job that only subtitles its film.
         self.put("job.json", {**self.job, "voices": []})
         (self.box / "parts/01/state.json").unlink()
         job_archive.pack("parcel")
