@@ -64,7 +64,15 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from dubbing.casting.voicecast import is_borrowed, load_voices, update_voices, voice_clips, voice_path, voice_wav
+from dubbing.casting.voicecast import (
+    character,
+    is_borrowed,
+    load_voices,
+    update_voices,
+    voice_clips,
+    voice_path,
+    voice_wav,
+)
 from dubbing.core import JOBS, adopt_job, langs, load_json, part_dir, said, script_files, whisper_setup
 
 SR = 16000
@@ -167,8 +175,7 @@ def add(key, src, clips, text, replace, fallback_of=None, keep=False):
                 raise SystemExit(f"--fallback-of {fallback_of}: no such voice in the cast")
             if fallback_of == key:
                 raise SystemExit("--fallback-of names the voice itself")
-            # The character's own key, also when given another of its references.
-            spec.update(register_of=borrowed[fallback_of].get("register_of", fallback_of), register="conversation")
+            spec.update(register_of=character(fallback_of, borrowed), register="conversation")
         if keep and voices.get(key) == spec:
             return False
         if key in voices and not replace:
@@ -242,7 +249,7 @@ def fallbacks(key, show=4):
 
 def users(key, voices):
     """What still refers to a voice: parts whose scripts speak or fall back to it, and voices it is the character of."""
-    found = [other for other, spec in voices.items() if other != key and spec.get("register_of") == key]
+    found = [other for other in voices if other != key and character(other, voices) == key]
     for name, path in script_files():
         script = load_json(path)
         said = {line.get(field) for line in script["lines"] for field in ("voice", "fallback_voice")}

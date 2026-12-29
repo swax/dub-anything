@@ -9,7 +9,7 @@ import sys
 
 import numpy as np
 
-from dubbing.casting.voicecast import load_voices, voice_clips, voice_path
+from dubbing.casting.voicecast import character, load_voices, voice_clips, voice_path
 from dubbing.core import (
     HF_CACHE,
     JOBS,
@@ -179,7 +179,7 @@ def cast_centroids(embed, keys, exclude=None, per_voice=30):
     from faster_whisper.audio import decode_audio
 
     voices, parts, samples = load_voices(), {}, {}
-    base = {k: s.get("register_of", k) for k, s in voices.items()}
+    base = {k: character(k, voices) for k in voices}
 
     def vector(clip, start, end):
         if isinstance(clip, np.ndarray):

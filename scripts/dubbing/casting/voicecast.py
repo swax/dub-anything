@@ -24,6 +24,11 @@ def load_voices():
     return voices
 
 
+def character(key, voices):
+    """Whose voice a cast entry is: its own, or that of the character it is a fallback for."""
+    return voices[key].get("register_of", key)
+
+
 def is_borrowed(key):
     """Whether a voice is only in a cast the job borrows, so its own needs another key."""
     return key not in core.load_json(core.voices_file(), {}) and key in load_voices()

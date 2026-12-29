@@ -14,7 +14,7 @@ import argparse
 import numpy as np
 from faster_whisper.audio import decode_audio
 
-from dubbing.casting.voicecast import line_id, load_voices
+from dubbing.casting.voicecast import character, line_id, load_voices
 from dubbing.core import JOBS, langs, load_json, part_dir, said, script_files, take_wav
 
 SR, FRAME, HOP = 16000, 1024, 256
@@ -100,7 +100,8 @@ class Show:
     """Every directed line of the show, measured, grouped by character."""
 
     def __init__(self):
-        self.base = {k: spec.get("register_of", k) for k, spec in load_voices().items()}
+        voices = load_voices()
+        self.base = {k: character(k, voices) for k in voices}
         self.lines = {}  # character -> [(clip, i, line, features)]
         seen = set()  # an A/B copy of a part repeats its lines exactly: count them once
         for clip in sorted(name for name, _ in script_files()):

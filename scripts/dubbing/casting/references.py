@@ -46,19 +46,9 @@ def fallback_voice(line, mode, voices=None):
     if selected == original:
         return selected
     voices = voicecast.load_voices() if voices is None else voices
-
-    def family(key):
-        seen = set()
-        while True:
-            if key in seen or key not in voices:
-                raise ValueError("fallback_voice has an unknown or cyclic speaker family")
-            seen.add(key)
-            parent = voices[key].get("register_of")
-            if not parent:
-                return key
-            key = parent
-
-    if family(selected) != family(original):
+    if selected not in voices or original not in voices:
+        raise ValueError("fallback_voice and the line's voice must be in voices.json")
+    if voicecast.character(selected, voices) != voicecast.character(original, voices):
         raise ValueError("fallback_voice must belong to the assigned speaker's family")
     return selected
 
@@ -247,7 +237,7 @@ def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
             kept.update(whisper=whisper, embed=embeddings.embedder(), voices={})
         model, embed = kept["whisper"], kept["embed"]
         voices = voicecast.load_voices()
-        who = lambda v: voices[v].get("register_of", v)  # noqa: E731
+        who = lambda v: voicecast.character(v, voices)  # noqa: E731
         cast = {}
         for v in {line["voice"] for line in lines} if embed else ():
             sig = (v, voicecast.voice_sig(v, voices))

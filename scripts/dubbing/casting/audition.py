@@ -25,7 +25,7 @@ import soundfile as sf
 from dubbing import core
 from dubbing.audio import pitch
 from dubbing.casting.references import fallback_voice
-from dubbing.casting.voicecast import line_id, load_voices, spoken_text, voice_sig
+from dubbing.casting.voicecast import character, line_id, load_voices, spoken_text, voice_sig
 from dubbing.qa import take_pitch
 from dubbing.rendering import client, part_setup
 
@@ -88,7 +88,7 @@ def trial_script(pairs, source, duration):
 def away(wav, key, voices, usual):
     """How many semitones a take is from the pitch its actor usually speaks at (`usual`:
     {voice: Hz}), or None with nothing voiced in it or nothing known of the actor."""
-    normal = usual.get(voices[key].get("register_of", key))
+    normal = usual.get(character(key, voices))
     hz = pitch.median(*pitch.read(wav)) if normal else None
     return round(take_pitch.semitones(hz, normal), 1) if hz else None
 

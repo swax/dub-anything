@@ -56,7 +56,7 @@ from pathlib import Path
 
 from dubbing import core
 from dubbing.casting import voices
-from dubbing.casting.voicecast import load_voices
+from dubbing.casting.voicecast import character, load_voices
 from dubbing.fileops import json_sha256
 from dubbing.jobs import directed_script, job_state, say_list
 from dubbing.languages import LANGUAGES, PAIRS
@@ -239,8 +239,8 @@ def fallbacks(used, cast):
     own before a borrowed one (load_voices lists its own first)."""
     found = {}
     for key, spec in cast.items():
-        base = spec.get("register_of")
-        if base in used and spec.get("register") == "conversation":
+        base = character(key, cast)
+        if base != key and base in used and spec.get("register") == "conversation":
             found.setdefault(base, key)
     return found
 
