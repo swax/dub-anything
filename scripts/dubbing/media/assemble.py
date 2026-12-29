@@ -39,7 +39,6 @@ read SRT alone), the transcript's .srt and, with signs or layout, the styled
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
-import json
 import math
 import pathlib
 import re
@@ -63,16 +62,10 @@ from dubbing.core import (
     voice_part,
 )
 from dubbing.languages import ISO3, LANGUAGES, PAIR, pair_of
+from dubbing.media.deliver import label, probe
 from dubbing.media.video_encoding import video_args
 
 TEXT_SUBS = {"subrip", "ass", "ssa", "mov_text", "webvtt", "text"}
-
-
-def probe(path):
-    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
-                          "format=duration:stream=index,codec_type,codec_name,width,height:stream_tags=language,title,handler_name",
-                          "-of", "json", str(path)], capture_output=True, encoding="utf-8", check=True).stdout  # fmt: skip
-    return json.loads(out)
 
 
 def language_pair(parts):
@@ -140,7 +133,7 @@ def part_audio_chain(index, duration, script):
     labels = [f"room{index}_{i}" for i in range(len(fills))]
     chain += f",asplit={len(fills) + 1}[dry{index}]" + "".join(f"[{k}]" for k in labels) + ";"
     speech = script.get("lines", []) + script.get("captions", [])
-    for label, fill in zip(labels, fills):
+    for name, fill in zip(labels, fills):
         if not isinstance(fill, dict):
             raise ValueError("each room_tone entry must be an object")
         values = [fill.get(k) for k in ("source_start", "start", "end", "gain_db")]
@@ -154,9 +147,9 @@ def part_audio_chain(index, duration, script):
             raise ValueError("room_tone source overlaps dialogue or a caption")
         fade = min(0.16, length / 3)
         chain += (
-            f"[{label}]atrim=start={src:.6f}:duration={length:.6f},asetpts=PTS-STARTPTS,"
+            f"[{name}]atrim=start={src:.6f}:duration={length:.6f},asetpts=PTS-STARTPTS,"
             f"afade=t=in:d={fade:.6f},afade=t=out:st={length - fade:.6f}:d={fade:.6f},"
-            f"volume={db:.3f}dB,adelay={round(1000 * a)}:all=1[{label}wet];"
+            f"volume={db:.3f}dB,adelay={round(1000 * a)}:all=1[{name}wet];"
         )
     chain += f"[dry{index}]" + "".join(f"[{k}wet]" for k in labels)
     return chain + f"amix=inputs={len(fills) + 1}:duration=first:normalize=0[a{index}];"
@@ -297,12 +290,6 @@ def mux(source, out, parts, src, tgt, tracks, subs, args):
         "-disposition:a:1",
         "0",
     ]
-
-    def label(spec, lang, title):
-        # MP4 players show handler_name as the track name; title for everyone else.
-        return [f"-metadata:s:{spec}", f"language={lang}"] + (
-            [f"-metadata:s:{spec}", f"title={title}", f"-metadata:s:{spec}", f"handler_name={title}"] if title else []
-        )
 
     orig_lang = original_audio_language(ISO3[src], src, args.quicktime_audio)
     cmd += label("a:0", ISO3[tgt], LANGUAGES[tgt].TITLES["dub"][args.voice]) + label(

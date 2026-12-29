@@ -9,8 +9,9 @@ and .ja.srt for a dub between Japanese and English, .en.srt and .ko.srt from
 Korean), and its
 .en.ass (.ja.ass, dubbing into Japanese) when the parts need styled placement,
 and .signs.ass when they translate text in the picture. The result keeps every
-stream of the source as it is (video, audio, its own subtitles) and adds, in
-this order:
+stream of the source as it is (video, audio, its own subtitles, attached fonts;
+a data stream, such as an MP4's second copy of its chapter titles, is left out
+and named) and adds, in this order:
   - audio: one dub per voice, the default voice's first and marked
     default (some players ignore the flag and play the first track), then the
     source's own audio (its first track, which media.py split cut the parts from,
@@ -58,6 +59,7 @@ DUB_LABEL = re.compile(
     r"(?:(?:[248]K|HD|UHD|Digital(?:ly)?)\s+)*(?:Remaster(?:ed)?|Restoration|Restored)(?: Edition| Version)?",
     re.IGNORECASE,
 )
+KINDS = ("video", "audio", "subtitle", "attachment")  # the streams Matroska holds, in the order we write them
 LEGACY = re.compile(r"^(English dub \(.*\)|English \(.* dub\)|English \(signs only\)|日本語 \(transcript\))$")
 
 
@@ -71,7 +73,7 @@ def ours(name):
 
 def probe(path):
     out = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
-                          "format=duration:format_tags:stream=index,codec_type,codec_name,extradata_hash:stream_tags=language,title,handler_name"
+                          "format=duration:format_tags:stream=index,codec_type,codec_name,extradata_hash,width,height:stream_tags=language,title,handler_name"
                           ":stream_disposition=attached_pic", "-show_data_hash", "sha256", "-of", "json", str(path)],
                          capture_output=True, encoding="utf-8", check=True).stdout  # fmt: skip
     return json.loads(out)
@@ -168,140 +170,106 @@ def delivered_name(source, suffix=SUFFIX):
     return source.with_name(f"{stem}{suffix}.mkv")
 
 
-def deliver(source, dubs, default, pair=PAIR, quicktime_audio=False, metadata=None):
-    """dubs: {voice: assembled mp4}; pair: (source, target) languages. Returns the
-    delivered file's path."""
-    src, tgt = pair
-    titles = LANGUAGES[tgt].TITLES
-    source = pathlib.Path(source)
-    voices = sorted(dubs, key=lambda v: v != default)
-    info = probe(source)
-    metadata = container_tags(
-        metadata or dub_metadata(pair=pair, voices=voices, default=default), info["format"].get("tags", {})
-    )
-    duration = float(info["format"]["duration"])
-    for v in voices:
-        d = float(probe(dubs[v])["format"]["duration"])
-        if abs(d - duration) > 0.1:
-            raise SystemExit(f"{dubs[v]} runs {d:.2f} s, the source {duration:.2f} s: assemble it from the same video")
-    keep = [s for s in info["streams"] if not ours(name_of(s))]
-    dropped = len(info["streams"]) - len(keep)
-    vids = [s for s in keep if s["codec_type"] == "video"]
-    auds = [s for s in keep if s["codec_type"] == "audio"]
-    subs = [s for s in keep if s["codec_type"] == "subtitle"]
-    extras = [s for s in keep if s["codec_type"] not in ("video", "audio", "subtitle")]
-    signs = next((p for v in voices if (p := dubs[v].with_suffix(".signs.ass")).exists()), None)
-    styled = {v: dubs[v].with_suffix(f".{tgt}.ass") for v in voices}
-    out = delivered_name(source)
-    tmp = out.with_name(out.stem + ".delivering" + out.suffix)
+def label(spec, lang, title):
+    """A track's language and name. MP4 players show handler_name, everyone else the title."""
+    named = [f"-metadata:s:{spec}", f"title={title}", f"-metadata:s:{spec}", f"handler_name={title}"] if title else []
+    return [f"-metadata:s:{spec}", f"language={lang}", *named]
 
-    later = moved(source, dubs[voices[0]])
-    in_step = ["-itsoffset", f"{later:.3f}"] if abs(later) >= 0.002 else []
-    cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(source)]
-    for v in voices:
-        cmd += [*in_step, "-i", str(dubs[v])]
-    srts = [
-        (styled[v] if styled[v].exists() else dubs[v].with_suffix(f".{tgt}.srt"), ISO3[tgt], titles["subs"][v])
-        for v in voices
-    ]
-    if signs:
-        srts.append((signs, ISO3[tgt], titles["signs"]))
-    transcript = dubs[voices[0]].with_suffix(f".{src}.srt")
-    if transcript.exists():
-        srts.append((transcript, ISO3[src], LANGUAGES[src].TITLES["transcript"]))
-    for path, _, _ in srts:
+
+def verify(path, files, inputs, codecs, metadata):
+    """Compare a package with the files it was made from: a copied stream must match exactly and none may be missing.
+
+    inputs holds, for each of KINDS in order, what its streams came from as (number in files, stream); codecs is
+    how each subtitle track was written. Returns the package's streams."""
+    found = probe(path)
+    tags = {k.upper(): v for k, v in found["format"].get("tags", {}).items()}
+    if any(tags.get(k) != v for k, v in metadata.items()):
+        raise SystemExit("dub metadata did not survive packaging")
+    attached = {s["index"]: s.get("extradata_hash") for s in probe(files[0])["streams"]}
+    got = {kind: [s for s in found["streams"] if s["codec_type"] == kind] for kind in KINDS}
+    for kind, wanted in inputs.items():
+        if len(got[kind]) != len(wanted):
+            raise SystemExit(f"{len(wanted)} {kind} tracks went in, {len(got[kind])} came out; the source is untouched")
+        for k, (copy, (n, stream)) in enumerate(zip(got[kind], wanted)):
+            if kind == "subtitle" and codecs[k] != "copy":
+                continue
+            if kind == "attachment":
+                same = copy.get("extradata_hash") == attached[stream]
+            else:
+                same = md5(files[n], stream) == md5(path, copy["index"])
+            if not same:
+                raise SystemExit(f"stream {stream} of {files[n].name} changed in the copy; the source is untouched")
+    ours = {s["index"] for s, (n, _) in zip(got["subtitle"], inputs["subtitle"]) if n}
+    verify_subtitle_packets(path, {s["index"] for s in got["video"]}, ours)
+    return found["streams"]
+
+
+def package(source, out, pair, replaced, original, subtitles, dubs=(), later=0.0, quicktime_audio=False, metadata=None):
+    """Put our tracks into the source beside its own and, once every stream is checked, in its place.
+
+    dubs: (file, title), the default first; subtitles: (file, language, title), the default first; replaced: whether
+    an earlier delivery added a stream; original: the name of source audio that has none; later: how much our tracks
+    move along with the source's pictures (moved). Returns the packaged file's path."""
+    src, tgt = pair
+    streams = probe(source)["streams"]
+    keep = [s for s in streams if not replaced(s)]
+    video, audio, own, attached = ([s for s in keep if s.get("codec_type") == kind] for kind in KINDS)
+    for s in keep:
+        if s.get("codec_type") not in KINDS:  # an MP4's chapter titles, say: the chapters themselves are copied
+            print(f"  leaving out stream {s['index']} ({s.get('codec_type')}, {s.get('codec_name')}): not for Matroska")
+    files = [source, *(path for path, _ in dubs), *(path for path, _, _ in subtitles)]
+    text = 1 + len(dubs)  # the number of our first subtitle file
+    for path in files[text:]:
         if not path.exists():
             raise SystemExit(f"no subtitles at {path}")
+    inputs = {
+        "video": [(0, s["index"]) for s in video],
+        "audio": [(n, "a:0") for n in range(1, text)] + [(0, s["index"]) for s in audio],
+        "subtitle": [(n, 0) for n in range(text, len(files))] + [(0, s["index"]) for s in own],
+        "attachment": [(0, s["index"]) for s in attached],
+    }
+    codecs = ["ass" if path.suffix == ".ass" else "srt" for path in files[text:]]
+    codecs += ["srt" if s["codec_name"] == "mov_text" else "copy" for s in own]  # Matroska can't hold MP4's own
+
+    cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(source)]
+    in_step = ["-itsoffset", f"{later:.3f}"] if abs(later) >= 0.002 else []
+    for path in files[1:]:
         cmd += [*in_step, "-i", str(path)]
-    for s in vids:
-        cmd += ["-map", f"0:{s['index']}"]
-    for k in range(len(voices)):
-        cmd += ["-map", f"{1 + k}:a:0"]
-    for s in auds:
-        cmd += ["-map", f"0:{s['index']}"]
-    for k in range(len(srts)):
-        cmd += ["-map", f"{1 + len(voices) + k}:0"]
-    for s in subs + extras:
-        cmd += ["-map", f"0:{s['index']}"]
+    for kind in KINDS:
+        for n, stream in inputs[kind]:
+            cmd += ["-map", f"{n}:{stream}"]
     # Long, overlapping subtitle events can hold back later packets. Do not
     # flush video ahead of subtitles that the input scheduler has not read yet.
     cmd += ["-c", "copy", "-max_interleave_delta", "0"]
-    for k, (path, _, _) in enumerate(srts):  # ours are .srt and .ass files
-        cmd += [f"-c:s:{k}", "ass" if path.suffix == ".ass" else "srt"]
-    for k, s in enumerate(subs, len(srts)):  # the source's own stay as they are, unless Matroska can't hold them
-        if s["codec_name"] == "mov_text":
-            cmd += [f"-c:s:{k}", "srt"]
-
-    def label(spec, lang, title):
-        return [
-            f"-metadata:s:{spec}",
-            f"language={lang}",
-            f"-metadata:s:{spec}",
-            f"title={title}",
-            f"-metadata:s:{spec}",
-            f"handler_name={title}",
-        ]
-
-    for k, v in enumerate(voices):
-        cmd += label(f"a:{k}", ISO3[tgt], titles["dub"][v]) + [f"-disposition:a:{k}", "default" if k == 0 else "0"]
-    for k, s in enumerate(auds, len(voices)):
-        tags = s.get("tags") or {}
-        lang = tags.get("language") if tags.get("language") not in (None, "und") else ISO3[src]
-        if k == len(voices) and lang != ISO3[src]:
+    for k, (_, title) in enumerate(dubs):
+        cmd += label(f"a:{k}", ISO3[tgt], title) + [f"-disposition:a:{k}", "0" if k else "default"]
+    for k, s in enumerate(audio, len(dubs)):
+        lang = (s.get("tags") or {}).get("language", "und")
+        lang = ISO3[src] if lang == "und" else lang
+        if k == len(dubs) and lang != ISO3[src]:
             # The track the parts were cut from speaks the source language, whatever its tag
             # says (a web download can tag every track with the uploader's default).
             print(f"  the original audio was tagged {lang!r}: tagging it {ISO3[src]!r}")
             lang = ISO3[src]
         lang = original_audio_language(lang, src, quicktime_audio)
-        cmd += label(f"a:{k}", lang, name_of(s) or LANGUAGES[src].TITLES["original"]) + [f"-disposition:a:{k}", "0"]
-    for k, (_, lang, title) in enumerate(srts):
-        cmd += label(f"s:{k}", lang, title) + [
-            f"-disposition:s:{k}",
-            "default" if k == 0 else "forced" if title == titles["signs"] else "0",
-        ]
-    for k, s in enumerate(subs, len(srts)):
-        cmd += [f"-disposition:s:{k}", "0"]
+        cmd += label(f"a:{k}", lang, name_of(s) or original) + ([f"-disposition:a:{k}", "0"] if dubs else [])
+    for k, codec in enumerate(codecs):
+        _, lang, title = subtitles[k] if k < len(subtitles) else (None, None, None)
+        shown = "default" if k == 0 else "forced" if title == LANGUAGES[tgt].TITLES["signs"] else "0"
+        cmd += [f"-c:s:{k}", codec, f"-disposition:s:{k}", shown] + (label(f"s:{k}", lang, title) if title else [])
+    metadata = metadata or {}
     for key, value in metadata.items():
         cmd += ["-metadata", f"{key}={value}"]
-    cmd.append(str(tmp))
-    print(
-        f"deliver {', '.join(voices)} into {source.name}"
-        + (f" (replacing {dropped} earlier dub tracks)" if dropped else "")
-    )
-    subprocess.run(cmd, check=True)
 
-    # Every stream copied, not converted, must match its input exactly.
-    output = probe(tmp)
-    tags = {k.upper(): v for k, v in output["format"].get("tags", {}).items()}
-    if any(tags.get(k) != v for k, v in metadata.items()):
+    dropped = len(streams) - len(keep)
+    print(f"deliver into {source.name}" + (f" (replacing {dropped} tracks of an earlier delivery)" if dropped else ""))
+    tmp = out.with_name(out.stem + ".delivering" + out.suffix)
+    try:
+        subprocess.run([*cmd, str(tmp)], check=True)
+        got = verify(tmp, files, inputs, codecs, metadata)
+    except BaseException:
         tmp.unlink(missing_ok=True)
-        raise SystemExit("dub metadata did not survive packaging")
-    got = output["streams"]
-    by_type = {t: [s for s in got if s["codec_type"] == t] for t in ("video", "audio", "subtitle")}
-    checks = [(source, s["index"], by_type["video"][k]["index"]) for k, s in enumerate(vids)]
-    checks += [(dubs[v], "a:0", by_type["audio"][k]["index"]) for k, v in enumerate(voices)]
-    checks += [(source, s["index"], by_type["audio"][len(voices) + k]["index"]) for k, s in enumerate(auds)]
-    checks += [
-        (source, s["index"], by_type["subtitle"][k]["index"])
-        for k, s in enumerate(subs, len(srts))
-        if s["codec_name"] != "mov_text"
-    ]
-    extra_output = [s for s in got if s["codec_type"] not in by_type]
-    for s, copied in zip(extras, extra_output, strict=True):
-        if s["codec_type"] != copied["codec_type"] or s.get("extradata_hash") != copied.get("extradata_hash"):
-            raise SystemExit(f"stream {s['index']} of {source.name} changed in the copy")
-        if s["codec_type"] != "attachment":
-            checks.append((source, s["index"], copied["index"]))
-    for path, index, out_index in checks:
-        if md5(path, index) != md5(tmp, out_index):
-            tmp.unlink(missing_ok=True)
-            raise SystemExit(f"stream {index} of {path.name} changed in the copy; the source is untouched")
-    if len(by_type["subtitle"]) != len(srts) + len(subs):
-        tmp.unlink(missing_ok=True)
-        raise SystemExit("subtitle tracks went missing; the source is untouched")
-    verify_subtitle_packets(
-        tmp, {s["index"] for s in by_type["video"]}, {s["index"] for s in by_type["subtitle"][: len(srts)]}
-    )
+        raise
     tmp.replace(out)
     if out != source:
         source.unlink()
@@ -314,87 +282,69 @@ def deliver(source, dubs, default, pair=PAIR, quicktime_audio=False, metadata=No
     return out
 
 
+def subtitle_tracks(base, src, tgt, title):
+    """An assembly's subtitles (the styled file if it has one), and a list with its transcript of the source, if any."""
+    styled, plain, spoken = (base.with_suffix(f".{x}") for x in (f"{tgt}.ass", f"{tgt}.srt", f"{src}.srt"))
+    transcript = [(spoken, ISO3[src], LANGUAGES[src].TITLES["transcript"])] if spoken.exists() else []
+    return (styled if styled.exists() else plain, ISO3[tgt], title), transcript
+
+
+def deliver(source, dubs, default, pair=PAIR, quicktime_audio=False, metadata=None):
+    """dubs: {voice: assembled mp4}; pair: (source, target) languages. Returns the
+    delivered file's path."""
+    src, tgt = pair
+    titles = LANGUAGES[tgt].TITLES
+    source = pathlib.Path(source)
+    voices = sorted(dubs, key=lambda v: v != default)
+    info = probe(source)["format"]
+    metadata = container_tags(metadata or dub_metadata(pair=pair, voices=voices, default=default), info.get("tags", {}))
+    duration = float(info["duration"])
+    for v in voices:
+        d = float(probe(dubs[v])["format"]["duration"])
+        if abs(d - duration) > 0.1:
+            raise SystemExit(f"{dubs[v]} runs {d:.2f} s, the source {duration:.2f} s: assemble it from the same video")
+    texts = [subtitle_tracks(dubs[v], src, tgt, titles["subs"][v]) for v in voices]
+    signs = next((p for v in voices if (p := dubs[v].with_suffix(".signs.ass")).exists()), None)
+    return package(
+        source,
+        delivered_name(source),
+        pair,
+        replaced=lambda s: ours(name_of(s)),
+        original=LANGUAGES[src].TITLES["original"],
+        dubs=[(dubs[v], titles["dub"][v]) for v in voices],
+        subtitles=[
+            *(shown for shown, _ in texts),
+            *([(signs, ISO3[tgt], titles["signs"])] if signs else []),
+            *texts[0][1],
+        ],
+        later=moved(source, dubs[voices[0]]),
+        quicktime_audio=quicktime_audio,
+        metadata=metadata,
+    )
+
+
 def deliver_subtitles(source, base, pair=PAIR):
     """Deliver the <stem>.subtitled.mkv from media.py assemble --subtitles,
     whose subtitle files lie beside it. Returns the delivered file's path."""
     src, tgt = pair
     source = pathlib.Path(source)
-    styled, srt, transcript = (base.with_suffix(f".{x}") for x in (f"{tgt}.ass", f"{tgt}.srt", f"{src}.srt"))
+    srt = base.with_suffix(f".{tgt}.srt")
     if not srt.exists():
         raise SystemExit(f"no subtitles at {srt}")
-    tracks = [(styled if styled.exists() else srt, ISO3[tgt], LANGUAGES[tgt].TITLES["subtitles"])]
-    if transcript.exists():
-        tracks.append((transcript, ISO3[src], LANGUAGES[src].TITLES["transcript"]))
     # Tracks an earlier delivery of subtitles added; a dub's tracks are another delivery's.
     mine = {m.TITLES[k] for m in LANGUAGES.values() for k in ("subtitles", "signs", "transcript") if k in m.TITLES}
-    info = probe(source)
-    keep = [s for s in info["streams"] if not (s["codec_type"] == "subtitle" and name_of(s) in mine)]
-    vids = [s for s in keep if s["codec_type"] == "video"]
-    auds = [s for s in keep if s["codec_type"] == "audio"]
-    subs = [s for s in keep if s["codec_type"] == "subtitle"]
-    out = delivered_name(source, suffix=SUBTITLED)
-    tmp = out.with_name(out.stem + ".delivering" + out.suffix)
-
-    cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(source)]
-    for path, _, _ in tracks:
-        cmd += ["-i", str(path)]
-    for s in vids + auds:
-        cmd += ["-map", f"0:{s['index']}"]
-    for k in range(len(tracks)):
-        cmd += ["-map", f"{1 + k}:0"]
-    for s in subs:
-        cmd += ["-map", f"0:{s['index']}"]
-    cmd += ["-c", "copy", "-max_interleave_delta", "0"]
-    for k, (path, _, _) in enumerate(tracks):
-        cmd += [f"-c:s:{k}", "ass" if path.suffix == ".ass" else "srt"]
-    for k, s in enumerate(subs, len(tracks)):
-        if s["codec_name"] == "mov_text":  # Matroska can't hold MP4's own
-            cmd += [f"-c:s:{k}", "srt"]
-
-    def label(spec, lang, title):
-        return [f"-metadata:s:{spec}", f"language={lang}", f"-metadata:s:{spec}", f"title={title}"]
-
-    for k, s in enumerate(auds):
-        tags = s.get("tags") or {}
-        lang = tags.get("language") if tags.get("language") not in (None, "und") else ISO3[src]
-        if k == 0 and lang != ISO3[src]:
-            print(f"  the audio was tagged {lang!r}: tagging it {ISO3[src]!r}")
-            lang = ISO3[src]
-        cmd += label(f"a:{k}", lang, name_of(s) or LANGUAGES[src].NATIVE)
-    for k, (_, lang, title) in enumerate(tracks):
-        cmd += label(f"s:{k}", lang, title) + [f"-disposition:s:{k}", "default" if k == 0 else "0"]
-    for k, s in enumerate(subs, len(tracks)):
-        cmd += [f"-disposition:s:{k}", "0"]
-    cmd.append(str(tmp))
-    dropped = len(info["streams"]) - len(keep)
-    print(f"deliver subtitles into {source.name}" + (f" (replacing {dropped} earlier tracks)" if dropped else ""))
-    subprocess.run(cmd, check=True)
-
-    got = probe(tmp)["streams"]
-    by_type = {t: [s for s in got if s["codec_type"] == t] for t in ("video", "audio", "subtitle")}
-    checks = [(s, by_type["video"][k]) for k, s in enumerate(vids)]
-    checks += [(s, by_type["audio"][k]) for k, s in enumerate(auds)]
-    for s, o in checks:
-        if md5(source, s["index"]) != md5(tmp, o["index"]):
-            tmp.unlink(missing_ok=True)
-            raise SystemExit(f"stream {s['index']} of {source.name} changed in the copy; the source is untouched")
-    if len(by_type["subtitle"]) != len(tracks) + len(subs):
-        tmp.unlink(missing_ok=True)
-        raise SystemExit("subtitle tracks went missing; the source is untouched")
-    verify_subtitle_packets(
-        tmp, {s["index"] for s in by_type["video"]}, {s["index"] for s in by_type["subtitle"][: len(tracks)]}
+    shown, transcript = subtitle_tracks(base, src, tgt, LANGUAGES[tgt].TITLES["subtitles"])
+    out = package(
+        source,
+        delivered_name(source, suffix=SUBTITLED),
+        pair,
+        replaced=lambda s: s.get("codec_type") == "subtitle" and name_of(s) in mine,
+        original=LANGUAGES[src].NATIVE,
+        subtitles=[shown, *transcript],
     )
-    tmp.replace(out)
-    if out != source:
-        source.unlink()
     beside = out.with_suffix(f".{tgt}.srt")
     shutil.copyfile(srt, beside)
-    for s in got:
-        print(
-            f"  #{s['index']} {s['codec_type']:8s} {s['codec_name']:10s} {(s.get('tags') or {}).get('language', ''):4s}"
-            f" {name_of(s)}"
-        )
-    print(f"  wrote {out} (every copied stream verified) and {beside.name}")
+    print(f"  and {beside.name}")
     return out
 
 

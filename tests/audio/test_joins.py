@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import json
 import shutil
 import subprocess
 import sys
@@ -155,7 +156,7 @@ class AssemblyTests(unittest.TestCase):
                 (root / name).mkdir()
                 assemble_json = {"script.json": script, "segments.json": {"video": str(root / f"{name}.mp4")}}
                 for file, doc in assemble_json.items():
-                    (root / name / file).write_text(assemble.json.dumps(doc), encoding="utf-8")
+                    (root / name / file).write_text(json.dumps(doc), encoding="utf-8")
             with (
                 mock.patch.object(assemble, "part_dir", lambda name: root / name),
                 mock.patch.object(assemble, "out_dir", return_value=root),

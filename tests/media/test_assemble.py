@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import itertools
 import json
 import pathlib
 import runpy
@@ -402,6 +403,50 @@ class LayoutDeliveryTests(unittest.TestCase):
                         )
                 self.assertIn(12.0, subtitle_starts)
                 self.assertIn(42.0, subtitle_starts)
+
+    def test_fonts_and_chapters_survive_both_deliveries(self):
+        chapters = "".join(f"[CHAPTER]\nTIMEBASE=1/1\nSTART={t}\nEND={t + 1}\ntitle=Scene {t}\n" for t in (0, 1))
+        for ext, subtitles_only in itertools.product(("mkv", "mp4"), (False, True)):
+            with self.subTest(ext=ext, subtitles_only=subtitles_only), tempfile.TemporaryDirectory() as tmp:
+                root = pathlib.Path(tmp)
+                source, base = root / f"Sample.{ext}", root / "sample.dubbed.mp4"
+                (root / "chapters.txt").write_text(";FFMETADATA1\n" + chapters, encoding="utf-8")
+                (root / "font.ttf").write_bytes(b"A font.")
+                font = ["-attach", str(root / "font.ttf"), "-metadata:s:t", "mimetype=application/x-truetype-font"]
+                subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=128x72:duration=2",
+                                "-f", "lavfi", "-i", "sine=duration=2", "-i", str(root / "chapters.txt"),
+                                "-map", "0", "-map", "1", "-map_metadata", "2", "-c:v", "libx264", "-c:a", "aac",
+                                *(font if ext == "mkv" else []), str(source)], check=True)  # fmt: skip
+                before = deliver.probe(source)["streams"]
+                self.assertEqual(before[2]["codec_type"], "attachment" if ext == "mkv" else "data")
+                subprocess.run(["ffmpeg", "-v", "error", "-i", str(source), "-map", "0:v", "-map", "0:a", "-c", "copy",
+                                str(base)], check=True)  # fmt: skip
+                assemble.write_srt(base.with_suffix(".en.srt"), [(0.5, 1.5, "Hello.")])
+                with contextlib.redirect_stdout(io.StringIO()) as printed:
+                    if subtitles_only:
+                        out = deliver.deliver_subtitles(source, base)
+                    else:
+                        out = deliver.deliver(source, {"actor": base}, "actor")
+                after = deliver.probe(out)["streams"]
+                fonts = [[s["extradata_hash"] for s in x if s["codec_type"] == "attachment"] for x in (before, after)]
+                self.assertEqual(fonts[0], fonts[1])
+                self.assertEqual("leaving out stream 2 (data" in printed.getvalue(), ext == "mp4")
+                shown = subprocess.check_output(["ffprobe", "-v", "error", "-show_chapters", "-of", "json", str(out)])
+                titles = [c["tags"]["title"] for c in json.loads(shown)["chapters"]]
+                self.assertEqual(titles, ["Scene 0", "Scene 1"])
+
+    def test_a_copy_that_differs_leaves_the_source_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, dub = self.dub_and_film(pathlib.Path(tmp))
+            files = sorted(source.parent.iterdir())
+            for package in (self.deliver, deliver.deliver_subtitles):
+                with (
+                    patch.object(deliver, "md5", side_effect=lambda path, index: f"{path}"),
+                    contextlib.redirect_stdout(io.StringIO()),
+                    self.assertRaisesRegex(SystemExit, "changed in the copy"),
+                ):
+                    package(source, dub)
+                self.assertEqual(sorted(source.parent.iterdir()), files)
 
     def dub_and_film(self, root):
         """A film without a lead-in before its sound, and a dub for it, whose AAC encoder needs one."""

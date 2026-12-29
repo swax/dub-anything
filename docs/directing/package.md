@@ -119,8 +119,9 @@ source copy** for stream verification before library publication
 (`dub_anything.py new` makes one in `bulk/media/source/`). It puts each
 voice's English track first (the default voice's plays; with both, the actor's),
 then the source's own audio and subtitles untouched, with English subtitles per voice and
-the Japanese transcript. Every copied stream is checked against its input before
-the new file replaces that working copy as `<title> (dubbed).mkv`. Delivering again
+the Japanese transcript. Attached fonts and chapters stay. Every copied stream is checked
+against its input before the new file replaces that working copy as `<title> (dubbed).mkv`,
+and one that Matroska can't hold is named in the log. Delivering again
 replaces the dub tracks a "(dubbed)" file already has. `dub_anything.py` does both
 steps when every part is done.
 
