@@ -149,6 +149,11 @@ without asking again and record the freed space in the job notes.
 - When you learn something general about dubbing, put it in the phase's page
   in `docs/directing/` (or `docs/directing/README.md` when every phase needs it), or in
   `docs/languages/<code>.md` when it's about one language. Show-specific notes go in the job's `NOTES.md`.
+- Don't let every dub add code. A lesson starts as a line in the guides. It becomes a
+  check or a command only once it has happened in two jobs, or when it would spoil a dub
+  without anyone noticing. Change or remove an existing check before adding one, and say in the
+  commit what the new code replaces. When an experiment ends, keep its finding in
+  `docs/research/` and delete its code.
 - Keep production titles, real cast names, dialogue excerpts, scene descriptions
   and source-specific measurements in ignored `work/` files. Documentation,
   diagrams, examples and commit messages must use generic descriptions and
