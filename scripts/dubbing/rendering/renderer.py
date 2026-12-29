@@ -121,15 +121,12 @@ class PartRender(planning.RenderPlan):
 
     def render(self):
         """Render the part with its engine (the one selected before is restored after):
-        the first pass and fill's re-timing, the re-mix that keeps a fitting
-        publication, then the American voice's conversion and the levels. Returns
-        the backend's result for the mix that stands."""
+        the first pass and fill's re-timing, then the American voice's conversion and
+        the levels. Returns the backend's result for the mix that stands."""
         args = self.args
         prev_engine = client.use_tts_engine(args.engine)
         try:
-            done, ids, synthesized, recovered_adjustment, stopped = self._passes()
-            if done is None and recovered_adjustment and not args.full and not self.pending_rerolls:
-                done, ids = self._remix_published()
+            done, ids, synthesized, stopped = self._passes()
             if done is None:
                 self._report_overflow(stopped)
             return self._convert_and_level(done, ids, synthesized)
@@ -148,13 +145,11 @@ class PartRender(planning.RenderPlan):
         that does: one line a few hundredths too long would otherwise throw away every
         take of the part. Both are asked for at the pace their measured length calls for.
         Returns the last result (None: a line doesn't fit), the last plan's ids,
-        whether anything was synthesized, whether the last rejected re-timing fell
-        back to the pace already published, and where the backend's check stopped."""
+        whether anything was synthesized, and where the backend's check stopped."""
         args, mode, job_id, tgt = self.args, self.mode, self.job_id, self.tgt
         done, synthesized, stopped = None, False, None
         self.quieted = False
         last, n = (FILL_PASSES if mode["fill"] else 0), -1
-        rolls = 0
         while n < last:
             n += 1
             # An unrelated failed pace adjustment publishes none of this pass,
@@ -166,8 +161,7 @@ class PartRender(planning.RenderPlan):
                 self.level(segments, ids)
             self._announce(n, segments, regen)
             t0 = time.time()
-            published = False
-            recovered_adjustment = roll_again = False
+            published = again = False
             try:
                 done = self.run(self.request(segments, ids, regen))
                 published = True
@@ -184,17 +178,7 @@ class PartRender(planning.RenderPlan):
                 else:
                     match = re.search(r'"segment": (\d+)', str(e))
                     stopped = {"segment": int(match.group(1))} if match else {}
-                recovered_adjustment = self._keep_published_pace(e, ids, settings)
-                if rolls < FRESH_ROLLS and self._fresh_take_rejected(e, ids):
-                    roll_again, rolls = True, rolls + 1
-                    pace = self._fresh_take_pace(e, ids, settings)
-                    print(
-                        f"  L{e.event['segment']:02d}: the fresh take ran past its room; rolling it again"
-                        + (f" at {pace:g}" if pace else "")
-                    )
-                elif pace := self._first_take_pace(e, ids, settings):
-                    roll_again = True
-                    print(f"  L{e.event['segment']:02d}: the take ran past its room; asking for another at {pace:g}")
+                again = self._keep_published_pace(e, ids, settings) or self._roll_again(e, ids, settings)
             finally:
                 # Failed/cancelled attempts leave the last publication intact.
                 pacing.record_published_settings(self.rendered, settings, job_id, tgt, t0, regen, published=published)
@@ -204,16 +188,13 @@ class PartRender(planning.RenderPlan):
             if done is not None:
                 self.quieted = self.quiet_starts(ids)
             if done is None:
-                if roll_again:
-                    last += 1  # like a rejected re-timing below, it published nothing
-                    continue
-                if recovered_adjustment and last < FILL_PASSES + len(self.lines):
-                    # Nothing of this pass was published, and the line whose re-timing
-                    # the backend rejected keeps its fitting pace from now on: the pass
-                    # doesn't count, so a different line's rejected re-timing in each
-                    # pass can't use up the passes before the word re-rolls publish.
+                if again:
+                    # Nothing of this pass was published, so it doesn't count: a different line's
+                    # rejected re-timing in each pass can't use up the passes before the word
+                    # re-rolls publish. A line keeps its published pace once, and rolls are few.
                     last += 1
-                if not mode["fill"] or n == last or ((args.full or self.reroll) and not recovered_adjustment):
+                    continue
+                if not mode["fill"] or n == last or args.full or self.reroll:
                     break
                 if not any(core.take_wav(job_id, lid, tgt).exists() for lid in ids):
                     print("  no published takes to measure; revise the reported line before retrying")
@@ -221,7 +202,7 @@ class PartRender(planning.RenderPlan):
                 print(
                     "  a line overflows its room; the next fill pass re-times it, or re-rolls it at the fastest speed"
                 )
-        return done, ids, synthesized, recovered_adjustment, stopped
+        return done, ids, synthesized, stopped
 
     def _announce(self, n, segments, regen):
         args, mode = self.args, self.mode
@@ -257,44 +238,37 @@ class PartRender(planning.RenderPlan):
             return None
         return ids[index] if e.event.get("segment_id", ids[index]) == ids[index] else None
 
-    def _fresh_take_rejected(self, e, ids):
-        """Whether the rejected line is one QA queued for a fresh take. Takes of one
-        line differ by a few tenths of a second, so the next roll may well fit."""
-        return self.pending_rerolls and self._rejected_line(e, ids) in self.reroll
-
-    def _fresh_take_pace(self, e, ids, settings):
-        """The speed to ask of the next roll of a fresh take the backend measured too
-        long, so that it isn't left to luck; None (the pace stays) when the director
-        set it, or no speed fill allows would bring the line near."""
+    def _roll_again(self, e, ids, settings):
+        """Whether to ask once more for the take the backend rejected: one QA queued for a
+        fresh take, since takes of one line differ by a few tenths of a second, or a line's
+        first take when a speed fill allows would bring it near (else the text or window has
+        to change). Either is asked for at the pace its measured length calls for, unless the
+        director set the pace."""
         lid = self._rejected_line(e, ids)
-        if not self.mode["fill"] or self.american or "speed" in self.lines[e.event["segment"]]:
-            return None
-        pace = pacing.refit_pace(e.event.get("speech_s"), e.event.get("room_s"), settings[lid].get("speed", 1.0))
-        if pace is not None:
-            self.fresh_paces[lid] = pace
-        return pace
-
-    def _first_take_pace(self, e, ids, settings):
-        """The speed to ask of a line whose first take the backend measured too long,
-        kept for the plans to come; None when there is a take to fall back on, the
-        director set the pace, the line had its FRESH_ROLLS more tries, or no speed fill
-        allows would bring it near (the text or window has to change)."""
-        lid = self._rejected_line(e, ids)
-        if (
-            lid is None
-            or not self.mode["fill"]
-            or self.american
+        if lid is None:
+            return False
+        index, pace = e.event["segment"], None
+        if self.mode["fill"] and not self.american and "speed" not in self.lines[index]:
+            pace = pacing.refit_pace(e.event.get("speech_s"), e.event.get("room_s"), settings[lid].get("speed", 1.0))
+        if self.pending_rerolls and lid in self.reroll and self.rolls < FRESH_ROLLS:
+            self.rolls += 1
+            print(
+                f"  L{index:02d}: the fresh take ran past its room; rolling it again"
+                + (f" at {pace:g}" if pace else "")
+            )
+        elif (
+            pace is None
             or self.first_tries[lid] >= FRESH_ROLLS
-            or len(self.first_paces.keys() - {lid}) >= FIRST_FITS
-            or "speed" in self.lines[e.event["segment"]]
+            or len(self.first_tries.keys() - {lid}) >= FIRST_FITS
             or core.take_wav(self.job_id, lid, self.tgt).exists()
         ):
-            return None
-        pace = pacing.refit_pace(e.event.get("speech_s"), e.event.get("room_s"), settings[lid].get("speed", 1.0))
-        if pace is not None:
-            self.first_paces[lid] = pace
+            return False
+        else:
             self.first_tries[lid] += 1
-        return pace
+            print(f"  L{index:02d}: the take ran past its room; asking for another at {pace:g}")
+        if pace is not None:
+            self.refits[lid] = pace
+        return True
 
     def _keep_published_pace(self, e, ids, settings):
         """The backend rejected an automatic re-timing of one line, so that take was
@@ -316,35 +290,6 @@ class PartRender(planning.RenderPlan):
         self.fitting_paces[lid] = pace
         print(f"  L{index:02d}: keeping fitting published pace {pace:g}; rejected adjustment was not published")
         return True
-
-    def _remix_published(self):
-        """A different rejected slowdown can consume each fill pass. Even the last
-        rejection gets one cache-only assembly, provided the entire current
-        publication still matches and fits. Require a new successful backend
-        result; the failed attempt is never success. Returns that result (None
-        when the publication can't stand) and the plan's ids."""
-        args = self.args
-        segments, ids, settings, _ = self.plan(first=False)
-        paces = pacing.published_remix_paces(
-            ids,
-            settings,
-            self.rendered,
-            lengths.fit_rows(args.name, args.overflow),
-            directed={lid for lid, line in zip(ids, self.lines) if "speed" in line},
-        )
-        if paces is None:
-            return None, ids
-        self.fitting_paces.update(paces)
-        for segment, lid in zip(segments, ids):
-            pacing.override_speed(segment, settings[lid], paces[lid])
-        if args.match_level:
-            self.level(segments, ids)
-        print("  fill adjustments exhausted; re-mix the complete fitting publication (no synthesis)")
-        t0 = time.time()
-        done = self.run(self.request(segments, ids, []))
-        pacing.record_published_settings(self.rendered, settings, self.job_id, self.tgt, t0, [], published=True)
-        save_json(self.rendered_path, self.rendered)
-        return done, ids
 
     def _report_overflow(self, stopped):
         """VoiceStudio stops at the first overflow; report them all so one

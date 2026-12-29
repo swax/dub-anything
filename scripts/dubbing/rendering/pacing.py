@@ -30,14 +30,15 @@ def refit_pace(speech, room, speed=1.0):
     return min(round(wanted + 0.005, 2), FILL_SPEED[1])
 
 
+def allowed(speed):
+    """Whether fill, or the director, may ask for a take at this speed."""
+    number = isinstance(speed, (int, float)) and not isinstance(speed, bool)
+    return number and math.isfinite(speed) and FILL_SPEED[0] <= speed <= FILL_SPEED[1]
+
+
 def override_speed(segment, settings, speed):
     """Apply a directed pace instead of fill, preserving natural-rate cache keys."""
-    if (
-        isinstance(speed, bool)
-        or not isinstance(speed, (int, float))
-        or not math.isfinite(speed)
-        or not FILL_SPEED[0] <= speed <= FILL_SPEED[1]
-    ):
+    if not allowed(speed):
         raise ValueError(f"line speed must be finite and between {FILL_SPEED[0]} and {FILL_SPEED[1]}")
     speed = round(speed, 2)
     for spec in (segment, settings):
@@ -53,65 +54,13 @@ def fitting_published_pace(requested, published, row):
     A rejected staged take leaves the old WAV and settings intact. That old
     length cannot tell us how long the rejected adjustment actually was.
     """
-    if not published or {k: v for k, v in requested.items() if k != "speed"} != {
-        k: v for k, v in published.items() if k != "speed"
-    }:
-        return None
-    old, new = published.get("speed", 1.0), requested.get("speed", 1.0)
-    if (
-        any(
-            isinstance(s, bool)
-            or not isinstance(s, (int, float))
-            or not math.isfinite(s)
-            or not FILL_SPEED[0] <= s <= FILL_SPEED[1]
-            for s in (old, new)
-        )
-        or old == new
-    ):
-        return None
+    old, new = (published or {}).get("speed", 1.0), requested.get("speed", 1.0)
+    if not published or {**requested, "speed": None} != {**published, "speed": None}:
+        return None  # only the pace may differ
     speech, room = row.get("speech"), row.get("room")
-    if speech is None or room is None or not all(math.isfinite(x) for x in (speech, room)):
+    if old == new or not allowed(old) or not allowed(new) or speech is None or room is None:
         return None
-    return old if 0 < speech <= room - 0.02 else None
-
-
-def published_remix_paces(ids, settings, rendered, rows, directed=()):
-    """A complete fitting publication usable after automatic fill is exhausted.
-
-    Only pace may differ from the requested settings. A new reference, quality
-    setting or directed pace still needs synthesis, and every take must fit.
-    """
-    by_index = {row["i"]: row for row in rows}
-    paces = {}
-    for index, lid in enumerate(ids):
-        requested, published = settings.get(lid), rendered.get(lid)
-        row = by_index.get(index, {})
-        if (
-            not requested
-            or not published
-            or {k: v for k, v in requested.items() if k != "speed"}
-            != {k: v for k, v in published.items() if k != "speed"}
-        ):
-            return None
-        old, new = published.get("speed", 1.0), requested.get("speed", 1.0)
-        if any(
-            isinstance(s, bool)
-            or not isinstance(s, (int, float))
-            or not math.isfinite(s)
-            or not FILL_SPEED[0] <= s <= FILL_SPEED[1]
-            for s in (old, new)
-        ) or (lid in directed and old != new):
-            return None
-        speech, room = row.get("speech"), row.get("room")
-        if (
-            speech is None
-            or room is None
-            or not all(math.isfinite(x) for x in (speech, room))
-            or not 0 < speech <= room - 0.02
-        ):
-            return None
-        paces[lid] = old
-    return paces or None
+    return old if 0 < speech <= room - 0.02 < math.inf else None
 
 
 def record_published_settings(rendered, settings, job, target, started, regen, *, published):
