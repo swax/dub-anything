@@ -97,10 +97,10 @@ def review(name, levels=False):
         mix = mixes[i]
         if mix:
             row["mix"] = mix["got"]
-            row["mix_differs"] = qa.differs(compare, line["text"], mix["got"])
+            row["mix_differs"] = qa.differs(tgt, line["text"], mix["got"])
             if row["mix_differs"] and "crop" in mix:
                 row["alone"] = mix["crop"]  # its window heard by itself
-                row["mix_differs"] = qa.differs(compare, line["text"], mix["crop"])
+                row["mix_differs"] = qa.differs(tgt, line["text"], mix["crop"])
             # The mix can turn a name into a rude word that the take alone didn't have.
             notes = [n for text in (mix["got"], mix.get("crop", "")) for n in compare(line["text"], text)[0]]
             row["mix_flags"] = sorted({n for n in notes if n.startswith(RUDE_WORD)})

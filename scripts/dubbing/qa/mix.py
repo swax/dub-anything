@@ -114,18 +114,23 @@ def by_line(lines, words):
     return [text.strip() for text in out]
 
 
-def differs(compare, text, heard):
+def differs(tgt, text, heard):
     """Whether a line sounds different in the mix. A window's edges take in a neighbour's
     words, so a line heard whole is fine whatever is around it, and extra words at the ends say nothing."""
-    letters = lambda s: "".join(c for c in s.lower() if c.isalnum())  # noqa: E731
-    if letters(text) and letters(text) in letters(heard):
+    space = LANGUAGES[tgt].JOIN  # where words are spaced they match whole: "can" isn't heard in "can't"
+
+    def letters(s):
+        words = ("".join(c for c in word if c.isalnum()) for word in s.lower().split())
+        return space.join(["", *filter(None, words), ""])
+
+    if letters(text).strip() and letters(text) in letters(heard):
         return False
-    return any(not note.startswith(("leading extra", "trailing extra")) for note in compare(text, heard)[0])
+    notes, _ = LANGUAGES[tgt].compare(text, heard)
+    return any(not note.startswith(("leading extra", "trailing extra")) for note in notes)
 
 
 def review(model, wav, lines, tgt, retry_missing=False):
     """Print what was heard of each line beside it. Returns that as rows, in script order."""
-    compare = LANGUAGES[tgt].compare
     heard, rows = [], []
     for lang in (tgt, None):
         segs, info = model.transcribe(
@@ -147,7 +152,7 @@ def review(model, wav, lines, tgt, retry_missing=False):
                 f"{line['start']:6.2f}-{line['end']:6.2f} {line['voice']:9s} want: {line['text']}\n{'':26s} got:  {got}"
             )
             row = {"start": line["start"], "end": line["end"], "text": line["text"], "got": got}
-            if retry_missing and differs(compare, line["text"], got):
+            if retry_missing and differs(tgt, line["text"], got):
                 row["crop"] = hear_crop(model, audio, line, tgt)
                 print(f"{'':26s} crop: {row['crop']}")
             rows.append(row)

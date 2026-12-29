@@ -67,6 +67,28 @@ class ByLineTests(unittest.TestCase):
         self.assertEqual(mix.by_line(lines((1, 2, "Hello?")), []), [""])
 
 
+class DiffersTests(unittest.TestCase):
+    def test_a_line_heard_whole_among_its_neighbours_words_is_fine(self):
+        for tgt, text, heard in (
+            ("en", "Hello there.", "And then he left. Hello there! What now?"),
+            ("en", "It's ready.", "Yes. It's ready"),
+            ("es", "¿Está listo?", "Bueno, está listo. Vamos"),
+            ("ja", "そうですね", "はい、そうですね。じゃあ"),
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(mix.differs(tgt, text, heard))
+
+    def test_a_word_that_only_starts_or_ends_like_the_line_s_is_another(self):
+        for text, heard in (
+            ("Yes, you can.", "Yes, you can't."),
+            ("I'm six.", "I'm sixty."),
+            ("Three hundred of them.", "Open it."),
+            ("Open it.", ""),
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(mix.differs("en", text, heard))
+
+
 class LoadingTests(unittest.TestCase):
     def test_the_cpu_hears_a_mix_in_int8_like_the_takes(self):
         for on_gpu, compute_type in ((False, "int8"), (True, "default")):

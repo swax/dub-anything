@@ -15,7 +15,6 @@ import subprocess
 import time
 
 from dubbing import core
-from dubbing.languages import LANGUAGES
 from dubbing.jobs import directed_script, fingerprints, job_state, job_tools
 from dubbing.qa import mix as qa
 
@@ -65,9 +64,9 @@ def hear(slug, name):
         job_tools.log(f"mix {name} FAILED (exit {status}): see {log}")
         return False
     rows = core.load_json(core.part_dir(name) / "mix.json")["lines"]
-    compare = LANGUAGES[core.langs(name)[1]].compare
+    tgt = core.langs(name)[1]
     again = [r for r in rows if "crop" in r]
-    lost = sum(qa.differs(compare, r["text"], r["crop"]) for r in again)
+    lost = sum(qa.differs(tgt, r["text"], r["crop"]) for r in again)
     job_tools.log(f"mix {name} ok: {len(rows)} lines, {len(again)} heard again by themselves, {lost} still differ")
     return True
 
