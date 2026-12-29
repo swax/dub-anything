@@ -211,6 +211,12 @@ class SourceWindowNumberTests(unittest.TestCase):
         self.write_source()
         self.assertEqual(self.check()[0], ("voice nearer speaker_b", None))
 
+    def test_without_the_embedding_model_no_window_passes(self):
+        self.draft.embedder = lambda: None
+        with self.assertRaisesRegex(SystemExit, "no WeSpeaker model"):
+            self.check()
+        self.assertFalse((self.work / "refs" / "clean.json").exists())
+
     def test_a_line_whose_speaker_is_sure_skips_only_the_speaker_comparison(self):
         self.audio[: self.sr] = 0.4
         self.write_source()

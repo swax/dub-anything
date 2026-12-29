@@ -231,15 +231,18 @@ def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
         if not kept:
             if whisper_safe.whisper_on_gpu():  # else Whisper and the embeddings both run on the CPU
                 hold_gpu("window check")
+            embed = embeddings.embedder()
+            if embed is None:
+                raise SystemExit("no WeSpeaker model in the cache (see audio.py draft)")
             whisper = whisper_safe.WhisperModel(
                 "Systran/faster-whisper-large-v3", device="auto", compute_type="default"
             )
-            kept.update(whisper=whisper, embed=embeddings.embedder(), voices={})
+            kept.update(whisper=whisper, embed=embed, voices={})
         model, embed = kept["whisper"], kept["embed"]
         voices = voicecast.load_voices()
         who = lambda v: voicecast.character(v, voices)  # noqa: E731
         cast = {}
-        for v in {line["voice"] for line in lines} if embed else ():
+        for v in {line["voice"] for line in lines}:
             sig = (v, voicecast.voice_sig(v, voices))
             if sig not in kept["voices"]:
                 clip = draft.decode_audio(str(voicecast.voice_path(v)), sampling_rate=sr)
@@ -247,9 +250,7 @@ def unclean_windows(work, job_id, lines, ids, dips=False, cast_lines=False):
             cast[v] = kept["voices"][sig]
         # Exclude this part's own lines: a line mustn't vouch for itself.
         cents = (
-            embeddings.cast_centroids(embed, {who(v) for v in cast}, exclude=core.part_name(work))
-            if (cast_lines and embed)
-            else {}
+            embeddings.cast_centroids(embed, {who(v) for v in cast}, exclude=core.part_name(work)) if cast_lines else {}
         )
         review_path = core.bulk_of(work) / "refs" / "source-review.json"
         reviews = core.load_json(review_path, {})
