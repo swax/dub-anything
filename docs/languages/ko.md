@@ -105,10 +105,8 @@ language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/ko.py`
 
 ## As the target
 
-Not built: nothing dubs into Korean yet (`PAIRS`). `ko.py` has what a dub into
-it would need to start from, untested: QA by syllable with spacing aside
-(`compare`, with 않, 못, 없, 아니 and 말 as negations and numbers in digits
-checked), Malgun Gothic for styled subtitles, and track names in Korean.
-VoiceStudio leaves digits as digits in Korean, and Korean reads a number two
+Not built: nothing dubs into Korean yet (`PAIRS`). `ko.py` would need a `compare`
+for its takes: by syllable with spacing aside, 않, 못, 없, 아니 and 말 as negations.
+"안" alone is in too many words (안녕, 미안, 안에). VoiceStudio leaves digits as digits in Korean, and Korean reads a number two
 ways (Sino-Korean 삼, native 셋), so a script would spell numbers in Hangul as
 `ja.md` says for kana.

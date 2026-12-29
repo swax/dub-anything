@@ -1,4 +1,4 @@
-"""French source support: what two transcripts are compared by, QA and subtitles."""
+"""French source support: what two transcripts are compared by, and subtitles."""
 
 import pathlib
 import sys
@@ -50,32 +50,6 @@ class FrenchSourceTests(unittest.TestCase):
         for text in ("Merci.", "Au revoir."):
             with self.subTest(text=text):
                 self.assertTrue(hallucination(text, "fr", recovered=True))
-
-
-class FrenchCompareTests(unittest.TestCase):
-    def test_numbers_match_in_digits_or_words(self):
-        for written, digits in (
-            ("vingt et un", "21"),
-            ("soixante-dix", "70"),
-            ("quatre-vingt-onze", "91"),
-            ("cent cinquante mille", "150 000"),
-            ("deux virgule cinq", "2,5"),
-        ):
-            with self.subTest(digits=digits):
-                self.assertEqual(fr.compare(f"il en a {written} chez lui", f"il en a {digits} chez lui"), ([], 1))
-
-    def test_changed_numbers_and_negations_are_flagged(self):
-        notes, _ = fr.compare("Nous avons soixante chaises ici", "Nous avons seize chaises ici")
-        self.assertTrue(any("number differs" in n for n in notes))
-        self.assertIn("negation differs", fr.compare("Je sais où il est.", "Je sais pas où il est.")[0])
-
-    def test_a_dropped_ne_is_not_a_changed_meaning(self):
-        notes, _ = fr.compare("Je ne sais pas où il est parti.", "Je sais pas où il est parti.")
-        self.assertNotIn("negation differs", notes)
-
-    def test_abbreviated_titles_and_the_elided_pronoun(self):
-        self.assertEqual(fr.words("M. Dupont m'appelle"), ["monsieur", "dupont", "m", "appelle"])
-        self.assertEqual(fr.compare("Madame Petit est là", "Mme Petit est là"), ([], 1))
 
 
 class FrenchSubtitleTests(unittest.TestCase):

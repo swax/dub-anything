@@ -90,6 +90,9 @@ class CantoneseLanguageTests(unittest.TestCase):
             ("負三", "-3"),
             ("一萬二千三百四十五", "12,345"),
             ("一億二千萬", "120000000"),
+            ("两", "2"),
+            ("三点五", "3.5"),
+            ("一万二千", "12,000"),
         ):
             with self.subTest(written=written):
                 notes, ratio = LANGUAGES["yue"].compare(f"有{written}個", f"有{digits}個")

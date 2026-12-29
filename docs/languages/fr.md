@@ -53,8 +53,6 @@ language's notes ([en.md](en.md)). The code is `scripts/dubbing/languages/fr.py`
 
 ## As the target
 
-Not built: nothing dubs into French yet (`PAIRS`). `fr.py` has what a dub into
-it would need to start from, untested on takes: QA word by word with accents
-aside (`compare`, with numbers spelled out in French and "ne" left out of the
-negations, since speech drops it), Arial for styled subtitles, and track names in
-French.
+Not built: nothing dubs into French yet (`PAIRS`). `fr.py` would need a `compare`
+for its takes, word by word as `es.py` has it: accents aside, numbers spelled out
+in French, and "ne" left out of the negations, since speech drops it.

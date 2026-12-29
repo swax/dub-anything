@@ -3,7 +3,7 @@
 import re
 import unicodedata
 
-from .latin import compare_words, two_lines
+from .latin import two_lines
 
 NAME, ISO3, NATIVE = "French", "fra", "Français"
 
@@ -46,7 +46,7 @@ def units(text):
     return re.findall(r"[a-z0-9]+", plain(text))
 
 
-# ---- spoken: the dub (nothing dubs into French yet, so these are untested on takes) ----
+# ---- spoken: the dub (nothing dubs into French yet) ----
 
 VOICES = ("actor",)
 JOIN = " "  # between Whisper's segments of a take
@@ -56,50 +56,6 @@ def speakable(text):
     """A line's text as the voice engine gets it: a number without the space or point
     French groups its thousands with ("150 000"), as en.py drops the comma."""
     return re.sub(r"(?<=\d)[ .\u00a0\u202f](?=\d{3}\b)", "", text)
-
-
-ABBREV = {
-    "mr": "monsieur",
-    "mme": "madame",
-    "mlle": "mademoiselle",
-    "dr": "docteur",
-    "okay": "ok",
-    "vs": "versus",
-}
-# "ne" is left out: speech drops it ("je sais pas") and Whisper writes it back. So is
-# "plus", which also says "more".
-NEGATIONS = {"pas", "jamais", "rien", "personne", "aucun", "aucune", "ni", "non"}
-# Words that say a number, accents aside; "un" and "une" are left out, as articles too.
-NUMBER = re.compile(
-    r"deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|"
-    r"vingts?|trente|quarante|cinquante|soixante|cents?|mille|millions?|milliards?"
-)
-
-
-def words(text, reading="plain"):
-    """Normalized words without accents: numbers spelled out in French (num2words), read
-    "plain" or as "digits", and "M." as "monsieur"."""
-    from num2words import num2words
-
-    t = plain(speakable(text))
-    t = re.sub(r"\bm\.(?=\s)", "monsieur", t)  # not the elided "m'"
-    t = re.sub(r"(\d+)\s*%", r"\1 pour cent", t)
-    t = re.sub(r"(\d)[.,](\d)", r"\1 virgule \2", t)
-    t = re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", t)
-    out = []
-    for w in re.findall(r"[a-z0-9]+", t):
-        if w.isdigit() and reading == "digits":
-            out += [plain(num2words(int(d), lang="fr")) for d in w]
-        elif w.isdigit() and len(w) < 13:
-            out += re.findall(r"[a-z]+", plain(num2words(int(w), lang="fr")))
-        else:
-            out.append(ABBREV.get(w, w))
-    return out
-
-
-def compare(want, got):
-    """Check a take for qa.py lines: word by word, like English (latin.compare_words)."""
-    return compare_words(want, got, words, ("plain", "digits"), NEGATIONS, NUMBER.fullmatch)
 
 
 # ---- written: track names and subtitles ----

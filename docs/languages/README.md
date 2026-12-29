@@ -51,7 +51,7 @@ pykakasi through `kana.py`).
 | `OCR` | The recogniser that reads captions and signs in the language: RapidOCR's `(OCRVersion, LangRec, ModelType)`, `("PPOCRV6", "CH", "SMALL")` for Chinese, Japanese, English and Spanish, `("PPOCRV5", "LATIN", "MOBILE")` for French, `("PPOCRV5", "KOREAN", "MOBILE")` for Korean | `media.py subs`, `media.py signs` |
 | `VOICES` | The render voices a dub into the language can have: `("actor",)`, plus `"american"` for English | `dub_anything.py new`, `dub.py` |
 | `JOIN` | What joins Whisper's segments of a take: `" "`, or `""` for a language written without spaces | `qa.py lines` |
-| `compare(want, got)` | QA's check of a take's transcript against its line: `(notes, similarity)`, one note per problem (`match 0.71`, `negation differs`, `number differs: ...`, `rude word: 'x'` for one the take says and its line doesn't), none when it passes | `qa.py lines` |
+| `compare(want, got)` | Only for a language something is dubbed into (`PAIRS`): QA's check of a take's transcript against its line: `(notes, similarity)`, one note per problem (`match 0.71`, `negation differs`, `number differs: ...`, `rude word: 'x'` for one the take says and its line doesn't), none when it passes | `qa.py lines` |
 | `TITLES` | Track names in the language: `dub` and `subs` per voice, `signs`, `subtitles` (a subtitle job's translation), `transcript` and `original` | `media.py assemble`, `media.py deliver` |
 | `FONT` | A subtitle font that has the language's letters | `ass.py` |
 | `subtitle(text)` | A subtitle cue's text, broken in two when it runs past a line: at the space nearest the middle, or by hand where there are no spaces | `media.py assemble`, `media.py signs`, `reading.py` |
@@ -64,14 +64,14 @@ spaces share: the word units in `audio.py second`, subtitles broken in two at a 
 normalizer (numbers spelled out in its words in each reading that matters,
 abbreviations, contractions), its negations and its number words. `kana.py`
 reads Japanese as hiragana for `ja.py`. Korean has spaces, but recognisers place
-them differently, so `ko.py` compares by syllables, as `ja.py` does by kana.
+them differently, so `ko.py` compares transcripts by syllables, as `ja.py` does by kana.
 Chinese's `zh.py` compares characters with punctuation, spacing and width aside;
 it preserves simplified/traditional variants and homophones for review.
-`hanzi.py` holds what the languages written in Chinese characters share: QA's
-reading of numbers in digits or characters (三點五 as 3.5), for `yue.py` and `zh.py`.
+`hanzi.py` is QA's reading of numbers in digits or Chinese characters (三點五 as
+3.5), for `yue.py`.
 
-A language that is only a source still defines every name: `ko.py`'s `compare`
-has never checked a rendered take, since nothing dubs into Korean yet.
+A language that is only a source (`fr.py`, `ko.py`, `zh.py`) defines every name but
+`compare`; the package won't load a pair whose target lacks it.
 
 An optional `normalize_source(text)` returns `(text, ordered_number_values)` for
 the source-reference check. It must preserve nonnumeric wording; the check
@@ -115,7 +115,7 @@ isn't there.
      (`rapidocr.OCRVersion`, `LangRec` and `ModelType`; PP-OCRv6's small one
      reads Chinese, kana and Latin letters, and PP-OCRv5 has Korean, Latin,
      Cyrillic, Greek, Thai and others).
-   - `compare`: normalize both sides so spelling doesn't count. Write numbers
+   - `compare`, for a language to dub into: normalize both sides so spelling doesn't count. Write numbers
      the way Whisper may hear them, in every reading that matters (English
      reads 1979 in three ways). List the negations and number words, so a
      flipped meaning is still caught in a close match. Then run `qa.py lines` on a

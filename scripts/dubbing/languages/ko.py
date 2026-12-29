@@ -2,8 +2,6 @@
 spaces between words, but spaced loosely (Whisper and other recognisers space
 the same words differently), so it is compared by its syllables, spaces aside."""
 
-import difflib
-import re
 import unicodedata
 
 from .latin import two_lines as subtitle  # noqa: F401  Korean breaks at its spaces
@@ -44,8 +42,7 @@ def units(text):
 
 
 # ---- spoken: the dub ----
-# Korean is only a source so far: nothing dubs into it (PAIRS), so compare() has
-# never been run on rendered Korean takes. It is here because every module has it.
+# Korean is only a source so far: nothing dubs into it (PAIRS).
 
 VOICES = ("actor",)
 JOIN = " "  # between Whisper's segments of a take
@@ -55,39 +52,6 @@ def speakable(text):
     """A line's text as the voice engine gets it: as written (VoiceStudio leaves
     digits as digits in Korean, as in Japanese)."""
     return text
-
-
-MATCH = 0.8  # syllables are finer than words, as kana are
-# Negative forms: 않다/않아, 못, 없다/없어, 아니다/아니야, 말다 (하지 마). "안" alone is
-# left out: it is in too many words (안녕, 미안, 안에).
-NEGATION = re.compile(r"않|못|없|아니|마세요|말아|지 ?마")
-
-
-def compare(want, got):
-    """Check a take for qa.py lines, syllable by syllable, spaces aside: (notes,
-    similarity). Notes: leading junk, the syllable-level match, a changed count
-    of negative forms, a number in digits heard as another, and English heard in
-    a take whose text has none."""
-    want_s, got_s = units(want), units(got)
-    notes = []
-    head = want_s[:3]
-    k = got_s.find(head) if len(head) == 3 else -1
-    if 1 < k <= 8:
-        notes.append(f"leading extra: '{got_s[:k]}'")
-    ratio = difflib.SequenceMatcher(None, want_s, got_s).ratio()
-    if not got_s:
-        notes.append("silent or unintelligible")
-    elif ratio < MATCH:
-        notes.append(f"match {ratio:.2f}")
-    if got_s and len(NEGATION.findall(want)) != len(NEGATION.findall(got)):
-        notes.append("negation differs")
-    digits = lambda s: re.findall(r"\d+", s.replace(",", ""))  # noqa: E731
-    if got_s and digits(want) and digits(want) != digits(got):
-        notes.append(f"number differs: {digits(want)} -> {digits(got)}")
-    latin = re.findall(r"[A-Za-z]+", got)
-    if sum(map(len, latin)) >= 3 and not re.search(r"[A-Za-z]{3}", want):
-        notes.append(f"English in the take: '{' '.join(latin)}'")
-    return notes, ratio
 
 
 # ---- written: track names and subtitles ----

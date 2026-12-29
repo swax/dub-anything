@@ -8,11 +8,11 @@ latin.py) have longer names, so they aren't taken for languages.
   PAIRS[("en", "es")]["line_ref"]      what was measured for a pair
   pair_of(segments)                    a part's pair, from its segments.json
 
-Every module defines the names in REQUIRED; docs/languages/README.md says what
-each is for and how to add a language. A module imports only the standard
-library at its top, so every tool's environment can load it (audio.py second and
-media.py signs run in their own); anything more (num2words, pykakasi) is imported
-where it's used.
+Every module defines the names in REQUIRED, and compare if something is dubbed
+into its language; docs/languages/README.md says what each is for and how to add
+a language. A module imports only the standard library at its top, so every
+tool's environment can load it (audio.py second and media.py signs run in their
+own); anything more (num2words, pykakasi) is imported where it's used.
 """
 
 import importlib
@@ -30,7 +30,6 @@ REQUIRED = (
     "OCR",  # read in the picture: media.py subs, media.py signs
     "VOICES",
     "JOIN",
-    "compare",
     "speakable",  # spoken by the dub: dub.py, qa.py lines
     "TITLES",
     "FONT",
@@ -84,6 +83,8 @@ PAIRS = {
 for _pair in PAIRS:
     if not all(code in LANGUAGES for code in _pair):
         raise ImportError(f"PAIRS has {_pair}, but not every language in it has a module")
+    if not hasattr(LANGUAGES[_pair[1]], "compare"):  # the check of its takes: qa.py lines
+        raise ImportError(f"languages/{_pair[1]}.py lacks compare, which a dub into it needs")
 
 # Languages a clip may also speak, left in the original and captioned (audio.py draft tags
 # them), that have no module: their English name and ISO 639-2 code.

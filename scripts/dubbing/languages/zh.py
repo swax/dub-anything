@@ -3,11 +3,7 @@ Compare transcripts by characters: recognisers don't agree on word spacing.
 Simplified and traditional spellings are kept as written, not transliterated.
 """
 
-import difflib
-import re
 import unicodedata
-
-from .hanzi import normalize_numbers
 
 NAME, ISO3, NATIVE = "Chinese", "zho", "中文"
 
@@ -51,37 +47,10 @@ def units(text):
 
 VOICES = ("actor",)
 JOIN = ""
-MATCH = 0.8
-NEGATION = re.compile(r"不|没|沒|无|無|未|别|別")
 
 
 def speakable(text):
     return text
-
-
-def compare(want, got):
-    """Untested for Chinese synthesis: character match, negation and number checks,
-    numbers written in digits or characters alike. English takes in zh -> en use
-    en.compare, not this function.
-    """
-    want_normal, want_numbers = normalize_numbers(want)
-    got_normal, got_numbers = normalize_numbers(got)
-    want_s, got_s = units(want_normal), units(got_normal)
-    notes = []
-    head = want_s[:3]
-    k = got_s.find(head) if len(head) == 3 else -1
-    if 1 < k <= 8:
-        notes.append(f"leading extra: '{got_s[:k]}'")
-    ratio = difflib.SequenceMatcher(None, want_s, got_s).ratio()
-    if not got_s:
-        notes.append("silent or unintelligible")
-    elif ratio < MATCH:
-        notes.append(f"match {ratio:.2f}")
-    if got_s and len(NEGATION.findall(want_normal)) != len(NEGATION.findall(got_normal)):
-        notes.append("negation differs")
-    if got_s and want_numbers != got_numbers:
-        notes.append(f"number differs: {want_numbers} -> {got_numbers}")
-    return notes, ratio
 
 
 # ---- written: track names and subtitles ----

@@ -1,4 +1,4 @@
-"""What the languages written in Chinese characters share (yue.py, zh.py)."""
+"""How numbers are written in Chinese characters (yue.py)."""
 
 import re
 import unicodedata
