@@ -6,7 +6,6 @@ Part of [directing a dub](README.md): read its file formats and workflow overvie
 
 Use [voice modes](voice-modes.md) to choose an engine and accent.
 Set up [per-line references](references.md) before generating dialogue.
-The [short-take experiment](shorttakes.md) is optional.
 
 For a new recurring speaker, [audition the fallback](references.md#audition-the-fallback)
 before the first production render. For missing nonverbal sounds, see

@@ -14,7 +14,7 @@ The [agent instructions](../AGENTS.md) cover what to verify and when to involve 
 | Choose a voice and mix | [Render](directing/render.md) · [Voice modes](directing/voice-modes.md) · [References and auditions](directing/references.md) · [Ambience](directing/ambience.md) |
 | Review and finish | [QA and previews](directing/qa.md) · [Packaging and storage](directing/package.md) · [Troubleshooting](directing/troubleshooting.md) |
 | Look up a command or file | [Commands](reference/commands.md) · [Job layout](reference/job-layout.md) · [Script format](reference/script-format.md) · [Voice format](reference/voice-format.md) |
-| Understand a decision | [Research findings](research/README.md) · [Short-take experiments](directing/shorttakes.md) · [QA pilot](plans/qa-triage-pilot.md) |
+| Understand a decision | [Research findings](research/README.md) |
 | Work on the code | [Package map and tests](../scripts/README.md) · [Add a language](languages/README.md#adding-a-language) · [Roadmap](roadmap.md) |
 
 ## How it works

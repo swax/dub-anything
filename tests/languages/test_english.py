@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
-from dubbing.languages import en
+from dubbing.languages import LANGUAGES, en
 
 
 class BeveragePronunciationTests(unittest.TestCase):
@@ -60,6 +60,40 @@ class EnglishHearings(unittest.TestCase):
         want = "Please sit down, all of you, and we'll begin in just a minute."
         self.assertEqual(en.compare(want, want.replace("sit", "shit"))[0], ["rude word: 'shit'"])
         self.assertEqual(en.compare("Oh, shit! Run!", "Oh shit, run!")[0], [])
+
+    def test_a_wrong_hearing_is_flagged_by_what_went_wrong(self):
+        for want, got, reason in [
+            ("The box is ready.", "", "silent or unintelligible"),
+            ("The small green box is ready.", "The box is ready.", "match"),
+            ("The box is ready.", "Good morning. The box is ready.", "leading extra"),
+            ("The box is ready.", "The box is ready. Oh.", "trailing extra"),
+            ("We need twenty boxes.", "We need thirty boxes.", "number differs"),
+            ("I can open it.", "I can't open it.", "negation differs"),
+        ]:
+            with self.subTest(reason=reason):
+                notes = en.compare(want, got)[0]
+                self.assertTrue(any(reason in note for note in notes), notes)
+
+    def test_a_word_after_the_whole_line_shows_even_in_a_close_match(self):
+        for lang, want, got, extra in [
+            ("en", "Is it here?", "Is it here? Uh.", "uh"),
+            ("en", "It's ready.", "It is ready. Ready.", "ready"),
+            ("es", "¿Está todo listo?", "Está todo listo. Ay.", "ay"),
+        ]:
+            with self.subTest(got=got):
+                notes, ratio = LANGUAGES[lang].compare(want, got)
+                self.assertGreater(ratio, 0.85)
+                self.assertIn(f"trailing extra: '{extra}'", notes)
+
+    def test_another_spelling_or_a_repeated_word_is_no_extra(self):
+        for want, got in [
+            ("Ready? I am ready.", "Ready, I'm ready!"),
+            ("I was here in 1984.", "I was here in nineteen eighty four."),
+            ("This was written in 1979.", "This was written in nineteen seventy nine."),
+            ("A raincoat.", "A rain coat."),
+        ]:
+            with self.subTest(got=got):
+                self.assertEqual(en.compare(want, got)[0], [])
 
     def test_another_number_or_a_missing_one_still_shows(self):
         for want, got in [

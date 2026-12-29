@@ -20,11 +20,10 @@ FILL_SPEED = (0.8, 1.25)  # OmniVoice speeds allowed when re-timing a take (judg
 
 
 SOURCE_VAD = {"threshold": 0.5, "min_silence_duration_ms": 120, "speech_pad_ms": 30}
-TAKE_VAD = {**SOURCE_VAD, "speech_pad_ms": 0}
 
 
 def speech_spans(wav, options):
-    """CPU Silero speech spans in seconds. QA binds cached detections to these options."""
+    """CPU Silero speech spans in seconds."""
     from faster_whisper.audio import decode_audio
     from faster_whisper.vad import VadOptions, get_speech_timestamps
 

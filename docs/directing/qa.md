@@ -23,24 +23,10 @@ whether the speaker, translation or performance is right.
 
 ### Review speech
 
-For the optional observation-only triage workflow, see the
-[QA pilot](../plans/qa-triage-pilot.md). Keep raw hearings, machine flags and
-director decisions separate. A second recognizer agreeing with the first is
-evidence, not proof; disputed numbers, negation, missing words and turn boundaries
-still need review. A review decision belongs to the current audio, wording,
-voice and occurrence window, and must be revisited when those inputs change.
-
-Set `DUB_QA_OBSERVATIONS` to an ignored study directory before the normal runner
-starts, or give `qa.py lines --observations DIR`. This archives the first checked
-audio and contextual mix before ordinary repair or restoration, along with
-settings, raw readings, comparisons and control actions. It leaves the normal
-repair policy in charge. After primary QA finishes, freeze the declared sample
-with `scripts/qa.py triage enroll DIR --freeze`; use `--allow-incomplete` only
-at the final freeze when a stratum is genuinely sparse. Then run
-`scripts/qa.py triage hear DIR --reader sensevoice` in the environment for `audio.py second`
-and `scripts/qa.py triage report DIR` with VoiceStudio's Python. Secondary
-hearings are unprompted, bounded and cached. The report is a review queue: it
-cannot queue synthesis, restore takes, mark readiness or approve delivery.
+A second recognizer agreeing with the first is evidence, not proof; disputed
+numbers, negation, missing words and turn boundaries still need review. A review
+decision belongs to the current audio, wording, voice and window, and must be
+revisited when those change.
 
 The normal runner records exact current-take hashes after QA. A re-mix can
 regenerate audio while fitting, so it is final only when those checked hashes

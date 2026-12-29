@@ -16,7 +16,6 @@ sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from dubbing import PACKAGE, SCRIPTS, cli, core
 from dubbing.jobs import job_tools
-from dubbing.qa import trials
 from dubbing.runtime import backend, gpulock
 
 
@@ -138,21 +137,3 @@ class PackageLayoutTests(unittest.TestCase):
         self.assertEqual(job_tools.SECOND[-3:], ["python", "scripts/audio.py", "second"])
         self.assertEqual(job_tools.SUBS[-3:], ["python", "scripts/media.py", "subs"])
         self.assertEqual(job_tools.SIGNS[-3:], ["python", "scripts/media.py", "signs"])
-
-    def test_trial_fingerprint_tracks_split_implementation_files(self):
-        baseline = trials.implementation_hash()
-        original_hash = trials.sha
-        for relative in (
-            "cli.py",
-            "rendering/planning.py",
-            "rendering/renderer.py",
-            "qa/scoring.py",
-            "qa/trial_store.py",
-            "qa/shorttakes.py",
-        ):
-            path = SCRIPTS / "dubbing" / relative
-            with (
-                self.subTest(relative=relative),
-                patch.object(trials, "sha", side_effect=lambda p: "changed" if p == path else original_hash(p)),
-            ):
-                self.assertNotEqual(trials.implementation_hash(), baseline)

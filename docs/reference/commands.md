@@ -124,6 +124,4 @@ the rules for publishing `<title> (dubbed).mkv` in the library.
 
 | Command | Purpose |
 |---|---|
-| `scripts/qa.py shorttakes <name> --lines 1,3 [--candidates 3]` | Opt-in actor/OmniVoice candidates on an unready, fully rendered part; retain audio/settings/evidence, measure actual timing and transcription, install only with explicit `--apply` |
-| `scripts/qa.py triage enroll\|hear\|report` | [Observe QA decisions](../plans/qa-triage-pilot.md) on a frozen sample without changing production takes. |
 | `eval/timing.py`, `eval/score.py` | Compare renders of the same part (A/B variants): timing against the actor; delivery, likeness, quality and accent. See [research](../research/README.md) |

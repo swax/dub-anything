@@ -18,7 +18,7 @@ The [command reference](../docs/reference/commands.md) lists the arguments in wo
 | [audio.py](audio.py) | Separate audio, draft dialogue, inspect timing and convert voices. |
 | [cast.py](cast.py) | Cluster speakers, manage references and audition fallbacks. |
 | [media.py](media.py) | Split video, inspect frames, read subtitles and signs, preview and deliver. |
-| [qa.py](qa.py) | Check scripts, review takes and mixes, and run trials. |
+| [qa.py](qa.py) | Check scripts and review takes and mixes. |
 | [cloud.py](cloud.py) | Compare offers, rent a box, transfer files and archive jobs. |
 | [setup.py](setup.py) and [backend.py](backend.py) | Install VoiceStudio, manage the backend and inspect GPU settings. |
 
@@ -37,7 +37,7 @@ without its extension. For example, the former `draft` tool is now
 | `review_clip` | `media.py clip` |
 | `lineqa`, `qa` | `qa.py lines`, `qa.py transcribe` |
 | `mix_review`, `mix_watch` | `qa.py mix`, `qa.py watch` |
-| `take_starts`, `qa_triage` | `qa.py starts`, `qa.py triage` |
+| `take_starts` | `qa.py starts` |
 | `gpu` | `backend.py gpu` |
 
 ## Where to make changes
@@ -69,7 +69,7 @@ their consumers, such as the [player template](dubbing/media/preview.html).
 | [Audio](dubbing/audio/) | [Drafts](dubbing/audio/draft.py), [window edges](dubbing/audio/edges.py), [second opinions](dubbing/audio/second.py), [ambience](dubbing/audio/ambience.py) and [Whisper compatibility](dubbing/audio/whisper_safe.py) |
 | [Casting](dubbing/casting/) | [Speaker embeddings](dubbing/casting/embeddings.py), [voice identities and take IDs](dubbing/casting/voicecast.py), [references](dubbing/casting/references.py) and [registers](dubbing/casting/register.py) |
 | [Rendering](dubbing/rendering/) | [Part preparation](dubbing/rendering/part_setup.py), [voice profiles](dubbing/rendering/voice_profiles.py), [pace](dubbing/rendering/pacing.py) and [generation receipts](dubbing/rendering/generation.py) |
-| [QA](dubbing/qa/) | [Line checks](dubbing/qa/lineqa.py), [mix review](dubbing/qa/mix_review.py), [hearings](dubbing/qa/hearings.py), [timing](dubbing/qa/take_timing.py), [observations](dubbing/qa/observations.py), [decisions](dubbing/qa/decisions.py) and [short-take trials](dubbing/qa/trials.py) |
+| [QA](dubbing/qa/) | [Line checks](dubbing/qa/lineqa.py), [mix review](dubbing/qa/mix_review.py), [hearings](dubbing/qa/hearings.py) and [finished films](dubbing/qa/film.py) |
 | [Media](dubbing/media/) | [Cut planning](dubbing/media/split_points.py), [encoder selection](dubbing/media/video_encoding.py), [assembly](dubbing/media/assemble.py), [previews](dubbing/media/preview.py), [clips](dubbing/media/review_clip.py) and [packaging](dubbing/media/deliver.py) |
 | [Languages](dubbing/languages/) and [subtitles](dubbing/subtitles/) | [Language pairs](dubbing/languages/__init__.py), [reading speed](dubbing/subtitles/reading.py), [styled text](dubbing/subtitles/ass.py), [captions](dubbing/subtitles/captions.py), [signs](dubbing/subtitles/signs.py) and [sign tracking](dubbing/subtitles/sign_tracking.py) |
 | [Runtime](dubbing/runtime/) | [Backend](dubbing/runtime/backend.py), [hardware selection](dubbing/runtime/gpu.py) and [GPU queue](dubbing/runtime/gpulock.py) |

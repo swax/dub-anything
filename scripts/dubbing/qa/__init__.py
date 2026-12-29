@@ -1,1 +1,1 @@
-"""Take timing, mix and line checks, controlled trials and review evidence."""
+"""Checks of scripts, takes, mixes and films."""

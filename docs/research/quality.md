@@ -59,10 +59,10 @@ other hand, is a real flip worth rewording.
 <a id="finding-23"></a>
 ## 23. Short-line candidates
 
-**Seeded short-line candidates can improve QA scores; keep them optional.** A
-prospective actor-voice trial compared the normal full render and its
-conditional fresh take against the same natural baseline plus fixed seeded
-alternatives. Wording, voice, references and render rules stayed fixed
+**Seeded short-line candidates can improve QA scores, but a listener did not
+prefer them.** A prospective actor-voice trial compared the normal full render
+and its conditional fresh take against the same natural baseline plus fixed
+seeded alternatives. Wording, voice, references and render rules stayed fixed
 within each comparison. Actual speech timing, protected onsets, audible
 tails and cached transcription determined eligibility; endpoint gains alone
 could not excuse garbled words or an unsafe handoff.
@@ -76,11 +76,8 @@ cost. Keep failed native requests in the trial rather than replacing them
 with extra attempts.
 
 Generating alternatives for every selected line required substantially more
-generation work than the control's conditional fresh takes. `qa.py shorttakes`
-therefore remains an explicit optional workflow; the normal runner does not
-call it. It preserves immutable candidates and matching settings, reuses
-hearing caches, and supports separate measurement and application. Current
-production audio must still pass ordinary QA after later fill or remix.
+generation work than the control's conditional fresh takes. The normal runner
+never called the trial command, which has since been removed.
 
 Cost records distinguish action wall time from queue wait, held GPU
 reservations, backend task time and recognizer work. These layers overlap;
@@ -96,30 +93,27 @@ correctness are different judgments. Acting, clarity and voice likeness were
 not rated separately, and the limited listener sample cannot establish a
 general ranking.
 
-Retain the usual pipeline. The next experiment is evidence-based QA triage:
-record why a line is flagged, compare unprompted isolated and contextual
-readings, and retain uncertainty when the evidence conflicts. Sample passing
-lines too, so fewer flags cannot conceal missed defects. The
-[QA pilot plan](../plans/qa-triage-pilot.md) keeps the new checks observational
-while measuring their decisions, costs and private listening outcomes.
+Retain the usual pipeline. The next experiment was evidence-based QA triage
+([finding 24](#finding-24)): record why a line is flagged, compare unprompted
+isolated and contextual readings, and retain uncertainty when the evidence
+conflicts. It sampled passing lines too, so fewer flags could not conceal
+missed defects.
 
 <a id="finding-24"></a>
 ## 24. Observing QA decisions
 
-**Observe QA before changing its repair policy.** `qa.py triage` now archives
-immutable first-check audio, contextual mixes, settings, raw hearings and
-ordinary repair actions through optional `qa.py lines` capture. Its frozen
-sample includes both flagged and passing lines. Bounded, unprompted isolated
-and contextual readings produce a director review queue; they cannot queue
-synthesis, restore audio or approve delivery. Physical defects and possible
-meaning changes remain visible even when another recognizer passes. A
-reviewed passing control records only that the bounded checks found no
-defect, not that its acting or likeness is approved. A prospective frozen
-sample has received bounded reviews, including passing controls; a cached
-resume reused all hearings without new inference or production changes.
-Unresolved words and timing stay visible, and listener outcomes remain
-pending. The default repair policy is unchanged. Retry logs are retained
-rather than overwritten.
+**Observe QA before changing its repair policy.** An optional capture in
+`qa.py lines` archived first-check audio, contextual mixes, settings, raw
+hearings and ordinary repair actions, and a second tool drew a frozen sample of
+flagged and passing lines from it. Bounded, unprompted isolated and contextual
+readings produced a director review queue; they could not queue synthesis,
+restore audio or approve delivery. Physical defects and possible meaning changes
+stayed visible even when another recognizer passed. A reviewed passing control
+recorded only that the bounded checks found no defect, not that its acting or
+likeness was approved. A prospective frozen sample received bounded reviews,
+including passing controls. Unresolved words and timing stayed visible, and
+listener outcomes were still pending when the experiment ended. The repair
+policy stayed as it was, and the capture and the tool have since been removed.
 
 <a id="finding-28"></a>
 ## 28. Sharing separated stems

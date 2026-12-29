@@ -4,24 +4,7 @@ Remaining work, in priority order. Current capabilities are in the
 [README](../README.md); findings and completed experiments are in
 [research notes](research/README.md).
 
-## QA triage evaluation
-
-- [x] Collect structured evidence for speech defects, recognition disagreements
-  and timing problems, with bounded contextual second checks in observation
-  mode and the normal repair policy as control.
-- [x] Review a prospective sample of flagged and passing lines for missed
-  defects as well as unnecessary alarms. Preserve checks for meaning changes
-  and speaker boundaries.
-- [ ] Measure repair work and private listening outcomes before changing the
-  default. Preserve acceptable performances rather than chasing endpoint scores.
-
-Implementation and evaluation: [QA pilot plan](plans/qa-triage-pilot.md).
-The optional observer, frozen sample and bounded secondary-reader review have
-been exercised prospectively, including a cached resume without production
-changes. Unresolved words and marginal timing remain review items. Private
-listening outcomes are pending; the default repair policy remains unchanged.
-
-## After that
+## Next
 
 - **More usable per-line references:** transcripts for long voice clips, where
   fallback references cause audible problems, and a listening comparison of the
@@ -35,11 +18,11 @@ listening outcomes are pending; the default repair policy remains unchanged.
   likeness.
 - **Listener-reported mix issues:** fix line edges and scene acoustics as heard.
 
-## Parked
+## Ended
 
-Short-line candidates are implemented and remain optional. The listening trial
-did not establish a benefit worth broader use. Revisit only for specific failures
-that normal QA and rewording cannot resolve; see [research finding 23](research/quality.md#finding-23).
+The short-line candidate and QA triage experiments
+([findings 23 and 24](research/quality.md#finding-23)) ended without listening
+results that justified more. Their code was removed and can be recovered from git.
 
 ## Later
 
