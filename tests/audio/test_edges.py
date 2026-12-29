@@ -82,6 +82,16 @@ class OriginalSpeechEdgesTests(unittest.TestCase):
         self.assertEqual(with_reply["lines"][0]["end"], 1.5)
         self.assertEqual(with_reply["lines"][1]["start"], 1.5)
 
+    def test_lines_spoken_at_once_keep_their_overlap(self):
+        audio = np.zeros(6 * edges.SR, dtype=np.float32)
+        audio[int(0.5 * edges.SR) : int(5.5 * edges.SR)] = 0.1
+        audio[int(3.38 * edges.SR) : int(3.44 * edges.SR)] = 0
+        lines = [
+            {"start": 0.5, "end": 3.5, "text": "Over here!"},
+            {"start": 2.5, "end": 5.5, "text": "No, this way!"},
+        ]
+        self.assertEqual(self.apply(audio, [dict(line) for line in lines])["lines"], lines)
+
     def test_shared_boundary_in_quiet_tail_does_not_chase_deeper_noise(self):
         audio = np.zeros(3 * edges.SR, dtype=np.float32)
         audio[int(0.5 * edges.SR) : int(1.4 * edges.SR)] = 0.1

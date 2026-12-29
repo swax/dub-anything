@@ -214,7 +214,7 @@ def analyse(name, apply=False, min_shift=0.015):
         elif onset is None and (later := later_start(db, line["start"], line["end"], level)):
             moved.append((i, line["start"], later, line["text"], None, False))
         nxt = lines[i + 1]["start"] if i + 1 < len(lines) else line["end"] + 1
-        if nxt - line["end"] <= 0.05:
+        if abs(nxt - line["end"]) <= 0.05:
             dip = end_dip(db, line["start"], line["end"])
             if (
                 dip is not None
