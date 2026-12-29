@@ -4,6 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "scripts"))
 from dubbing.qa import mix
@@ -64,6 +65,26 @@ class ByLineTests(unittest.TestCase):
     def test_nothing_said_or_nothing_heard(self):
         self.assertEqual(mix.by_line([], words((1, "Hello?"))), [])
         self.assertEqual(mix.by_line(lines((1, 2, "Hello?")), []), [""])
+
+
+class LoadingTests(unittest.TestCase):
+    def test_the_cpu_hears_a_mix_in_int8_like_the_takes(self):
+        for on_gpu, compute_type in ((False, "int8"), (True, "default")):
+            with (
+                self.subTest(on_gpu=on_gpu),
+                patch.object(sys, "argv", ["qa.py transcribe", "sample-01"]),
+                patch.object(sys, "stdout"),
+                patch.object(mix, "langs", return_value=("ja", "en")),
+                patch.object(mix, "mix_file", return_value=Path("mix.mp4")),
+                patch.object(mix, "load_json", return_value={"lines": []}),
+                patch.object(mix, "subprocess"),
+                patch.object(mix, "review"),
+                patch("dubbing.audio.whisper_safe.whisper_on_gpu", return_value=on_gpu),
+                patch("dubbing.audio.whisper_safe.hold_gpu_for_whisper"),
+                patch("dubbing.audio.whisper_safe.WhisperModel") as model,
+            ):
+                mix.main()
+                self.assertEqual(model.call_args.kwargs["compute_type"], compute_type)
 
 
 if __name__ == "__main__":

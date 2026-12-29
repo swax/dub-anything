@@ -279,7 +279,7 @@ class EarTests(unittest.TestCase):
     """Whisper on the CPU (an AMD GPU, a Mac) hears in int8; on the GPU as before."""
 
     def ear(self, on_gpu):
-        with patch.object(lineqa, "whisper_on_gpu", return_value=on_gpu):
+        with patch("dubbing.audio.whisper_safe.whisper_on_gpu", return_value=on_gpu):
             return lineqa.Ear()
 
     def test_cpu_hears_in_int8_and_gpu_as_before(self):

@@ -24,6 +24,13 @@ def whisper_on_gpu():
     return ctranslate2.get_cuda_device_count() > 0
 
 
+def qa_compute_type():
+    """How QA loads Whisper: on the CPU (an AMD GPU, a Mac) in int8. CTranslate2 would turn
+    large-v3's float16 into float32 there, which heard a part's takes 1.4-1.6x as slowly,
+    flagging the same."""
+    return "default" if whisper_on_gpu() else "int8"
+
+
 def hold_gpu_for_whisper():
     """Wait for the GPU lock (gpulock.py) when Whisper will run on the GPU; on the
     CPU a re-listen needn't queue behind renders and preps."""

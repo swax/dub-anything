@@ -63,7 +63,7 @@ from dubbing.qa import take_pitch
 from dubbing.rendering import lengths
 
 whisper_setup()
-from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper, whisper_on_gpu  # noqa: E402
+from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper, qa_compute_type  # noqa: E402
 
 
 def rank(take):
@@ -79,15 +79,13 @@ def comparable_settings(settings):
 
 
 class Ear:
-    """Whisper, loaded (and the GPU waited for) only when a take hasn't been heard before.
-    On the CPU (an AMD GPU, a Mac) in int8: CTranslate2 would turn large-v3's float16
-    into float32 there, which heard a part's takes 1.4-1.6x as slowly, flagging the same."""
+    """Whisper, loaded (and the GPU waited for) only when a take hasn't been heard before."""
 
     MODEL = "Systran/faster-whisper-large-v3"
 
     def __init__(self):
         self.model = None
-        self.compute_type = "default" if whisper_on_gpu() else "int8"
+        self.compute_type = qa_compute_type()
         # heard.json keys a hearing by this: one in int8 isn't reused for float32's, or back.
         self.tag = self.MODEL.rsplit("-", 1)[-1] + ("" if self.compute_type == "default" else f"-{self.compute_type}")
         self.load_s = self.hear_s = 0.0  # waiting for the GPU and loading; listening

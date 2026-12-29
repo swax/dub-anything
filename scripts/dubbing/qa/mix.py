@@ -165,7 +165,7 @@ def main():
     if args.save and args.tag:
         ap.error("--save keeps the hearings of the part's own mix, not of a tagged one")
     whisper_setup()
-    from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper
+    from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper, qa_compute_type
 
     name = args.name
     tag = f".{args.tag}" if args.tag else ""
@@ -179,7 +179,7 @@ def main():
             ["ffmpeg", "-v", "error", "-y", "-i", str(mp4), "-ac", "1", "-ar", "16000", str(wav)], check=True
         )
         hold_gpu_for_whisper()
-        model = WhisperModel("Systran/faster-whisper-large-v3", device="auto", compute_type="default")
+        model = WhisperModel("Systran/faster-whisper-large-v3", device="auto", compute_type=qa_compute_type())
         rows = review(model, wav, script["lines"], tgt, args.retry_missing)
     if args.save:
         if file_sha256(mp4) != sha:
