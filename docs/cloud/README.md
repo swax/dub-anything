@@ -27,7 +27,7 @@ samples, setup files and model caches as applicable.
 ## Rental workflow
 
 1. Confirm access, consent, costs and [ownership](#label-every-box) below.
-2. [Choose a verified host and provision the box](provisioning.md). Start its watchdog at rental.
+2. [Choose a verified host and rent the box](provisioning.md).
 3. [Run the job](operations.md). Keep the script and cast backed up as you go.
 4. [Verify and bring the delivery home](operations.md#deliver-and-tear-down).
    Destroy only this job's labelled instance and confirm it is gone.
@@ -49,27 +49,24 @@ If SSH drops, the GPU becomes unavailable or a job needs to move, use
   fingerprint the backend reports (`/models/licenses/acceptance/<repo>`); keep
   the one the user last accepted in `work/NOTES.md`. When they explicitly
   authorize reuse on future rentals, save the exact `repo=v2:<64 hex digits>`
-  in `work/cloud/model-terms.txt`, one acceptance per line. Copy that file
-  beside the uploaded setup script on each new box. Setup reads it automatically
-  and compares each fingerprint with the backend's. An absent file leaves
-  one-rental acceptance available through `--accept-terms`. If the terms
-  change, show the new terms to the user first. A user can also set a standing
+  in `work/cloud/model-terms.txt`, one acceptance per line. `rent --setup` sends
+  that private file, and setup compares each fingerprint with the backend's. Without
+  it, `--accept-terms` accepts for one rental. If the terms change, show the
+  new terms to the user first. A user can also set a standing
   limit ("any box up to this hourly price, without asking"): note it in
   `work/NOTES.md`, rent within it, and tell them which box you picked, its
   price and the expected total. The same goes for replacing a box that proved
   bad.
-- For pyannote, use the [installed model cache](provisioning.md#set-up-the-box)
-  when available. If a download is needed, use an account that accepted the
-  licenses (`hf auth login`). Get permission before transferring a token and
-  follow the [gated download instructions](provisioning.md#access-to-gated-downloads).
+- For pyannote, [an installed model cache or a login](provisioning.md#access-to-gated-downloads)
+  of an account that accepted the licenses. Get permission before transferring a token.
 
 ## Label every box
 
 The account may be shared with agents working on other projects, and
 `vastai show instances` lists every box on it. The label says whose each is:
 
-- **Label at rental:** `--label dub-anything/<slug>`, with the job's slug. For a
-  box rented without one: `vastai label instance <id> dub-anything/<slug>`.
+- **Label at rental:** `rent` does. For a box rented without one: `vastai label
+  instance <id> dub-anything/<slug>`.
 - **Act only on your own label.** `scripts/cloud.py box <slug>` finds yours, with its
   state, SSH address and cost so far. Never stop, reboot, relabel or destroy a box
   with another label or none (`--label ''` lists those). If one looks

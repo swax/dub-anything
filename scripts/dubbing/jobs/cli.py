@@ -1,93 +1,46 @@
 """Run a dub from source video to the delivered file: the machine work, around the director's.
 
-Usage:
-  scripts/dub_anything.py new <video> [--source ja --target en] [--voices actor|american|both|none] [--director-model MODEL] [--slug NAME] [--voices-from SLUG ...] [--minutes 3] [--whole A-B ...] [--captions|--subtitles|--auto-text] [--signs]
-  scripts/dub_anything.py run <slug> [--watch]       do every step that can run now (see below)
-  scripts/dub_anything.py status <slug>              where each part stands, and what blocks it
-  scripts/dub_anything.py verify <slug>              audit QA, timing and exported audio before assembly
-  scripts/dub_anything.py ready <slug> <NN> [...]    mark parts' scripts as directed (same as "ready": true)
-  scripts/dub_anything.py report <slug>              write and print the report (work/jobs/<slug>/report.md)
-  scripts/dub_anything.py hold <slug> [--reason TEXT | --release]
-                                                     hold delivery for the director's final audits, or release it
-  scripts/dub_anything.py cleanup <slug> [--delete]  what the job keeps and what it can delete; --delete deletes it
+Usage: scripts/dub_anything.py new|run|status|ready|hold|verify|report|cleanup
+(docs/reference/commands.md)
 
-Everything a job makes is in work/jobs/<slug>/ (see core.py, "where a job's work lives"):
-what is worth keeping at its top, what it can make again in its bulk/.
+A job (work/jobs/<slug>/job.json) is one source video, a language pair and the voices to
+dub it in. core.py says where its files are ("where a job's work lives"). With --voices
+none it subtitles the video instead: any two languages with a module, no VoiceStudio
+backend, nothing to render, and a part is done when its script is ready.
 
-A job (work/jobs/<slug>/job.json) is one source video, the language pair (Japanese
--> English unless --source/--target say otherwise; the American voice is English
-only) and the voices to dub it in ("both" plays the actor's voice by default),
-optionally casting from earlier jobs' voices too (--voices-from). The source is
-copied into bulk/media/source/ for packaging and hard-linked as bulk/media/<slug>.<ext>
-for splitting. For new dub jobs, publication replaces the library source with
-"<title> (dubbed).mkv" after checking both files by SHA-256. Trailing remaster
-and format labels are omitted. With --voices none the job subtitles the video instead of
-dubbing it: any two languages with a module (languages/), no VoiceStudio
-backend, nothing to render. Its parts are prepped from their audio alone
-(dub.py prep --subtitles-only), separated and drafted the same way; a part is
-done when its script is ready, and delivery puts the subtitles into the source,
-renamed "<name> (subtitled).mkv", with an .srt beside it (media.py deliver).
+run does every step that can run now and skips completed work. It splits the source and
+prepares the first part alone, so the director can start on it, then the rest in batches
+of PREP_CHUNK in film order: dub.py prep, audio.py separate, media.py subs (with
+--captions, --subtitles or --auto-text) and audio.py draft. audio.py second runs beside
+it on the CPU, and with --signs, once all drafts are ready, media.py signs.
 
-run skips completed work. It runs media.py split, dub.py prep, audio.py separate,
-media.py subs (with --captions, --subtitles or --auto-text) and audio.py draft.
-It prepares the first part alone so the director can start on it, then works in
-batches of PREP_CHUNK parts in film order. It runs audio.py second in the
-background on the CPU, and with --signs, once all drafts are ready, media.py
-signs over the whole job. For
-each part whose script the director has marked ready (or left with "lines": []),
-in each voice: render, qa.py lines, and up to QA_ROUNDS rounds of fresh takes or
-conversions for the flagged lines (a line that fails on a fresh take too, or on
-two in the wrong pitch, is settled and gets no more: lineqa.SETTLE_TAKES); what is still flagged goes to the
-report (reroll-left.json). A ready part goes first: preparation only runs, one
-step at a time (a part's prep, a chunk's separation or draft), while no ready
-part needs rendering, so the first parts render while the rest still prepares. The American
-voice renders in <part>.us, from a copy of the director's script (a line's
-"text_us" replaces its text there) and the actor job's stems. When every part is
-final in every voice: media.py assemble per voice, media.py deliver into the source (renamed
-"<name> (dubbed)"), and the report. A part that overflows is blocked until its
-script changes, and one whose render fails twice until run starts again; the
-others carry on. A render unloads what a prep loaded into the backend first
-(backend.release_prep, by dub.py generate while it holds the GPU), and the backend is
-restarted when a render runs out of GPU memory, since its cache keeps what it loaded.
-Jobs share the backend and the GPU: every step that uses or restarts them waits for
-the GPU lock, and each job has one run at a time (only_run). --watch
-keeps waiting for scripts until delivery. When a part is blocked it logs BLOCKED at
-once, goes on with every other part that can render or prepare, and stops when the
-part is still blocked and nothing else is left to do, so the agent can fix it or
-tell the user. Exit codes: 0 done or idle, 2 needs the director,
-1 error. Every GPU step waits for the GPU lock (gpulock.py); logs are in
-work/jobs/<slug>/bulk/logs/.
+A part whose script is ready (or left with "lines": []) goes before the preparation: in
+each voice render, qa.py lines, and up to QA_ROUNDS rounds of fresh takes for the flagged
+lines (progress.py). What is still flagged goes to the report (reroll-left.json). The
+American voice renders in <part>.us, from a copy of the director's script (a line's
+"text_us" replaces its text there) and the actor job's stems. When every part is final in
+every voice: media.py assemble per voice, media.py deliver, publication and the report.
 
-hold puts a marker (work/jobs/<slug>/delivery-hold) that stops run short of
-assembly and delivery: every part still renders and goes through QA, so the
-director can audit current takes, handoffs and signs on the finished parts first.
-run --watch keeps waiting while it is there; hold --release removes it, and the
-next pass delivers. A marker file, not a job.json field, so a runner that is
+A blocked part is logged as BLOCKED at once. Every other part goes on, and run stops when
+nothing else is left to do. --watch keeps waiting for scripts until delivery. Exit codes:
+0 done or idle, 2 needs the director, 1 error. A job has one run at a time (only_run), and
+every step that uses or restarts the shared backend waits for the GPU lock (gpulock.py).
+
+hold puts a marker, work/jobs/<slug>/delivery-hold, that stops run short of assembly:
+parts still render and go through QA. A file, not a job.json field, so a runner that is
 already going sees it on its next pass.
 
-Current take hashes are recorded after QA. A re-mix that changes checked audio
-returns to ordinary QA; after two such rechecks for one unchanged script, another
-changed re-mix blocks for the director instead of looping.
+fingerprints.py decides what is made again: a part when its lines, render settings or
+voices change (of a rebuilt voice only the lines get new takes), a delivery when a render,
+a subtitle or a sign does. A remark changes neither.
 
-A part renders again when what its render is made from changes (script_sha: the
-lines and render settings), not when the director writes a remark ("listen",
-"note", "notes": core.REMARKS) or, in the actor's voice, the American voice's
-"text_us". A delivery is made again when a render, a subtitle or a sign changes
-(delivery_sha), not for a remark or a ready mark; the report is written either
-way. A part also renders again when a voice its takes are made from is rebuilt
-in voices.json (cast_sha):
-the lines of that voice get new takes, the rest are mixed in as they were.
-
-A tool tells run what it decided in a report, not in its wording: run names a file
-in DUB_RESULT_FILE, the tool leaves its facts there (core.report_result: a silent
-part, the lines that overflow, the takes QA put back, the assembled file) and run
-reads them back; the file stays beside the step's log as <log>.result.json. Job,
-state and script files are replaced in one step (core.save_json), so a run stopped
-mid-write leaves the earlier file. The director's script.json is theirs: run adds
-its render defaults and the ready mark to the file as it is at that moment
-(core.update_json), never over an edit made meanwhile, and a script that isn't
-valid JSON (a slip in an edit, an editor caught mid-write) waits instead of stopping
-the run: after UNREADABLE_GRACE it counts as a blocked part.
+A tool tells run what it decided in a report, not in its wording: run names a file in
+DUB_RESULT_FILE, the tool leaves its facts there (core.report_result) and run reads them
+back; it stays beside the step's log as <log>.result.json. Job, state and script files are
+replaced in one step (core.save_json). The director's script.json is theirs: run adds its
+render defaults and the ready mark to the file as it is at that moment (core.update_json),
+never over an edit made meanwhile. A script that isn't valid JSON waits, and after
+UNREADABLE_GRACE counts as a blocked part.
 """
 
 import argparse

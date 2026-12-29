@@ -4,14 +4,10 @@
     python scripts/cloud.py offers                 # the spec in docs/cloud/provisioning.md
     python scripts/cloud.py offers --max-price 0.40 --top 20
 
-A listing's location is the host's word. One listed in the United States had
-its address in mainland China and reached the internet through a proxy there:
-uploads crawled, every SSH command took four seconds, and Hugging Face came at
-a fifth of the advertised speed. So this looks up each offer's public address
-(ipinfo.io, no account needed) and marks the offers whose address is in another
-country than the listing, or in one where Hugging Face is blocked. Rent only
-from the rest, and still time a download on the box before uploading to it
-(docs/cloud/provisioning.md, "Choose and rent").
+A listing's location is the host's word. This looks up each offer's public address
+(ipinfo.io, no account needed) and marks with ! the offers whose address is in another
+country than the listing, or in one where Hugging Face is blocked. Rent only from the
+rest: docs/cloud/provisioning.md tells what happened with one that wasn't.
 
 Needs the `vastai` CLI (`uv tool install vastai`). Searching works without the
 API key. Standard library only, so any Python 3.9 or later runs it.

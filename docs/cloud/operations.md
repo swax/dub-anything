@@ -10,12 +10,11 @@
   python scripts/cloud.py transfer send <library film> /workspace/videos/<name>.mp4 -F <config>
   ```
 
-  It checks the SHA-256 against the library original's before the file gets its
-  name, and run again after a dropped connection it sends only the missing
-  pieces. `--relay <host>` names a second entry in the config for the same box
-  (Vast's relay), tried when the direct one fails. Give `new` the uploaded copy, and write
-  the original's real path in the job's `NOTES.md`: the box's `job.json` only
-  knows the upload.
+  `<config>` is `work/cloud/<slug>/config`. The file gets its name once its SHA-256 is
+  right; run again after a dropped connection, it sends only the missing pieces.
+  `--relay relay` turns to Vast's relay when the direct port fails. Give `new` the
+  uploaded copy, and write the original's real path in the job's `NOTES.md`: the box's
+  `job.json` only knows the upload.
 - **A later episode of a show:** create `work/jobs/<earlier slug>/` on the box first.
   The lender needs a `job.json` for `--voices-from` to find it. A minimal copy with
   its slug, language pair and voice modes avoids transferring library paths.
@@ -24,11 +23,11 @@
 - **Start the machine detached,** so it outlives the SSH command:
 
   ```bash
-  ssh -F <config> box 'cd /workspace/dub-anything && source ~/.bashrc && setsid -f nohup vendor/VoiceStudio/.venv/bin/python scripts/dub_anything.py run <slug> --watch >> /workspace/run.log 2>&1 < /dev/null'
+  python scripts/cloud.py on -F <config> --detach scripts/dub_anything.py run <slug> --watch
   ```
 
-  Follow `/workspace/run.log` (`tail -F` over SSH, filtered to the step lines,
-  `BLOCKED` and errors). `run --watch` exits when every part left is waiting on
+  It names the runner's log: follow that (`tail -F` over SSH, filtered to the step
+  lines, `BLOCKED` and errors). `run --watch` exits when every part left is waiting on
   you; start it the same way after you mark a part ready or fix a block.
 - **Wait for a program by its process number.** `pgrep -f` and `pkill -f` over SSH
   also find the shell that runs them when their pattern stands in that same command: a
@@ -87,34 +86,21 @@
   python scripts/cloud.py on -F <config> scripts/qa.py hearings <slug>-05
   ```
 
-- **Direct over SSH.** Give every director the rental's SSH config and job path.
-  Run full-mix transcription, gap sweeps, frame extraction and other media
-  analysis on the rental too. Several local CPU recognizers can saturate the
-  workstation even while the main pipeline runs on the box. For simultaneous
-  CPU Whisper checks on the rental, set `OMP_NUM_THREADS=2` on each command.
-  The automatic pool also accounts for CPU affinity and the rented container's
-  cgroup v1 or v2 root quota. Run
-  `audio.py words`, `cast.py voices`, `media.py frames` and
-  `qa.py check` on the box, and copy frames and sign previews down to look at
-  them. A `script.json` written by hand goes up under another name, such as
-  `script.<director>.pending`, then takes its own with `mv -f`, so readers never see
-  half a script. `qa.py check` moves its windows: copy the box's version
-  back before you edit it again. `scp` does not expand `{a,b}` or `*` on the box, so to fetch many
-  frames or sign sheets, `tar` them there and copy the one file (on Windows,
-  unpack it with PowerShell's `tar`: Git Bash's takes `C:` for a host name).
-- **Run the tests there.** A PC without VoiceStudio's environment can't run the
-  whole suite. To test an uncommitted change to the scripts without touching the
-  running job, add a second checkout on the box (`git worktree add --detach
-  /workspace/tt HEAD`), apply `git diff --output=<file>` to it (`git apply`;
-  a diff piped through PowerShell loses its line endings) and run the tests in
-  it with the main checkout's Python. Then commit, push the commit to a branch
-  on the box (`git push box:/workspace/dub-anything HEAD:refs/heads/pc`, with
-  `GIT_SSH_COMMAND="ssh -F <config>"`) and `git merge --ff-only pc` there: the
-  runner keeps the code it started with, and each tool it starts gets the new
-  (`cloud.py sync --code` does both).
-- **Copy each finished script and the cast back as you go** (`voices.json` and
-  `voices/` after each casting change, and any script written there). A box lost before delivery takes
-  everything else with it.
+- **Leave the media analysis there too:** transcription, gap sweeps, frames. Several
+  local CPU recognizers can saturate the workstation. For simultaneous CPU Whisper
+  checks on the rental, set `OMP_NUM_THREADS=2` on each command. To fetch many frames
+  or sign sheets, `tar` them on the box and copy the one file: `scp` does not expand
+  `{a,b}` or `*` there (on Windows, unpack it with PowerShell's `tar`: Git Bash's takes
+  `C:` for a host name).
+- **A `script.json` edited there by hand** goes up under another name, then takes its own
+  with `mv -f`, so readers never see half a script. `qa.py check` moves its windows: copy
+  the box's version back before you edit it again. Copy such scripts back as you go: a
+  box lost before delivery takes them with it.
+- **Run the tests there** when this PC lacks VoiceStudio's environment. For an uncommitted
+  change, add a second checkout on the box (`git worktree add --detach /workspace/tt
+  HEAD`), apply `git diff --output=<file>` to it (a diff piped through PowerShell loses its
+  line endings) and use the main checkout's Python. Then commit and `cloud.py sync --code`:
+  the runner keeps the code it started with, and each tool it starts gets the new.
 
 ## Deliver and tear down
 
@@ -125,38 +111,26 @@
    ([Translate](../directing/translate.md)). Read what [the check of the finished
    film](../directing/qa.md#check-the-finished-film) put in `report.md`: a join or a part out of
    step is easy to mend while the parts are there.
-2. `scripts/cloud.py home <slug> "<library input>"`, with the file on
-   your machine that the job was made from. It
-   - checks the input against the hash recorded at intake (`original_sha256`), and
-     stops before the first download on a changed input or a name another file has;
-   - downloads the film in pieces (1.8 GB took under two minutes in six) and gives it
-     [its final name](../directing/package.md#library-filenames), from the input's own
-     name whatever the upload was called, once its SHA-256 matches the receipt;
-   - packs the job on the box and installs it in `work/cloud/jobs/<slug>/`: `job.json`,
-     `report.md`, `voices.json`, `voices/`, `parts/`, `scratch/`, `bulk/logs/` and
-     `bulk/split/parts.json`. The next episode casts from these, and the split
-     manifest, which records the actual cut times, lets you [compare the
-     mixes](../directing/qa.md#compare-levels-in-the-finished-mix) after teardown;
-   - keeps the box's receipt as `delivered.remote_published`, records the files here in
-     `delivered.published` and links the film in the report.
+2. `scripts/cloud.py home <slug> "<library input>"`, with the file on your machine that
+   the job was made from. It brings the film in under [its final
+   name](../directing/package.md#library-filenames) (1.8 GB took under two minutes) and
+   the job into `work/cloud/jobs/<slug>/`, each checked against the box's receipt. It
+   stops before the first download on a changed input or a name another file has. The
+   next episode casts from that folder, and its split manifest lets you [compare the
+   mixes](../directing/qa.md#compare-levels-in-the-finished-mix) after teardown.
 
-   After a failure run it again: what arrived is checked, not copied twice. Your
-   `NOTES.md` and files in `scratch/` stay when the box has others by the same
-   name; it lists them. It works with `cloud.py transfer get` and `cloud.py archive
-   pack` / `install`, which also run by themselves.
+   Run it again after a failure, or after a second delivery: the new film replaces the
+   one this job brought before. Your `NOTES.md` and files in `scratch/` stay when the box
+   has others by the same name; it lists them.
 
-   The input is still in the library afterwards. Once the command has ended well, move
-   it to the recycle bin rather than deleting it: the dub holds its streams, but
-   nobody has watched it yet. An input that already had the final name was replaced.
-
-   After a second delivery, run it again: the new film replaces the one this job brought
-   before, which it knows by the receipt.
-3. `scripts/cloud.py box <slug> --destroy`: it takes the box by its label, refuses
-   while the film named in the archive's receipt isn't on this machine with that hash,
-   confirms the box is gone, and prints what it was charged. By hand: check the
-   label, `vastai destroy instance <id> -y`, and look at `vastai show instances`
-   (without `-y` the CLI asks for confirmation and, with no one to answer,
-   aborts). Everything `cleanup` would delete goes with the box.
+   The input is still in the library afterwards, unless it already had the final name.
+   Move it to the recycle bin rather than deleting it: the dub holds its streams, but
+   nobody has watched it yet.
+3. `scripts/cloud.py box <slug> --destroy`: it takes the box by its label, refuses while
+   the film isn't on this machine with the receipt's hash, confirms the box is gone, and
+   prints what it was charged. By hand: check the label, `vastai destroy instance <id> -y`
+   (without `-y` it asks, and aborts with no one to answer), and look at `vastai show
+   instances`. Everything `cleanup` would delete goes with the box.
 4. Note the delivered path, its hash, the instance ID and what it cost in the
    job's `NOTES.md`. Vast bills the last minutes a little later, so the printed charge
    can still grow by a cent or two. To look again, search the output of

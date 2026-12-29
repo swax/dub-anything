@@ -12,16 +12,10 @@
 #     yes to them for this box (docs/cloud/README.md, "What the user does").
 #
 # A complete pyannote model cache needs no token. For a gated download, see
-# docs/cloud/provisioning.md. With permission, copy the read token file to
-# ~/.cache/huggingface/token or have the user sign in:
-#   /workspace/dub-anything/vendor/VoiceStudio/.venv/bin/hf auth login
-# then run this script again to install and select it.
+# docs/cloud/provisioning.md, then run this script again.
 #
-# It also starts cloud_watchdog.sh, which stops the box when nobody is connected
-# and nothing runs, if the rental's startup script has not started it already.
-#
-# A user may save acceptance for subsequent rentals by copying their own
-# model-terms.txt beside this script. See docs/cloud/README.md for its format.
+# It also starts cloud_watchdog.sh, if the rental's startup script has not, and
+# reads saved acceptances from model-terms.txt beside it (docs/cloud/README.md).
 set -euo pipefail
 
 # Resolve the optional file beside the uploaded script before changing into
@@ -146,7 +140,7 @@ if pyannote_installed; then
     -d '{"tier":"quality","family":"asr"}' > /dev/null && echo "ASR profile: quality"
 else
   echo "The pyannote bundle is incomplete. Restore the installed model caches or use"
-  echo "a Hugging Face login with access to pyannote (docs/cloud/README.md), then rerun setup."
+  echo "a Hugging Face login with access to pyannote (docs/cloud/provisioning.md), then rerun setup."
 fi
 
 if (( AMERICAN )); then
