@@ -100,17 +100,6 @@ def _publish(job, delivered, earlier):
     return {"path": files[0]["path"], "files": files, "at": time.strftime("%Y-%m-%d %H:%M")}
 
 
-def bulk_folders(slug):
-    """A job's own regenerable folders: its bulk/, or for a job made before bulk/
-    (core.job_layout) what has gone there since: media/, logs/ and each part's
-    references, takes and sign sheets (core.BULKY)."""
-    home = core.job_dir(slug)
-    if core.job_layout(slug) != "folder":
-        return [core.bulk_dir(slug)]
-    nested = [part / sub for part in sorted((home / "parts").glob("*")) for sub in core.BULKY]
-    return [home / "media", home / "logs"] + nested
-
-
 def tree_size(paths):
     """Bytes under the paths, a file hard-linked twice counted once."""
     seen, total = set(), 0
@@ -159,11 +148,9 @@ def cleanup(job, *, delete=False, force=False):
     a dub that exists only in bulk/ is deleted only with --force."""
     slug = job["slug"]
     home = core.job_dir(slug)
-    own = bulk_folders(slug)
-    keep = sorted(p for p in home.iterdir() if p not in own)
-    # An earlier layout keeps a part's regenerable folders inside the part's own.
-    nested = [d for d in own if d.parent != home and d.exists()]
-    print(f"{slug}: keep {gib(tree_size(keep) - tree_size(nested))} in {home}:")
+    own = core.bulk_dir(slug)
+    keep = sorted(p for p in home.iterdir() if p != own)
+    print(f"{slug}: keep {gib(tree_size(keep))} in {home}:")
     print("  " + "  ".join(p.name + ("/" if p.is_dir() else "") for p in keep))
     done = job.get("delivered") or {}
     safe = verified_publication(done)
@@ -172,16 +159,12 @@ def cleanup(job, *, delete=False, force=False):
     elif not done.get("published"):
         print(f"  the dub was not published in the library: {done['path']} is the only copy")
     # Slugs have no hyphens, so this includes re-preps and excludes other jobs.
-    drop = [d for d in own if d.exists()] + sorted(core.JOBS.glob(f"{slug}-*"))
+    backend = sorted(core.JOBS.glob(f"{slug}-*"))
+    drop = [own] * own.exists() + backend
     sizes = {d: tree_size([d]) for d in drop}
     print(f"delete {gib(sum(sizes.values()))}:")
-    backend = [d for d in drop if d.parent == core.JOBS]
-    for d in drop:
-        if d not in backend and d not in nested:
-            print(f"  {d}  {gib(sizes[d])}")
-    if nested:
-        names = ", ".join(f"{sub}/" for sub in core.BULKY)
-        print(f"  {home / 'parts'}: {len(nested)} folders ({names})  {gib(sum(sizes[d] for d in nested))}")
+    if own in sizes:
+        print(f"  {own}  {gib(sizes[own])}")
     if backend:
         names = f"{backend[0].name}" + (f" ... {backend[-1].name}" if len(backend) > 1 else "")
         n = sum(sizes[d] for d in backend)
@@ -209,7 +192,6 @@ def path_crosses_link(path):
 
 def delete_bulk(job, drop, own, sizes):
     slug = job["slug"]
-    own_targets = {d.resolve() for d in own if not path_crosses_link(d)}
     backend_root = None if path_crosses_link(core.JOBS) else core.JOBS.resolve()
 
     def writable(func, path, _):
@@ -220,8 +202,8 @@ def delete_bulk(job, drop, own, sizes):
     for d in drop:
         # Only the job's own folders, never through a link to somewhere else.
         target = None if path_crosses_link(d) else d.resolve()
-        mine = target in own_targets or (
-            target is not None and target.parent == backend_root and target.name.startswith(f"{slug}-")
+        mine = target is not None and (
+            d == own or (target.parent == backend_root and target.name.startswith(f"{slug}-"))
         )
         if not mine:
             failed.append(f"{d}: not one of the job's own folders")

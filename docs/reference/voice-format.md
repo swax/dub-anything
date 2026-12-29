@@ -38,8 +38,7 @@ matcher uses each saved recording as one sample, including when the lender's
 stems are gone. Keep the lender's `job.json`, `voices.json` and matching WAVs
 together when moving a cast to a rental. `new` says how many of the lender's
 voices have that file; one that doesn't can be used only while those stems are
-still there. From a job made before each job had its own cast, the voices
-borrowed are the shared `work/voices.json` entries cut from that job's parts.
+still there.
 
 ## Fallbacks
 

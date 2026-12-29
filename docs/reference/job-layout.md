@@ -30,17 +30,8 @@ part's folder as `<part>/`; its `refs/`, `takes/` and `signs/` are in its bulk
 folder. VoiceStudio keeps each part's stems and takes in its own data folder,
 `dub_jobs/<slug>-NN` (`<slug>-NN-us` for the American voice): disposable too.
 `work/NOTES.md` holds only what is true of this machine (paths, hardware,
-installs). A clip prepped by hand, outside a job, keeps the older layout:
-everything in `work/<name>/`, and the shared `work/voices.json`.
-
-## Earlier layouts
-
-A job keeps the layout it was made in. One made before `bulk/` has `media/`
-(with `media/split/`) and `logs/` at its top and each part's `refs/`, `takes/`
-and `signs/` in `parts/NN/`: every tool still finds them there, and `cleanup`
-lists those folders. One made before jobs had folders (parts in
-`work/<slug>-NN/`, its cast in the shared `work/voices.json`) is only reported
-by `status`: `run` and `cleanup` refuse it. Its voices can still be borrowed.
+installs). A clip prepped by hand, outside a job, has everything in
+`work/<name>/`, and its cast in the shared `work/voices.json`.
 
 ## Publication and retention
 

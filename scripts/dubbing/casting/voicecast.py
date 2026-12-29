@@ -35,21 +35,9 @@ def is_borrowed(key):
 
 
 def cast_of(slug):
-    """(folder, voices) of another job's cast, for a job that borrows it. A job made
-    before each job had a cast of its own has no voices.json: its voices are the
-    entries of the shared work/voices.json built from its parts ("from", or a clip
-    naming one), and their audio is in work/voices/."""
+    """(folder, voices) of another job's cast, for a job that borrows it."""
     home = core.cast_dir(slug)
-    if (home / "voices.json").exists():
-        return home, core.load_json(home / "voices.json", {})
-
-    def source(spec):
-        clip = spec.get("from") or next((c[0] for c in spec.get("clips", []) if len(c) == 3), "")
-        m = core.PART_NAME.fullmatch(clip) if isinstance(clip, str) else None
-        return m and m["slug"]
-
-    shared = core.load_json(core.WORK / "voices.json", {})
-    return core.WORK, {key: spec for key, spec in shared.items() if source(spec) == slug}
+    return home, core.load_json(home / "voices.json", {})
 
 
 def voice_home(key):

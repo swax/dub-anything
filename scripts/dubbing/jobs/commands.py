@@ -8,7 +8,7 @@ import shutil
 import time
 
 from dubbing.casting.voicecast import cast_of, load_voices
-from dubbing.core import VOICE_LABEL, bulk_dir, job_dir, job_layout, load_json, part_dir, voice_part
+from dubbing.core import VOICE_LABEL, bulk_dir, job_dir, load_json, part_dir, voice_part
 from dubbing.fileops import file_sha256
 from dubbing.jobs import delivery, fingerprints, job_state, job_storage, reporting
 from dubbing.jobs.directed_script import derived_script, mark_ready, ready_problems, subtitles_only
@@ -158,7 +158,7 @@ def cmd_hold(args):
 
 
 def cmd_status(args):
-    job = job_state.load_job(args.slug, flat_ok=True)
+    job = job_state.load_job(args.slug)
     ps = job_state.parts(job)
     print(
         f"{job['slug']}: {pathlib.Path(job['source']).name}; {' -> '.join(job_state.job_langs(job))}; "
@@ -166,9 +166,7 @@ def cmd_status(args):
         + (f"; delivered {job['delivered']['at']}" if job.get("delivered") else "")
         + (f"; delivery held: {job_state.held(job)}" if job_state.held(job) else "")
     )
-    if job_layout(job["slug"]) == "flat":
-        print(f"  {job_state.FLAT}")
-    elif not ps:
+    if not ps:
         print("  not split yet")
     for p in ps:
         name = p["name"]
@@ -233,7 +231,7 @@ def cmd_verify(args):
 
 
 def cmd_report(args):
-    job = job_state.load_job(args.slug, flat_ok=True)
+    job = job_state.load_job(args.slug)
     reporting.report(job, job_state.parts(job))
 
 

@@ -6,7 +6,7 @@ import os
 import time
 
 from dubbing import core
-from dubbing.core import job_dir, job_layout, load_json, part_dir, save_json, split_dir, use_job
+from dubbing.core import bulk_dir, job_dir, load_json, part_dir, save_json, split_dir, use_job
 from dubbing.fileops import try_lock
 from dubbing.jobs import job_tools
 from dubbing.languages import PAIR
@@ -16,21 +16,16 @@ def job_file(slug):
     return job_dir(slug) / "job.json"
 
 
-FLAT = (
-    "made before a job kept its work in its own folder (its parts were work/<slug>-NN, its "
-    "cast the shared work/voices.json): this version can't run, clean up or re-deliver it. "
-    "Its job.json and report are all it reads; make a new job to dub the video again"
-)
-
-
-def load_job(slug, flat_ok=False):
+def load_job(slug):
     job = load_json(job_file(slug))
     if not job:
         raise SystemExit(f"no job {slug!r} (scripts/dub_anything.py new <video>)")
     if job.get("slug") != slug:
         raise SystemExit(f"{slug}: job.json belongs to another job")
-    if job_layout(slug) == "flat" and not flat_ok:
-        raise SystemExit(f"{slug}: {FLAT}")
+    if not bulk_dir(slug).is_dir() and ((job_dir(slug) / "media").is_dir() or not (job_dir(slug) / "parts").is_dir()):
+        raise SystemExit(
+            f"{slug}: made before jobs had parts/ and bulk/; commit 75f9d43 is the last that could read it"
+        )
     # The job's cast is the one every tool reads and writes, here and in the tools it starts.
     use_job(slug)
     job_tools.ENV["DUB_JOB"] = slug

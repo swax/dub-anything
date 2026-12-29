@@ -44,8 +44,8 @@ WORK = ROOT / "work"
 #   bulk/logs/                          the runner's logs
 # VoiceStudio's folder for a part is outside the job, in its own data folder, named after
 # it (<slug>-NN, <slug>-NN-us): disposable too. A part is still named <slug>-NN on every
-# command line; part_dir finds its folder. A clip prepped by hand, outside a job, keeps the
-# older layout: work/<name> holds everything, and the shared work/voices.json its cast.
+# command line; part_dir finds its folder. A clip prepped by hand, outside a job, has no such
+# folders: work/<name> holds everything, and the shared work/voices.json its cast.
 PART_NAME = re.compile(r"(?P<slug>[a-z0-9_]+)-(?P<nn>\d+)(?P<suffix>(?:\.[a-z]+)?)")
 _job = {"slug": None}
 
@@ -134,39 +134,17 @@ def bulk_dir(slug):
     return job_dir(slug) / "bulk"
 
 
-# A job keeps the layout it was made in, so one made by an earlier version still finds
-# its split, its logs and its parts' references where that version put them:
-#   "bulk"    as above
-#   "folder"  made before bulk/: media/<slug>.<ext> and media/split/, logs/, and each
-#             part's refs/, takes/, emo/ and signs/ in its own parts/NN/
-#   "flat"    made before a job had a folder for its work at all: its parts were
-#             work/<slug>-NN and its cast the shared work/voices.json. Only its
-#             job.json and report are in work/jobs/<slug>/, and no tool here reads the rest.
-BULKY = ("refs", "takes", "emo", "signs")  # a part's regenerable folders (bulk_of)
-
-
-def job_layout(slug):
-    home = job_dir(slug)
-    if (home / "bulk").is_dir() or not (home / "job.json").exists():
-        return "bulk"
-    if (home / "media").is_dir():
-        return "folder"
-    return "bulk" if (home / "parts").is_dir() else "flat"
-
-
 def logs_dir(slug):
     """The runner's logs for a job."""
-    return (job_dir(slug) if job_layout(slug) == "folder" else bulk_dir(slug)) / "logs"
+    return bulk_dir(slug) / "logs"
 
 
 def bulk_of(work):
-    """Where a part's bulky, regenerable files go (BULKY): the job's bulk/parts/NN[.us]
-    for a job's part, the part's own folder for a clip prepped by hand or a job made
-    before bulk/."""
+    """Where a part's bulky, regenerable files go (refs/, takes/, emo/, signs/): the job's
+    bulk/parts/NN[.us] for a job's part, the part's own folder for a clip prepped by hand."""
     work = pathlib.Path(work)
     if work.parent.name == "parts" and (work.parent.parent / "job.json").exists():
-        slug = work.parent.parent.name
-        return work if job_layout(slug) == "folder" else bulk_dir(slug) / "parts" / work.name
+        return bulk_dir(work.parent.parent.name) / "parts" / work.name
     return work
 
 
@@ -174,10 +152,10 @@ PARTIAL_SPLIT = "parts.partial.json"  # the parts finished so far, until parts.j
 
 
 def split_dir(slug):
-    """Where media.py split puts a video's parts: the job's bulk/split (media/split for a
-    job made before bulk/), or for a video split by hand, videos/<stem>-parts."""
+    """Where media.py split puts a video's parts: the job's bulk/split, or for a video
+    split by hand, videos/<stem>-parts."""
     if (job_dir(slug) / "job.json").exists():
-        return job_dir(slug) / "media" / "split" if job_layout(slug) == "folder" else bulk_dir(slug) / "split"
+        return bulk_dir(slug) / "split"
     return ROOT / "videos" / f"{slug}-parts"
 
 

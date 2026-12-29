@@ -88,10 +88,6 @@ its render defaults and the ready mark to the file as it is at that moment
 (core.update_json), never over an edit made meanwhile, and a script that isn't
 valid JSON (a slip in an edit, an editor caught mid-write) waits instead of stopping
 the run: after UNREADABLE_GRACE it counts as a blocked part.
-
-A job keeps the layout it was made in (core.job_layout): one made before bulk/
-still finds its split, logs and references, and cleanup lists those. One made
-before jobs had folders is only reported: its parts aren't where run would look.
 """
 
 import argparse

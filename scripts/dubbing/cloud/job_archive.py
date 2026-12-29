@@ -107,8 +107,6 @@ def anonymous(entry):
 
 def pack(slug, exclude=()):
     root = core.job_dir(slug)
-    if core.job_layout(slug) != "bulk":
-        raise ValueError(f"{slug} was made by an older version, with another layout: copy its folder by hand")
     print(summary(check(root, slug)))
     out = core.bulk_dir(slug) / f"{slug}-archive.tar"
     working = out.with_name(out.name + ".working")
