@@ -24,6 +24,7 @@ from dubbing.jobs import (
     reporting,
     scheduler,
 )
+from dubbing.rendering import options
 from dubbing.runtime import backend
 
 LINE = {"start": 0, "end": 1, "voice": "hero", "text": "first words"}
@@ -122,6 +123,22 @@ class RunnerScriptTests(unittest.TestCase):
         written = real(self.script)
         self.assertEqual(written["lines"][0]["text"], "second words")
         self.assertEqual(written["render"]["voice"], "actor")
+
+    def test_a_hand_written_script_renders_with_what_dub_py_write_gives_a_new_one(self):
+        core.save_json(self.script, {"lines": [LINE], "render": {"fill": False}})
+        preparation.variant(self.job, self.part, "actor")
+        want = {**options.new_render(("ja", "en")), "fill": False, "voice": "actor"}
+        self.assertEqual(core.load_json(self.script)["render"], want)
+
+    def test_a_rendered_part_keeps_its_script_and_what_it_was_rendered_with(self):
+        block = {"line_ref": True, "fill": True, "dips": True, "voice": "actor"}
+        core.save_json(self.script, {"lines": [LINE], "render": block})
+        core.save_json(core.part_dir("show-01") / "rendered.json", {"take": {"steps": 32}})
+        preparation.variant(self.job, self.part, "actor")
+        args = types.SimpleNamespace(line_ref=None, fill=None, predict_speed=None, voice=None)
+        mode = options.render_mode(core.part_dir("show-01"), core.load_json(self.script), args)
+        self.assertEqual(mode, {**block, "ref_prefix": True, "cast_lines": False, "predict_speed": False})
+        self.assertEqual(core.load_json(self.script)["render"], block)
 
     def test_an_unreadable_script_is_not_ready_and_says_why(self):
         self.script.write_text('{"lines": [,]}', encoding="utf-8")

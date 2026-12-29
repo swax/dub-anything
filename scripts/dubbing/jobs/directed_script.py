@@ -14,7 +14,6 @@ from dubbing.rendering.options import EFFECTS
 from dubbing.subtitles import ass
 
 AMERICAN_RENDER = {"line_ref": False, "fill": True, "dips": False, "cast_lines": False, "voice": "american"}
-ACTOR_RENDER = {"line_ref": True, "fill": True, "dips": True, "cast_lines": True, "voice": "actor"}
 
 # Every field a script may have (docs/reference/script-format.md), those of its lists by list.
 # render.ambience and voice_free check their own.

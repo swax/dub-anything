@@ -83,8 +83,8 @@ and on what may be cloned or shared are final.
    in a pause with nobody else inside it. Give each guess a `listen` note.
    Use `text_us` for American-only wording, `lines: []` for original audio.
    Translate needed signs and check `scripts/media.py signs <part> --preview`.
-5. For Japanese to English in the actor's voice, set `line_ref: true` and
-   `ref_prefix: false`. Keep `dips`, `cast_lines`, `fill` and `predict_speed` on.
+5. Keep the [render settings](docs/reference/script-format.md#ready-and-render-settings)
+   a new part gets unless a listening comparison says otherwise.
    Route unsafe references through `fallback_voices` to a complete, ordinary
    three-to-five-second utterance from the same speaker. Keep it consistent
    through the scene. [Audition](docs/directing/references.md) recurring

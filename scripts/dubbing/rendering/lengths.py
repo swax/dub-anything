@@ -11,7 +11,8 @@ import re
 
 from dubbing import core
 from dubbing.casting import references, voicecast
-from dubbing.languages import LANGUAGES, PAIRS
+from dubbing.languages import LANGUAGES
+from dubbing.rendering import options
 
 FILL_TOL = 0.25  # s; a take ending this close to the actor's last sound is left alone
 
@@ -454,15 +455,15 @@ def fit_rows(name, overflow=0.3, predict=False, short=False, voice=None, notes=N
     mode = script.get("render", {})
     other = voice is not None and voice != mode.get("voice", "actor")
     if other:
-        # Another voice's render: nothing of this one's applies, and it renders with fill.
-        rendered, mode = {}, {"fill": True, "voice": voice}
+        # Another voice's render: nothing of this one's applies.
+        rendered, mode = {}, {"voice": voice}
         if voice == "american":
             lines = [{**line, "text": line.get("text_us", line["text"])} for line in lines]
-    fill = mode.get("fill", not rendered)
-    fastest = FILL_SPEED[1] if fill else 1.0
-    american = mode.get("voice") == "american"
+    mode = {**options.EARLIER, **options.complete_render(mode, pair, rendered)}
+    fastest = FILL_SPEED[1] if mode["fill"] else 1.0
+    american = mode["voice"] == "american"
     exponent = 1.0 if american else SPEED_EXPONENT
-    slowest = FILL_SPEED[0] if fill and american else 1.0
+    slowest = FILL_SPEED[0] if mode["fill"] and american else 1.0
     voices = voicecast.load_voices()
     ids = [voicecast.line_id(line, voices) for line in lines]
     own, base = {}, {}  # per-line references by line id, voices' references by key
@@ -481,7 +482,7 @@ def fit_rows(name, overflow=0.3, predict=False, short=False, voice=None, notes=N
         base = {
             key: (voicecast.voice_wav(key), voices[key].get("ref_text", "")) for key in keys if "clips" in voices[key]
         }
-        if todo and mode.get("line_ref", not rendered and PAIRS[pair]["line_ref"]):
+        if todo and mode["line_ref"]:
             # Generation checks the full cast, including lines with cached takes.
             # Keep those rivals and their cached source checks after a rewording.
             own = references.line_refs(
@@ -489,9 +490,9 @@ def fit_rows(name, overflow=0.3, predict=False, short=False, voice=None, notes=N
                 job,
                 lines,
                 ids,
-                dips=mode.get("dips", not rendered),
-                cast_lines=mode.get("cast_lines", not rendered),
-                prefix=mode.get("ref_prefix", True),
+                dips=mode["dips"],
+                cast_lines=mode["cast_lines"],
+                prefix=mode["ref_prefix"],
                 notes=notes,
             )
     spans = actor_spans(job, lines) if short or (predict and american) else [None] * len(lines)

@@ -3,10 +3,10 @@
 import subprocess
 import time
 
-from dubbing.core import ROOT, langs, logs_dir, part_dir, split_dir, update_json, voice_part
+from dubbing.core import ROOT, langs, logs_dir, part_dir, split_dir, voice_part
 from dubbing.jobs import job_state, job_tools
-from dubbing.jobs.directed_script import ACTOR_RENDER, derived_script, subtitles_only
-from dubbing.languages import PAIRS
+from dubbing.jobs.directed_script import derived_script, subtitles_only
+from dubbing.rendering.options import write_render
 
 PREP_CHUNK = 4  # parts prepped, separated and drafted together, after the first part
 
@@ -227,20 +227,10 @@ def variant(job, p, voice):
     base = part_dir(p["name"])
     script = job_state.load_script(p["name"])
     if voice == "actor":
-        want = {**ACTOR_RENDER, "line_ref": PAIRS[langs(p["name"])]["line_ref"]}
-
-        def complete(current):
-            # Complete it before the first render, so dub.py doesn't change the script under
-            # it: on the file as it is now, which the director may have saved again since.
-            if not current or not current.get("lines") or all(k in current.get("render", {}) for k in want):
-                return None
-            return {**current, "render": {**want, **current.get("render", {})}}
-
-        if script["lines"] and any(k not in script.get("render", {}) for k in want):
-            try:
-                update_json(base / "script.json", complete)
-            except ValueError as error:
-                raise job_state.ScriptError(f"{p['name']}: script.json isn't valid JSON ({error})") from error
+        try:
+            write_render(base, langs(p["name"]))  # before the render, so dub.py doesn't change the script under it
+        except ValueError as error:
+            raise job_state.ScriptError(f"{p['name']}: script.json isn't valid JSON ({error})") from error
         return name
     work = part_dir(name)
     work.mkdir(parents=True, exist_ok=True)

@@ -191,15 +191,14 @@ stays due on the next pass. This preserves the good take without silently
 cancelling the requested repair. A re-roll that itself runs past its room is
 rolled up to twice more, at the pace its measured length calls for, before the
 part stops.
-`"predict_speed": true` in the `render` block (or `--predict-speed`) renders
+`"predict_speed": true` in the `render` block, which a new part gets, renders
 each new line at the speed predicted by `qa.py fit` instead of at
 natural pace first. A prediction can speed up a new take, but slowing waits
-until a published take supplies its measured length. Use it for a new part when its natural-rate takes may
-overflow: atomic publication leaves no new takes for fill to measure after
-a failed first pass. With no published baseline, fill repeats the pass only for
+until a published take supplies its measured length. Atomic publication leaves no
+new takes for fill to measure after a failed first pass. With no published baseline, fill repeats the pass only for
 the line the backend measured, as above, and otherwise stops at that failure.
-The earlier comparison halved re-renders with similar
-timing (see [timing experiments](../research/timing.md)); it remains an explicit render option.
+In a comparison it halved re-renders with similar
+timing (see [timing experiments](../research/timing.md)).
 With it on, a take nobody has measured also starts with a margin for a wrong
 estimate: when the line would overflow its room if it ran as long as such
 estimates have been wrong (0.4 s, or half again for a line estimated under

@@ -53,46 +53,52 @@ def check_instruct(line):
 VOICES = ("actor", "american")
 
 
-def render_mode(work, script, args, pair=PAIR):
-    """How a part is rendered: script.json's "render" block, {"line_ref": .., "fill": ..,
-    "dips": .., "cast_lines": .., "predict_speed": .., "voice": "actor" | "american"}. A
-    part without one gets the defaults (per-line references, fill, references cut at
-    a dip when speech runs on past a window, and the window check's voice test against
-    the characters' cast lines too: references.unclean_windows) if it has never been
-    rendered (per-line references only where languages.PAIRS says so for the
-    part's pair), and the earlier behaviour (all off) if it has, so approved
-    takes don't change under a new default; the block is then written so later runs
-    agree. The --[no-]line-ref, --[no-]fill, --[no-]predict-speed and --voice flags
-    override it for one run."""
-    mode = script.get("render")
-    fresh = not load_json(work / "rendered.json")
-    if mode is None or "dips" not in mode or ("cast_lines" not in mode and fresh):
-        # "dips" and "cast_lines" came after the others: a part rendered without them keeps its
-        # takes. A rendered part's block isn't rewritten for "cast_lines" (missing reads as off),
-        # so its script, and dub_anything.py's record of it, stay as they were.
-        mode = script["render"] = {
-            "line_ref": fresh and PAIRS[pair]["line_ref"],
-            "fill": fresh,
-            "dips": fresh,
-            **(mode or {}),
-        }
-        if fresh:
-            mode.setdefault("cast_lines", True)
-        # Into the file as it is now: the director may have saved it again since it was read.
-        update_json(work / "script.json", lambda current: current and {**current, "render": mode})
-        print(
-            f"  render mode written to script.json: {mode}"
-            + ("" if fresh else " (this part was rendered before some of these became the default)")
-        )
-    mode = {
-        "line_ref": False,
-        "fill": False,
-        "predict_speed": False,
-        "voice": "actor",
-        "dips": False,
-        "cast_lines": False,
-        **mode,
+def new_render(pair):
+    """The render settings a new part in the actor's voice starts from (docs/directing/render.md)."""
+    return {
+        "line_ref": PAIRS[pair]["line_ref"],
+        "ref_prefix": False,
+        "fill": True,
+        "dips": True,
+        "cast_lines": True,
+        "predict_speed": True,
     }
+
+
+# What a "render" block without these later settings stands for on a part already rendered,
+# whose takes stay, and in the American voice.
+EARLIER = {"ref_prefix": True, "cast_lines": False, "predict_speed": False}
+
+
+def complete_render(mode, pair, rendered):
+    """A script's "render" block with new_render's value for each setting it leaves out, but
+    for the EARLIER ones that keep their old meaning: writing those into a rendered part's
+    script would change its fingerprint and render it again."""
+    kept = EARLIER if mode and (rendered or mode.get("voice") == "american") else ()
+    return {"voice": "actor", **{k: v for k, v in new_render(pair).items() if k not in kept}, **(mode or {})}
+
+
+def write_render(work, pair):
+    """Complete the render settings in a part's script.json, so that a later default doesn't
+    change them: in the file as it is now, which the director may have saved again since it
+    was read."""
+    rendered = load_json(work / "rendered.json")
+
+    def complete(script):
+        if not script or not script.get("lines"):
+            return None
+        mode = complete_render(script.get("render"), pair, rendered)
+        return None if mode == script.get("render") else {**script, "render": mode}
+
+    update_json(work / "script.json", complete)
+
+
+def render_mode(work, script, args, pair=PAIR):
+    """How a part is rendered: its script's "render" block, completed (and written, so later
+    runs agree). The --[no-]line-ref, --[no-]fill, --[no-]predict-speed and --voice flags
+    override it for one run."""
+    mode = {**EARLIER, **complete_render(script.get("render"), pair, load_json(work / "rendered.json"))}
+    write_render(work, pair)
     for key in ("line_ref", "fill", "predict_speed", "voice"):
         if getattr(args, key) is not None:
             mode[key] = getattr(args, key)

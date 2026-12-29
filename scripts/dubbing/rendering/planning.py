@@ -228,7 +228,7 @@ class RenderPlan:
                 verbose=first,
                 dips=mode["dips"],
                 cast_lines=mode["cast_lines"],
-                prefix=mode.get("ref_prefix", True),
+                prefix=mode["ref_prefix"],
                 default_effect=args.effect,
             )
             if mode["line_ref"]

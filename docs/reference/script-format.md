@@ -188,13 +188,12 @@ of the lines whose voice and words stayed.
 A top-level `"ready": true` tells `dub_anything.py` the part is directed
 (`scripts/dub_anything.py ready <slug> <NN>`); it renders nothing before that.
 
-A top-level `"render": {"line_ref": true, "fill": true, "dips": true, "cast_lines": true}`
-records how the part is rendered (see [Render](../directing/render.md)). `scripts/dub.py generate`
-writes it on the first run: new actor parts follow the [language pair](../languages/README.md). Older parts retain their previous settings to protect approved takes.
-For a new part with tight windows, also set `"predict_speed": true` so its first
-pass uses the estimated pace; failed first passes cannot supply takes to fill.
-
-For a new Japanese to English actor dub set `"ref_prefix": false` explicitly. See [reference settings](../directing/references.md).
+A top-level `"render"` records how the part is rendered. A new actor part gets
+`{"line_ref": true, "ref_prefix": false, "fill": true, "dips": true, "cast_lines": true, "predict_speed": true}`
+(`line_ref` by its [language pair](../languages/README.md)) in its script before the first
+render, and whatever you set yourself stays. See [references](../directing/references.md) for
+the first two and [Render](../directing/render.md#fill-and-speed-prediction) for the pace. A
+part already rendered keeps what it was rendered with.
 
 With `concise` timing (the default), each line starts at the window start. With
 `fill` on, its pace is then adjusted so it ends where the actor stops (see

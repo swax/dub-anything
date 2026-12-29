@@ -61,9 +61,10 @@ from dubbing.casting import voices
 from dubbing.casting.voicecast import character, load_voices
 from dubbing.fileops import json_sha256
 from dubbing.jobs import directed_script, job_state, say_list
-from dubbing.languages import LANGUAGES, PAIRS
+from dubbing.languages import LANGUAGES
 from dubbing.media import shots
 from dubbing.rendering import lengths
+from dubbing.rendering.options import new_render
 
 LISTS = {"line": "lines", "cap": "captions", "sign": "signs", "free": "voice_free", "layout": "subtitle_layout"}
 # What a row's last column may say: the list's fields but for those with a column of their own.
@@ -278,18 +279,6 @@ def add_say(lines, say):
     for line in lines:
         if "say" not in line and say_list.used(line["text"], say):
             line["say"] = say_list.respelled(line["text"], say)
-
-
-def new_render(pair):
-    """The render settings a new part in the actor's voice starts from (docs/directing/render.md)."""
-    return {
-        "line_ref": PAIRS[pair]["line_ref"],
-        "ref_prefix": False,
-        "fill": True,
-        "dips": True,
-        "cast_lines": True,
-        "predict_speed": True,
-    }
 
 
 def build(text, pair, cast, say=None, draft=()):

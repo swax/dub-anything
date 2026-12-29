@@ -9,11 +9,10 @@ delivery of its line and ends where the actor stops with [fill](render.md#fill-a
 
 **Per-line references** (`line_ref`). Each clean line can use its actor's
 original audio and matching source transcript as the reference. OmniVoice
-copies the reference's delivery and accent. For new Japanese → English actor dubs, set
-`"render": {"line_ref": true, "ref_prefix": false, ...}` and use the current
-line alone when clean, with a conversational fallback for unsafe lines.
-Existing scripts keep the shared prefix by default: the voice's clips from
-`voices.json`, a pause, then the current line, with their transcripts joined.
+copies the reference's delivery and accent. A new part uses the current line alone
+when clean, with a conversational fallback for unsafe lines. With `"ref_prefix": true`
+the reference is the voice's clips from `voices.json`, a pause, then the current line,
+with their transcripts joined.
 Those clips are intended to stabilize identity, but the engine receives one
 combined reference without separate roles. The prefix can compete with the
 current line's performance. The original trials established the benefit of
@@ -227,8 +226,8 @@ build one from a line heard through a telephone or a wall: the effect would come
 with every line that falls back to it.
 
 In the script, use
-`"render": {"line_ref": true, "ref_prefix": false, "fallback_voices":
-{"speaker_1": "speaker_1_fb"}}` alongside the other render settings.
+`"render": {"fallback_voices": {"speaker_1": "speaker_1_fb"}}` alongside any other
+render settings.
 Clean lines retain their own source audio and cache identity. Fallback takes
 include the selected reference's fingerprint, so changing that reference
 regenerates those takes and recomputes their pace. `qa.py fit --predict` likewise

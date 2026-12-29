@@ -73,15 +73,7 @@ def trial_script(pairs, source, duration):
         )
     return {
         "lines": lines,
-        "render": {
-            "voice": "actor",
-            "line_ref": False,
-            "ref_prefix": False,
-            "fill": False,
-            "predict_speed": False,
-            "dips": True,
-            "cast_lines": True,
-        },
+        "render": {"line_ref": False, "fill": False},
     }
 
 
