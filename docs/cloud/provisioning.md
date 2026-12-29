@@ -35,7 +35,7 @@ a second box for the job. It makes an SSH key for the job, rents with the job's 
 and the [watchdog](recovery.md#if-you-go-away-the-watchdog), destroys a box whose GPU another
 renter took, writes `work/cloud/<slug>/config` with the hosts `box` and `relay`, and
 measures what [Validate the hardware](#validate-the-hardware) asks for. A slow box ends with exit
-code 3 and is left for you to judge. With `--setup` it starts the [setup](#set-up-the-box) detached with
+code 3 and is left for you to judge. Cut short, the same command goes on with the box the job has. With `--setup` it starts the [setup](#set-up-the-box) detached with
 the terms saved in `work/cloud/model-terms.txt`: follow `/workspace/setup.log`, whose last
 line is `exit 0`. From the command to a working backend took 8 minutes on one box. By hand, the same goes:
 

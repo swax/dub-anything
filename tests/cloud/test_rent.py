@@ -27,9 +27,11 @@ class FakeBox:
 
     def __init__(self, speed=90e6, refuses=0):
         self.speed, self.refuses, self.ran, self.sent = speed, refuses, [], {}
-        self.config = "config"
+        self.config, self.setting_up = "config", False
 
     def run(self, script, attempt=0, check=False, **kw):
+        if "pgrep" in script:
+            return subprocess.CompletedProcess(script, 0 if self.setting_up else 1, b"", b"")
         self.ran.append(script)
         if self.refuses:
             self.refuses -= 1
@@ -108,7 +110,6 @@ class RentTests(unittest.TestCase):
         config = (folder / "config").read_text(encoding="utf-8")
         self.assertIn("Host box\n  HostName 203.0.113.7\n  Port 40000\n", config)
         self.assertIn("Host relay\n  HostName relay.example\n  Port 22\n", config)
-        self.assertEqual((folder / "instance_id").read_text(encoding="utf-8"), "41\n")
         self.assertFalse(any(KEY in path.read_text(encoding="utf-8") for path in folder.iterdir()))
         self.account[0].pop("ports")
         rent.write_config(folder, self.account[0])
@@ -124,10 +125,33 @@ class RentTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "has gone"):
             self.rent()
         self.offers = [dict(OFFER)]
-        self.account = [{"id": 5, "label": "dub-anything/parcel", "dph_total": 0.2}]
+        self.account = [{"id": n, "label": "dub-anything/parcel", "dph_total": 0.2} for n in (5, 6)]
         with self.assertRaisesRegex(SystemExit, "has a box already"):
             self.rent()
         self.assertFalse(self.rented())
+
+    def test_goes_on_with_the_box_an_interrupted_call_left(self):
+        with patch.object(rent, "wait", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.rent("--setup")
+        self.assertFalse((self.root / "work" / "cloud" / "parcel" / "config").exists())
+        self.offers, self.calls = [], []  # rented, so no longer on offer
+        with self.assertRaisesRegex(SystemExit, "more than the .0.20 agreed"):
+            self.rent(price="0.20")
+        self.rent("--setup")
+        self.assertFalse(self.rented())
+        self.assertIn(("attach", "ssh", "41", "ssh-ed25519 AAAA"), self.calls)
+        self.assertTrue((self.root / "work" / "cloud" / "parcel" / "config").exists())
+        self.assertIn("cloud_setup.sh", self.there.sent)
+        self.there.setting_up, self.there.sent = True, {}
+        self.rent("--setup")
+        self.assertEqual(self.there.sent, {})
+
+    def test_never_destroys_a_stopped_box_that_may_hold_the_job(self):
+        self.rent()
+        self.account[0]["intended_status"] = "stopped"
+        with self.assertRaisesRegex(SystemExit, "41 is stopped"):
+            self.rent()
+        self.assertEqual(len(self.account), 1)
 
     def test_destroys_a_box_whose_gpu_somebody_else_took(self):
         self.taken = True

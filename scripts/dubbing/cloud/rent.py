@@ -4,7 +4,8 @@
 
 <offer> is an ID from cloud.py offers. --max-price is the most the user agreed to pay an
 hour. An offer that now costs more, one whose address isn't where its listing says, and a
-second box for the same job are refused before anything is rented. Then, in order:
+second box for the same job are refused before anything is rented. When this command was
+cut short, the same one again goes on with the box the job already has. In order:
 
 1. The job gets an SSH key of its own, in work/cloud/<slug>/.
 2. The box is rented under the label dub-anything/<slug>, with the watchdog started at
@@ -125,18 +126,21 @@ def create(slug, offer, disk):
     return made
 
 
-def wait(slug, made, minutes=10):
-    """The box once it runs and SSH has a port, or an exit when it can't."""
+def wait(slug, made, new=True, minutes=10):
+    """The box once it runs and SSH has a port, or an exit when it can't. Only a new box is
+    destroyed for being stopped: an earlier one may hold the job."""
     until = time.monotonic() + minutes * 60
     while time.monotonic() < until:
         box = next((found for found in boxes(slug) if found["id"] == made), None)
         if box and box.get("intended_status") == "stopped":
+            if not new:
+                raise SystemExit(f"{made} is stopped: docs/cloud/recovery.md says how to start it again")
             vastai("destroy", "instance", str(made), "-y")
             raise SystemExit(f"somebody else took that GPU first: {made} never started and is destroyed. Rent another")
         if box and box.get("actual_status") == "running" and box.get("ssh_host"):
             return box
         time.sleep(5)
-    raise SystemExit(f"{made} isn't up after {minutes} minutes and is billing: cloud.py box {slug} shows it")
+    raise SystemExit(f"{made} isn't up after {minutes} minutes and is billing: run this again to go on waiting")
 
 
 def write_config(folder, box):
@@ -182,6 +186,8 @@ def ahead():
 
 def start_setup(box, options):
     """Send the setup script with the saved terms, and leave it running there."""
+    if box.run("pgrep -f '[c]loud_setup.sh'").returncode == 0:
+        return print("setup is running on the box already; its output: /workspace/setup.log")
     if ahead():
         # setup only pulls what fast-forwards, so it keeps commits that are already there
         box.run(
@@ -210,14 +216,23 @@ def main():
     parser.add_argument("--setup", nargs=argparse.REMAINDER, metavar="OPTION", help="start cloud_setup.sh with these")
     args = parser.parse_args()
     folder = folder_of(args.slug)
-    if why := refusal(args.slug, find(args.offer, args.disk), args.max_price):
+    there = boxes(args.slug)
+    new = len(there) != 1
+    if new and (why := refusal(args.slug, find(args.offer, args.disk), args.max_price)):
         sys.exit(f"not rented: {why}")
+    if not new and there[0]["dph_total"] > args.max_price:
+        sys.exit(f"the job has a box that costs more than the ${args.max_price:.2f} agreed:\n{row(there[0])}")
     key = own_key(folder)
-    made = create(args.slug, args.offer, args.disk)
-    save_text(folder / "instance_id", f"{made}\n")
-    print(f"rented {made} at {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime())} UTC", flush=True)
-    vastai("attach", "ssh", str(made), key)
-    rented = wait(args.slug, made)
+    made = create(args.slug, args.offer, args.disk) if new else there[0]["id"]
+    done = "rented" if new else "the job has a box already, going on with"
+    print(f"{done} {made} at {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime())} UTC", flush=True)
+    try:
+        vastai("attach", "ssh", str(made), key)
+    except SystemExit as error:
+        if new:
+            raise SystemExit(f"{made} is rented and billing, but: {error}") from error
+        print(error)  # it may have the key already: the try-out below needs it
+    rented = wait(args.slug, made, new)
     print(row(rented), flush=True)
     box = Box(write_config(folder, rented))
     try:
