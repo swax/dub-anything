@@ -83,9 +83,9 @@ def cmd_prep(args):
 
     print("transcribe + diarize")
     client.ensure_diarizer()
-    # VoiceStudio's per-segment references serve only renders without a script (auto:
-    # profiles). Cutting and transcribing them cost 7 minutes a part with Whisper on the CPU.
-    params = {"per_segment_refs": "true" if args.segment_refs else "false"}
+    # A script's lines bring their own references. Cutting and transcribing VoiceStudio's
+    # cost 7 minutes a part with Whisper on the CPU.
+    params = {"per_segment_refs": "false"}
     if args.speakers:
         params["num_speakers"] = args.speakers
     final, t0 = None, time.time()

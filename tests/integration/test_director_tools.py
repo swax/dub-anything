@@ -668,7 +668,7 @@ class Verification(Job):
 
     def test_receipt_generated_from_the_exported_mix(self):
         render = renderer.PartRender.__new__(renderer.PartRender)
-        render.args = SimpleNamespace(name=self.name, tag="")
+        render.args = SimpleNamespace(name=self.name)
         render.lines = self.script["lines"]
         render.job_id = "job"
         render.tgt = "en"

@@ -195,7 +195,7 @@ render, and whatever you set yourself stays. See [references](../directing/refer
 the first two and [Render](../directing/render.md#fill-and-speed-prediction) for the pace. A
 part already rendered keeps what it was rendered with.
 
-With `concise` timing (the default), each line starts at the window start. With
+Each line starts at the window start. With
 `fill` on, its pace is then adjusted so it ends where the actor stops (see
 [Render](../directing/render.md)); otherwise it's spoken at its natural pace. It may run up to 0.3 s past
 the end (`--overflow`). That allowance can reach a neighboring reply, so check

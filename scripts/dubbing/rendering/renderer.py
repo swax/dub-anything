@@ -93,12 +93,11 @@ class PartRender(planning.RenderPlan):
             "segment_ids": ids,
             "language": NAMES[self.tgt],
             "language_code": self.tgt,
-            "timing_strategy": args.timing,
-            "voice_match": args.voice_match,
+            "timing_strategy": "concise",
+            "voice_match": "consistent",
             "num_step": args.steps,
+            "overflow_budget_s": args.overflow,
         }
-        if args.timing == "concise":
-            body["overflow_budget_s"] = args.overflow
         if regen is not None:
             body["regen_only"] = regen
         return body
@@ -163,7 +162,7 @@ class PartRender(planning.RenderPlan):
             segments, ids, settings, regen = self.plan(first=n == 0 or self.pending_rerolls)
             if n and not regen and (done is not None or not self.fitting_paces):
                 break  # every take ends on the actor, or is as fast or slow as fill allows
-            if args.match_level and self.script:
+            if args.match_level:
                 self.level(segments, ids)
             self._announce(n, segments, regen)
             t0 = time.time()
@@ -174,7 +173,7 @@ class PartRender(planning.RenderPlan):
                 published = True
                 self.pending_rerolls = False
             except RuntimeError as e:
-                if "dub_timing_overflow" not in str(e) or not self.script:
+                if "dub_timing_overflow" not in str(e):
                     raise
                 # Failed attempts publish no takes. Keep the backend's validation
                 # detail available when the director repairs the reported line.
@@ -199,8 +198,7 @@ class PartRender(planning.RenderPlan):
             finally:
                 # Failed/cancelled attempts leave the last publication intact.
                 pacing.record_published_settings(self.rendered, settings, job_id, tgt, t0, regen, published=published)
-                if settings:
-                    save_json(self.rendered_path, self.rendered)
+                save_json(self.rendered_path, self.rendered)
             print(f"    ({time.time() - t0:.0f} s)")
             synthesized |= regen is None or bool(regen)
             if done is not None:
@@ -230,7 +228,7 @@ class PartRender(planning.RenderPlan):
         print(
             f"{'generate' if n == 0 else f'  fill pass {n}:'} {args.name}: {len(segments)} segments "
             f"({len(regen) if regen is not None else len(segments)} to synthesize), "
-            f"{args.timing}, {args.voice_match}, {args.steps} steps, {args.effect}, {args.engine}"
+            f"{args.steps} steps, {args.effect}, {args.engine}"
             + (
                 f", emotion from the original at {args.emo_alpha}"
                 if args.engine != "omnivoice" and args.emo_alpha
@@ -303,13 +301,7 @@ class PartRender(planning.RenderPlan):
         not published: when the take already published fits at its own pace, keep
         that pace for the passes to come. Returns whether it did."""
         args = self.args
-        if not (
-            self.mode["fill"]
-            and args.timing == "concise"
-            and args.engine == "omnivoice"
-            and not self.american
-            and not args.full
-        ):
+        if not self.mode["fill"] or args.engine != "omnivoice" or self.american or args.full:
             return False
         lid = self._rejected_line(e, ids)
         if lid is None or lid in self.reroll:
@@ -392,9 +384,9 @@ class PartRender(planning.RenderPlan):
         """The American voice: now that the takes' timing is settled, give the new ones
         the actor's timbre. VoiceStudio re-mixes the files it finds (the job has rendered).
         Levels are measured on the takes: level the new ones and re-mix (no synthesis)."""
-        args, script = self.args, self.script
-        voiced = bool(script) and self.american and self.convert(ids)
-        if script and (voiced or self.quieted or (args.match_level and synthesized)):
+        args = self.args
+        voiced = self.american and self.convert(ids)
+        if voiced or self.quieted or (args.match_level and synthesized):
             print(
                 "re-mix: "
                 + ", ".join(
@@ -421,12 +413,9 @@ class PartRender(planning.RenderPlan):
             **done,
             "client": {
                 "job_id": self.job_id,
-                "timing": args.timing,
                 "policy": {
-                    "timing": args.timing,
                     "overflow": args.overflow,
                     "match_level": args.match_level,
-                    "voice_match": args.voice_match,
                     "engine": args.engine,
                     "render_mode": self.mode,
                 },
@@ -435,7 +424,7 @@ class PartRender(planning.RenderPlan):
         if publication:
             receipt["client"]["export"] = publication
         save_json(self.work / "generate-result.json", receipt, indent=2)
-        if self.script and self.queued:
+        if self.queued:
             (self.work / "reroll.json").unlink(missing_ok=True)
 
     def export(self):
@@ -448,7 +437,6 @@ class PartRender(planning.RenderPlan):
             takes[lid] = file_sha256(core.take_wav(job_id, lid, tgt))
         out = out_dir(self.doc)
         out.mkdir(parents=True, exist_ok=True)
-        suffix = f".{args.tag}" if args.tag else ""
         print("export mp4")
         t0 = time.time()
         r = requests.get(
@@ -458,11 +446,11 @@ class PartRender(planning.RenderPlan):
         )
         if r.status_code >= 400:
             raise RuntimeError(f"download {r.status_code}: {r.text[:500]}")
-        mp4 = out / f"{args.name}.{tgt}{suffix}.mp4"
+        mp4 = out / f"{args.name}.{tgt}.mp4"
         video_sha = hashlib.sha256(r.content).hexdigest()
         mp4.write_bytes(r.content)
         r = requests.get(f"{client.API}/dub/srt/{job_id}", params={"lang": tgt}, timeout=120)
         r.raise_for_status()
-        (out / f"{args.name}.{tgt}{suffix}.srt").write_text(r.text, encoding="utf-8")
+        (out / f"{args.name}.{tgt}.srt").write_text(r.text, encoding="utf-8")
         print(f"  wrote {mp4} ({time.time() - t0:.0f} s)")
         return {"video_sha256": video_sha, "takes": takes, "order": list(takes)}

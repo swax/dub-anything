@@ -136,7 +136,7 @@ class PrepReportTests(unittest.TestCase):
             requests = MagicMock()
             requests.post.return_value.json.return_value = {"job_id": "job", "task_id": "task"}
             args = types.SimpleNamespace(
-                video=str(video), subtitles_only=False, source="ja", target="en", segment_refs=False, speakers=None
+                video=str(video), subtitles_only=False, source="ja", target="en", speakers=None
             )
             with (
                 patch.object(core, "WORK", root / "work"),

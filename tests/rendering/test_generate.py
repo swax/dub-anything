@@ -179,14 +179,11 @@ class GenerateTests(unittest.TestCase):
             full=False,
             engine="omnivoice",
             emo_alpha=0,
-            timing="concise",
-            voice_match="consistent",
             steps=32,
             effect="broadcast",
             overflow=0.3,
             match_level=False,
             no_export=True,
-            tag="",
         )
 
     def run_generate(self, args, wait=None, *, fill=False, spans=None):

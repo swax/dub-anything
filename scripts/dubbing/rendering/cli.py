@@ -28,9 +28,8 @@ prep <video> --subtitles-only [--source ja --target en]
                               audio.py separate to separate and audio.py draft to transcribe
 generate <name>               reads <part>/script.json (hand-directed lines:
                               start/end/voice/text, optional instruct/effect;
-                              voices from the job's voices.json) or else <target>.json
-                              ({segment_id: text}), synthesizes cloned speech in
-                              the part's target language, exports MP4 + SRT. By
+                              voices from the job's voices.json), synthesizes cloned
+                              speech in the part's target language, exports MP4 + SRT. By
                               default (the script's "render" block) each line's
                               reference ends with the actor's own original of it,
                               and takes are re-timed to end where the actor stops.
@@ -59,12 +58,6 @@ def main():
         action="store_true",
         help="prepare the part to be subtitled, not dubbed: the audio alone, without the backend",
     )
-    a.add_argument(
-        "--segment-refs",
-        action="store_true",
-        help="have VoiceStudio cut and transcribe a reference per segment, for undirected renders "
-        "(a script's lines bring their own: references.line_refs)",
-    )
     a.set_defaults(fn=part_setup.cmd_prep)
     w = sub.add_parser("write", help="build script.json from script.txt, a row a line")
     w.add_argument("parts", nargs="+", metavar="part")
@@ -82,8 +75,6 @@ def main():
     f.set_defaults(fn=lambda args: part_setup.fork(args.name))
     b = sub.add_parser("generate")
     b.add_argument("name")
-    b.add_argument("--timing", default="concise", choices=["concise", "stretch_video", "strict_slot", "smart_fit"])
-    b.add_argument("--voice-match", default="consistent", choices=["per_line", "consistent"])
     b.add_argument(
         "--steps",
         type=int,
@@ -96,14 +87,13 @@ def main():
         choices=options.EFFECTS,
         help="VoiceStudio voice processing per line; 'raw' skips compression/EQ/normalizing",
     )
-    b.add_argument("--tag", default="")
     b.add_argument("--full", action="store_true", help="re-synthesize every line")
     b.add_argument("--seed", type=int, help="fixed seed for the takes of an audition (cast.py audition --seed)")
     b.add_argument("--no-export", action="store_true", help="keep takes and backend mix but skip MP4/SRT download")
     b.add_argument(
         "--match-level", action="store_true", help="set each line's gain to the original actor's speech level"
     )
-    b.add_argument("--overflow", type=float, default=0.3, help="seconds a concise-mode line may run past its window")
+    b.add_argument("--overflow", type=float, default=0.3, help="seconds a line may run past its window")
     b.add_argument(
         "--engine",
         default=None,

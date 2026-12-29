@@ -107,7 +107,7 @@ hardware's are in [troubleshooting](troubleshooting.md).
 
 ## Timing and difficult words
 
-- **Timing strategy.** Use `concise`, dub.py's default: natural pace, placed at the
+- **Timing strategy.** `dub.py` asks for `concise`: natural pace, placed at the
   window start, and it fails loudly on overflow. `strict_slot` (the VoiceStudio UI
   default) stretches every line to fill its window, which gives slowed or rushed
   speech.

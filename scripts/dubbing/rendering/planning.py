@@ -70,19 +70,17 @@ class RenderPlan:
             raise SystemExit(f"{args.name} was prepped for subtitles only: prep a dub job to render voices")
         self.job_id = job_id = self.doc["job_id"]
         self.tgt = core.langs(args.name)[1]
-        self.script = script = load_json(work / "script.json")
-        self.lines = script["lines"] if script else []
+        script = load_json(work / "script.json")
+        if not script:
+            raise SystemExit(f"{args.name} has no script.json to render")
+        self.lines = script["lines"]
         self.explicit_seed = getattr(args, "seed", None)
         audition = getattr(args, "no_export", False) and re.fullmatch(r"\.audition[a-z]{10}", work.suffix)
         if self.explicit_seed is not None and not (audition and 0 <= self.explicit_seed < 2**31):
             raise ValueError(
                 "--seed requires an isolated audition (cast.py audition) and a seed from 0 through 2**31-1"
             )
-        self.mode = mode = (
-            options.render_mode(work, script, args, core.langs(args.name))
-            if script
-            else {"line_ref": False, "fill": False, "predict_speed": False, "voice": "actor"}
-        )
+        self.mode = mode = options.render_mode(work, script, args, core.langs(args.name))
         self.american = mode["voice"] == "american"
         if args.engine is None:
             args.engine = "indextts2" if self.american else "omnivoice"
@@ -98,7 +96,7 @@ class RenderPlan:
         self.rendered = load_json(self.rendered_path, {})
         # Takes qa.py lines --reroll flagged: synthesized again (on the first pass) for a fresh roll,
         # or, when only the voice conversion garbled them, converted again.
-        self.queued = load_json(work / "reroll.json", []) if script else []
+        self.queued = load_json(work / "reroll.json", [])
         self.reroll = {r["id"] for r in self.queued if not r.get("reconvert") and not r.get("settled")}
         self.pending_rerolls = bool(self.reroll)
         self.reconvert = {r["id"] for r in self.queued if r.get("reconvert")}
@@ -127,9 +125,6 @@ class RenderPlan:
     def plan(self, first):
         """One pass: the segments to send, their ids, the settings each take is made
         with, and the ids to synthesize (None: all)."""
-        if not self.script:
-            return self._undirected()
-        # Hand-directed lines: own timing, speaker and text per line.
         voices = load_voices()
         profile = voice_profiles.pass_profiles(self.work)
         segments, ids, settings = self._segments(first, voices, profile)
@@ -147,25 +142,6 @@ class RenderPlan:
         if self.args.full and first:
             return segments, ids, settings, None
         return segments, ids, settings, self._to_synthesize(first, ids, settings, stuck)
-
-    def _undirected(self):
-        """A part without a script: VoiceStudio's own segments, with <target>.json's text."""
-        segments, ids = [], []
-        dubbed = load_json(self.work / f"{self.tgt}.json")
-        for s in self.doc["segments"]:
-            text = dubbed.get(s["id"], "").strip()
-            if text:
-                segments.append(
-                    {
-                        "start": s["start"],
-                        "end": s["end"],
-                        "text": text,
-                        "profile_id": s.get("profile_id") or "",
-                        "target_lang": self.tgt,
-                    }
-                )
-                ids.append(s["id"])
-        return segments, ids, {}, None
 
     def _segments(self, first, voices, profile):
         """Each line as the backend takes it, its id, and the settings its take is made with."""
