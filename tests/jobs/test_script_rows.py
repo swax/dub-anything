@@ -169,10 +169,6 @@ class RoundTripTests(unittest.TestCase):
         self.assertNotIn("fallback_voices", rows)
         self.assertIn("render predict_speed=false", rows)
 
-    def test_a_field_rows_cannot_hold_is_refused(self):
-        with self.assertRaisesRegex(script_rows.RowError, "something_new"):
-            script_rows.rows_of({"lines": [], "something_new": 1}, PAIR, CAST)
-
 
 class DraftTests(unittest.TestCase):
     def test_draft_shows_other_hearings_only_where_they_differ(self):
@@ -288,6 +284,30 @@ class CommandTests(unittest.TestCase):
         self.write()
         self.assertEqual(self.load()["lines"][0]["start"], 0.9)
         self.assertNotIn("ready", self.load())
+
+    def test_what_no_row_writes_stays_in_the_script(self):
+        line = "1 2 anna | ただいま | I'm home!\n"
+        self.rows.write_text(line + "render dips=false\n", encoding="utf-8")
+        self.write()
+        sign = {"start": 1, "end": 2, "text": "Station", "box": [0.1, 0.1, 0.3, 0.2]}  # as media.py signs --set
+        added = {"notes": "quiet", "room_tone": [], "signs": [sign]}
+        script = {**self.load(), **added, "ready": True}
+        script["render"] |= {"predict_speed": False, "ambience": []}
+        self.script.write_text(json.dumps(script), encoding="utf-8")
+        self.rows.write_text(line.replace("home", "back"), encoding="utf-8")
+        for _ in range(2):
+            self.assertEqual(self.write()[0], 0)
+            built = self.load()
+            self.assertEqual({name: built.get(name) for name in added}, added)
+            self.assertEqual((built["render"]["ambience"], built["render"]["predict_speed"]), ([], False))
+            self.assertTrue(built["render"]["dips"])  # its row is gone
+            self.assertNotIn("ready", built)
+        self.rows.write_text(line + "render predict_speed=true\n", encoding="utf-8")  # the default, said by a row
+        self.write()
+        self.assertTrue(self.load()["render"]["predict_speed"])
+        self.rows.write_text(line + "sign 1 2 0.1,0.1,0.3,0.2 | 駅 | Stop\n", encoding="utf-8")
+        code, said = self.write()
+        self.assertEqual((code, "edited by hand" in said), (1, True))  # rather than one of the two signs lost
 
     def test_rows_that_never_reached_the_script_are_noticed(self):
         self.write()

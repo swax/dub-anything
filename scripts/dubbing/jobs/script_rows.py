@@ -34,10 +34,12 @@ again in the same words, and `say` for a line with a word from the job's say.txt
 (say_list), which spells names the way the voices should say them. The part is not marked ready: qa.py check does that. When only
 `sign` or `layout` rows changed, the dialogue stays as it is, with its ready mark.
 
-script.json keeps a stamp of the rows it came from. One without it, or edited since
-(a window moved by audio.py edges doesn't count), is only replaced with --force;
---export turns it into rows first. Rows changed or refused since the last write
-keep the part from being marked ready (unwritten).
+What no row writes stays as script.json has it: a render setting without a row, signs
+put there by media.py signs --set, room_tone and any other field. script.json keeps a
+stamp of what the rows did write. One without it, or with those edited since (a window
+moved by audio.py edges doesn't count), is only replaced with --force; --export turns
+it into rows first. Rows changed or refused since the last write keep the part from
+being marked ready (unwritten).
 
 --draft puts what is known about a line in a remark under it: how much of the translation
 fills the time the actor speaks, spaces and punctuation counted, and the most the line
@@ -73,6 +75,7 @@ FIELDS = {
     "layout": {"top", "left", "right"},
 }
 LISTS = {"line": "lines", "cap": "captions", "sign": "signs", "free": "voice_free", "layout": "subtitle_layout"}
+PICTURE = {"signs", "subtitle_layout"}  # the lists that no voice speaks
 EXTRA = re.compile(r";\s*(?=[a-z_]+=)")  # a remark may hold a semicolon of its own
 FIELD = re.compile(r"[a-z_]+=")
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
@@ -334,12 +337,19 @@ def build(text, pair, cast, say=None, draft=()):
     return script
 
 
-def stamp(script):
-    """A fingerprint of what the rows say, window times aside: audio.py edges moves those."""
+def written(script, text):
+    """The lists and render settings that rows write into the script built from them. A
+    default is no row's: it gives way to what script.json has."""
+    settings = set(re.findall(r"^\s*render\s+(\w+)\s*=", text, re.M)) | {"fallback_voices"}
+    return {name for name in LISTS.values() if name in script} | settings & set(script.get("render", {}))
+
+
+def stamp(script, names):
+    """A fingerprint of the lists among `names`, window times aside: audio.py edges moves those."""
     content = {
         name: [{k: v for k, v in e.items() if name != "lines" or k not in ("start", "end")} for e in script[name]]
         for name in LISTS.values()
-        if script.get(name)
+        if name in names and script.get(name)
     }
     return json_sha256(content)[:12]
 
@@ -361,9 +371,10 @@ def text_stamp(text, say=None, draft=()):
 
 def stamps(script, text, say=None, draft=()):
     """What script.json remembers of the rows it was built from: their stamp, one of all
-    but the text in the picture, with the window times as written, and the rows' own."""
-    heard = {k: v for k, v in script.items() if k not in ("signs", "subtitle_layout", "ready", "rows")}
-    return f"{stamp(script)} {json_sha256(heard)[:12]} {text_stamp(text, say, draft)}"
+    but the text in the picture, with the window times as written, the rows' own, and
+    what they write."""
+    heard, names = {k: v for k, v in script.items() if k not in PICTURE}, written(script, text)
+    return f"{stamp(script, names)} {json_sha256(heard)[:12]} {text_stamp(text, say, draft)} {','.join(sorted(names))}"
 
 
 def unwritten(part, script):
@@ -392,20 +403,28 @@ def write(part, force=False):
     text = rows.read_text(encoding="utf-8")
     say, draft = say_of(part), drafted_lines(part)
     script = build(text, pair_of(part), cast, say, draft)
-    if problems := directed_script.ready_problems(script, cast):
-        raise RowError("\n".join(problems))
-    was = (old or {}).get("rows", "").split(" ")
-    if old is not None and was[0] != stamp(old):
+    now, was = stamps(script, text, say, draft).split(" "), (old or {}).get("rows", "").split(" ")
+    names = written(script, text)
+    # A stamp from before it named what the rows wrote speaks for every list.
+    before = set(was[3].split(",")) if len(was) > 3 else names.union(LISTS.values())
+    ours = before | names
+    if old is not None and was[0] != stamp(old, ours):
         if not force:
             raise RowError(
                 "script.json was edited by hand: --export turns it into rows, --force replaces it with these"
             )
-        was = []
-    script["rows"] = stamps(script, text, say, draft)
-    if was[1:2] == script["rows"].split(" ")[1:2]:
+        was, ours = [], names.union(LISTS.values())
+    if was[1:2] == now[1:2] and names <= before | PICTURE:
         # Only the text in the picture changed: the dialogue stays as it was checked.
-        script = {**old, **{name: script.get(name) for name in ("signs", "subtitle_layout", "rows")}}
+        script = {**old, **{name: script.get(name) for name in PICTURE & ours}}
         script = {name: value for name, value in script.items() if value is not None}
+    elif old is not None:
+        if "render" in script:
+            script["render"].update((k, v) for k, v in old.get("render", {}).items() if k not in ours)
+        script |= {name: v for name, v in old.items() if name not in ours | {"render", "ready"}}
+    if problems := directed_script.ready_problems(script, cast):
+        raise RowError("\n".join(problems))
+    script["rows"] = " ".join(now)
     core.save_json(target, script)
     return script
 
@@ -421,7 +440,7 @@ def summary(script):
 
 
 def rows_of(script, pair, cast, say=None):
-    """script.json's content as rows that build() turns back into it."""
+    """What rows can hold of script.json, as rows that build() turns back into it."""
     source = pair[0]
 
     def shown(v):
@@ -438,9 +457,6 @@ def rows_of(script, pair, cast, say=None):
     def span(entry):
         return f"{entry['start']:g} {entry['end']:g}"
 
-    left = set(script) - {*LISTS.values(), "render", "ready", "rows"}
-    if left:
-        raise RowError(f"rows can't hold {', '.join(sorted(left))}")
     rows = []
     unnumbered = [{k: v for k, v in line.items() if k != "take"} for line in script["lines"]]
     number_takes(unnumbered)
