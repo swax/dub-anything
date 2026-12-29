@@ -250,13 +250,9 @@ def clips_overflow(lines, i, mode, voices, job_id, lang="en", overflow=0.3):
     """Whether line i's take, made from the voice's clips instead of the line's own
     original, would run past its room at the fastest speed it may have. A line hurried in
     a crowded window can fit only at the actor's own pace; from the clips it would stop the part."""
-    key = references.fallback_voice(lines[i], mode, voices)
-    if "clips" not in voices[key]:
-        return False
-    words = voicecast.spoken_text(lines[i])
-    length = take_length(voicecast.voice_wav(key), voices[key].get("ref_text", ""), words, lang=lang)
+    length = line_length(lines[i], mode, voices, lang=lang)
     fastest = lines[i].get("speed", FILL_SPEED[1] if mode.get("fill", True) else 1.0)
-    return crowding(length, room(lines, i, overflow, part_length(job_id)), fastest) == "OVER?"
+    return bool(length) and crowding(length, room(lines, i, overflow, part_length(job_id)), fastest) == "OVER?"
 
 
 def _voicestudio_normalizer(backend):
@@ -343,6 +339,18 @@ def take_length(ref_audio, ref_text, text, speed=1.0, lang="en", gain=False):
     plain = estimator.estimate_duration(text, ref_text, frames, low_threshold=None)
     stretched = estimator.estimate_duration(text, ref_text, frames)
     return at_speed((stretched - STRETCH_USED * (stretched - plain)) / OMNIVOICE_FPS, speed)
+
+
+def line_length(line, mode, voices, own=None, **how):
+    """take_length (which `how` goes to) for a line's take from the reference its render uses:
+    `own`, its original as references.line_refs gives it, or else the clips of the voice it
+    falls back to. None for a voice without clips."""
+    if not own:
+        key = references.fallback_voice(line, mode, voices)
+        if "clips" not in voices[key]:
+            return None
+        own = voicecast.voice_wav(key), voices[key].get("ref_text", "")
+    return take_length(*own, voicecast.spoken_text(line), **how)
 
 
 def weight_for(seconds, frames, ref_text):
@@ -466,35 +474,26 @@ def fit_rows(name, overflow=0.3, predict=False, short=False, voice=None, notes=N
     slowest = FILL_SPEED[0] if mode["fill"] and american else 1.0
     voices = voicecast.load_voices()
     ids = [voicecast.line_id(line, voices) for line in lines]
-    own, base = {}, {}  # per-line references by line id, voices' references by key
+    own = {}  # per-line references by line id
     check_references = (
         bool(mode.get("fallback_voices"))
         or any("fallback_voice" in line for line in lines)
         or any("fallback_voice" in settings for settings in rendered.values())
     )
-    if predict and not american:
-        todo = [
-            k
-            for k, i in enumerate(ids)
-            if (check_references or not core.take_wav(job, i, tgt).exists()) and "clips" in voices[lines[k]["voice"]]
-        ]
-        keys = {references.fallback_voice(lines[k], mode, voices) for k in todo}
-        base = {
-            key: (voicecast.voice_wav(key), voices[key].get("ref_text", "")) for key in keys if "clips" in voices[key]
-        }
-        if todo and mode["line_ref"]:
-            # Generation checks the full cast, including lines with cached takes.
-            # Keep those rivals and their cached source checks after a rewording.
-            own = references.line_refs(
-                work,
-                job,
-                lines,
-                ids,
-                dips=mode["dips"],
-                cast_lines=mode["cast_lines"],
-                prefix=mode["ref_prefix"],
-                notes=notes,
-            )
+    due = check_references or any(not core.take_wav(job, i, tgt).exists() for i in ids)
+    if predict and due and mode["line_ref"] and not american:
+        # Generation checks the full cast, including lines with cached takes.
+        # Keep those rivals and their cached source checks after a rewording.
+        own = references.line_refs(
+            work,
+            job,
+            lines,
+            ids,
+            dips=mode["dips"],
+            cast_lines=mode["cast_lines"],
+            prefix=mode["ref_prefix"],
+            notes=notes,
+        )
     spans = actor_spans(job, lines) if short or (predict and american) else [None] * len(lines)
     total = part_length(job)
     rows = []
@@ -528,12 +527,11 @@ def fit_rows(name, overflow=0.3, predict=False, short=False, voice=None, notes=N
             row["flag"] = "OVER" if row["speech"] > row["room"] else ("tight" if row["speech"] > row["window"] else "")
         else:
             row["speech"], row["flag"] = None, ""
-            ref = own.get(sid) or base.get(references.fallback_voice(line, mode))
             if american and predict:
                 time = span[1] - span[0] if span else row["window"]
                 length = row["est"] = indextts_length(voicecast.spoken_text(line), time)
-            elif ref:
-                length = row["est"] = take_length(*ref, voicecast.spoken_text(line), lang=tgt)
+            elif predict and (length := line_length(line, mode, voices, own.get(sid), lang=tgt)):
+                row["est"] = length
             if length:
                 if "speed" in line:
                     row["est"] = at_speed(length, line["speed"], exponent)

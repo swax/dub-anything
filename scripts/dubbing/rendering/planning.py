@@ -9,8 +9,8 @@ import soundfile as sf
 
 from dubbing import core
 from dubbing.casting import voicecast
-from dubbing.casting.references import fallback_voice, line_refs, reference_settings, reference_signature
-from dubbing.casting.voicecast import load_voices, voice_wav
+from dubbing.casting.references import line_refs, reference_settings, reference_signature
+from dubbing.casting.voicecast import load_voices
 from dubbing.core import bulk_of, load_json, part_dir
 from dubbing.fileops import take_fingerprint
 from dubbing.languages import LANGUAGES
@@ -22,10 +22,10 @@ from dubbing.rendering.lengths import (
     actor_spans,
     guard_speed,
     indextts_length,
+    line_length,
     part_length,
     room,
     speech_length,
-    take_length,
 )
 
 
@@ -228,7 +228,7 @@ class RenderPlan:
         """Re-time takes that stop well short of the actor or run past them:
         render them at the speed that lands their end on the actor's last sound.
         With predict_speed, a line with no take yet starts at the speed its
-        predicted length (take_length, or indextts_length) asks for, and every
+        predicted length (line_length, or indextts_length) asks for, and every
         correction follows at_speed rather than assuming length changes in
         proportion to speed. IndexTTS's duration factor is exact: it does.
         An OmniVoice take nobody has measured also starts fast enough to stay in its
@@ -250,18 +250,12 @@ class RenderPlan:
                 prev, speed = None, None
             if length is None and end and mode["predict_speed"] and american:
                 length, prev, speed = indextts_length(voicecast.spoken_text(line), span[1] - span[0]), None, None
-            elif (
-                length is None
-                and mode["predict_speed"]
-                and not american
-                and (i in refs or "clips" in voices[line["voice"]])
-            ):
-                selected = fallback_voice(line, mode)
-                ref = refs.get(i) or (voice_wav(selected), voices[selected].get("ref_text", ""))
-                # The prediction is at natural pace, whatever speed a lost take had.
-                words = voicecast.spoken_text(line)
-                length, prev, speed = take_length(*ref, words, lang=self.tgt), None, None
-                quiet = take_length(*ref, words, lang=self.tgt, gain=True)
+            elif length is None and mode["predict_speed"] and not american:
+                length = line_length(line, mode, voices, refs.get(i), lang=self.tgt)
+                if length:
+                    # The prediction is at natural pace, whatever speed a lost take had.
+                    prev, speed = None, None
+                    quiet = line_length(line, mode, voices, refs.get(i), lang=self.tgt, gain=True)
             if end and length and abs(length - end) > FILL_TOL:
                 speed = pacing.fill_speed(length, end, prev, power=power, measured=measured)
             if length and not measured and mode["predict_speed"] and not american and "speed" not in line:
