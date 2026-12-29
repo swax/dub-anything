@@ -8,11 +8,40 @@ from dubbing import core
 from dubbing.audio import ambience, voice_free
 from dubbing.casting.references import fallback_voice
 from dubbing.casting.voicecast import line_id
+from dubbing.languages import LANGUAGES
 from dubbing.rendering.lengths import FILL_SPEED
+from dubbing.rendering.options import EFFECTS
 from dubbing.subtitles import ass
 
 AMERICAN_RENDER = {"line_ref": False, "fill": True, "dips": False, "cast_lines": False, "voice": "american"}
 ACTOR_RENDER = {"line_ref": True, "fill": True, "dips": True, "cast_lines": True, "voice": "actor"}
+
+# Every field a script may have (docs/reference/script-format.md), those of its lists by list.
+# render.ambience and voice_free check their own.
+COMMON = {"start", "end", *core.REMARKS}
+SAID = COMMON | {"voice", "text", "subtitle", *LANGUAGES}
+FIELDS = {
+    "lines": SAID
+    | {"take", "line_ref", "fallback_voice", "ref_prefix", "actor_end", "speed", "text_us", "instruct"}
+    | {"effect", "attenuate_db", "say", "emo_alpha"},
+    "captions": SAID,
+    "signs": COMMON | {"text", "box", "place", "box_end", "seen", "size", "width", "boxed", *LANGUAGES},
+    "subtitle_layout": COMMON | {"top", "left", "right"},
+}
+SCRIPT = {*FIELDS, "voice_free", "room_tone", "render", "ready", "rows", *core.REMARKS}
+RENDER = {*AMERICAN_RENDER, "ref_prefix", "predict_speed", "fallback_voices", "ambience", *core.REMARKS}
+
+
+def unknown_fields(script):
+    """The fields nothing reads, a misspelt one among them, with where they stand."""
+    found = [key for key in script if key not in SCRIPT]
+    if isinstance(script.get("render"), dict):
+        found += [f"render.{key}" for key in script["render"] if key not in RENDER]
+    for name, known in FIELDS.items():
+        entries = script.get(name) if isinstance(script.get(name), list) else []
+        for i, entry in enumerate(entries):
+            found += [f"{name}[{i}].{key}" for key in entry if key not in known] if isinstance(entry, dict) else []
+    return [f"unknown field {field}" for field in found]
 
 
 def subtitles_only(job):
@@ -84,6 +113,12 @@ def cue_problems(line, label, *, caption, mode, voices, american):
                 problems.append(f"{label}.actor_end must be a finite time inside the line's window")
         if "ref_prefix" in line and not isinstance(line["ref_prefix"], bool):
             problems.append(f"{label}.ref_prefix must be true or false")
+        if line.get("effect", EFFECTS[0]) not in EFFECTS:
+            problems.append(f"{label}.effect must be one of {', '.join(EFFECTS)}")
+        if not ass.finite(line.get("take", 1)):
+            problems.append(f"{label}.take must be a number")
+        if not ass.finite(line.get("attenuate_db", 0)) or line.get("attenuate_db", 0) < 0:
+            problems.append(f"{label}.attenuate_db must be a number of decibels, 0 or more")
         if "speed" in line and (not ass.finite(line["speed"]) or not FILL_SPEED[0] <= line["speed"] <= FILL_SPEED[1]):
             problems.append(f"{label}.speed must be finite and between {FILL_SPEED[0]} and {FILL_SPEED[1]}")
     if not isinstance(line.get("text"), str):
@@ -117,7 +152,7 @@ def ready_problems(script, voices=None, american=False, actor=True):
     if not isinstance(script, dict):
         return ["script must be an object"]
 
-    problems = render_problems(script, voices)
+    problems = unknown_fields(script) + render_problems(script, voices)
     mode = script.get("render")
     for field in ("lines", "captions"):
         if field == "captions" and field not in script:
@@ -139,6 +174,8 @@ def ready_problems(script, voices=None, american=False, actor=True):
         problems += ass.layout_problems(script["subtitle_layout"])
     if "signs" in script:
         problems += ass.sign_problems(script["signs"])
+    if script.get("room_tone", []) != []:
+        problems.append("room_tone can only be [], which turns the repair off: carry a sound on with render.ambience")
     if "voice_free" in script and not problems:
         problems += voice_free.problems(script)
     if not problems and voices is not None:

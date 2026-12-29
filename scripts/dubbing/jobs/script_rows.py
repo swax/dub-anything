@@ -65,16 +65,13 @@ from dubbing.languages import LANGUAGES, PAIRS
 from dubbing.media import shots
 from dubbing.rendering import lengths
 
-REMARKS = set(core.REMARKS)
-FIELDS = {
-    "line": REMARKS
-    | {"take", "line_ref", "fallback_voice", "ref_prefix", "actor_end", "speed", "text_us", "instruct"}
-    | {"effect", "attenuate_db", "subtitle", "say"},
-    "cap": REMARKS | {"subtitle", "voice"},
-    "sign": REMARKS | {"place", "box_end", "seen", "size", "width", "boxed"},
-    "layout": {"top", "left", "right"},
-}
 LISTS = {"line": "lines", "cap": "captions", "sign": "signs", "free": "voice_free", "layout": "subtitle_layout"}
+# What a row's last column may say: the list's fields but for those with a column of their own.
+COLUMNS = {"line": {"voice"}, "cap": set(), "sign": {"box"}, "layout": set()}
+FIELDS = {
+    kind: directed_script.FIELDS[LISTS[kind]] - {"start", "end", "text", *LANGUAGES, *own}
+    for kind, own in COLUMNS.items()
+}
 PICTURE = {"signs", "subtitle_layout"}  # the lists that no voice speaks
 EXTRA = re.compile(r";\s*(?=[a-z_]+=)")  # a remark may hold a semicolon of its own
 FIELD = re.compile(r"[a-z_]+=")
@@ -105,7 +102,7 @@ def extras(column, kind):
         if not eq or key not in FIELDS[kind]:
             raise RowError(f"unknown field {key!r} (known: {', '.join(sorted(FIELDS[kind]))})")
         # A remark, or words to speak or show, stay text even when they look like a number.
-        words = key in REMARKS or key in ("text_us", "subtitle", "say", "instruct")
+        words = key in core.REMARKS or key in ("text_us", "subtitle", "say", "instruct")
         found[key] = text.strip() if words else value(text.strip())
     return found
 

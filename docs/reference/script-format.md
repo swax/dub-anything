@@ -10,6 +10,8 @@
 ]}
 ```
 
+`qa.py check` and `dub.py write` stop at a field they don't know, such as a misspelt one.
+
 ## A script as rows
 
 A part's JSON repeats its field names on every line. `<part>/script.txt` says the

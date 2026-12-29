@@ -499,12 +499,29 @@ class ReadyPreflightTests(unittest.TestCase):
             ({"lines": [], "captions": [{"start": 0, "end": 1}]}, "captions[0].text must be text"),
             ({"lines": [], "captions": [{"start": 0, "end": 1, "text": None}]}, "captions[0].text must be text"),
             ({"lines": [], "render": []}, "render must be an object"),
+            ({"lines": [self.line(attenuate=3)]}, "unknown field lines[0].attenuate"),
+            ({"lines": [], "caption": []}, "unknown field caption"),
+            ({"lines": [], "render": {"fil": True}}, "unknown field render.fil"),
+            ({"lines": [], "room_tone": [{"start": 0, "end": 1}]}, "room_tone can only be []"),
+            ({"lines": [self.line(effect="sounds muffled")]}, "effect must be one of"),
+            ({"lines": [self.line(attenuate_db="3")]}, "attenuate_db must be a number"),
+            ({"lines": [self.line(take="second")]}, "take must be a number"),
         ):
             with self.subTest(script=script):
                 self.assertIn(error, "\n".join(directed_script.ready_problems(script, {"speaker_a": {}})))
 
     def test_valid_original_and_overlapping_subtitle_scripts(self):
         self.assertEqual(directed_script.ready_problems({"lines": []}, {}), [])
+        full = self.line(effect="pa", take=2, attenuate_db=2.5, note="low", listen="who?", emo_alpha=0.4)
+        script = {
+            "lines": [full],
+            "notes": "a remark",
+            "ready": True,
+            "rows": "a b",
+            "room_tone": [],
+            "render": {"voice": "actor"},
+        }
+        self.assertEqual(directed_script.ready_problems(script, {"speaker_a": {}}), [])
         # Subtitle jobs do not need a cast. Captions may overlap spoken lines.
         line = {"start": 0, "end": 2, "text": "Good morning."}
         script = {"lines": [line], "captions": [{**line, "start": 1}]}
