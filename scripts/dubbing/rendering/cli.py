@@ -38,9 +38,7 @@ generate <name>               reads <part>/script.json (hand-directed lines:
 
 import argparse
 import pathlib
-import time
 
-from dubbing.core import save_json
 from dubbing.jobs import row_edits, script_rows
 from dubbing.rendering import client, options, part_setup, renderer
 from dubbing.rendering.lengths import FILL_SPEED, FILL_TOL
@@ -100,15 +98,8 @@ def main():
     )
     b.add_argument("--tag", default="")
     b.add_argument("--full", action="store_true", help="re-synthesize every line")
-    b.add_argument(
-        "--only", help="synthesize only these zero-based comma-separated line indices; needs a full baseline"
-    )
-    b.add_argument(
-        "--seed", type=int, help="opt-in fixed seed for --only actor/OmniVoice lines, via private clone profiles"
-    )
+    b.add_argument("--seed", type=int, help="fixed seed for the takes of an audition (cast.py audition --seed)")
     b.add_argument("--no-export", action="store_true", help="keep takes and backend mix but skip MP4/SRT download")
-    b.add_argument("--metrics", type=pathlib.Path, help="optional JSON costs: lock wait, held wall time, backend tasks")
-    b.add_argument("--task-outcome", type=pathlib.Path, help="prepared selected-only child outcome receipt")
     b.add_argument(
         "--match-level", action="store_true", help="set each line's gain to the original actor's speech level"
     )
@@ -162,31 +153,14 @@ def main():
     args = p.parse_args()
     if (args.fn is part_setup.cmd_prep and args.subtitles_only) or args.cmd in ("fork", "write", "edit"):
         return args.fn(args)  # ffmpeg, links or text: no model, so no GPU lock
-    started = time.perf_counter()
     hold_gpu()  # both ask the backend to run models: transcription, or synthesis
     if args.fn is not renderer.cmd_generate:
         return args.fn(args)
-    args._metrics = (
-        {
-            "gpu_lock_wait_s": time.perf_counter() - started,
-            "backend_tasks": [],
-            "active_gpu_s": None,
-            "scope": "Backend tasks include generation/fill/remix; active GPU compute is not isolated.",
-        }
-        if args.metrics
-        else None
-    )
-    held = time.perf_counter()
     # With the GPU held, so no prep, of this job or another, loads its models back in between.
     if not backend.release_prep():
         raise SystemExit("the backend won't restart (scripts/backend.py status)")
     client.flush_gpu()
     try:
         args.fn(args)
-        if args._metrics is not None:
-            args._metrics["completed"] = True
     finally:
         client.flush_gpu()
-        if args._metrics is not None:
-            args._metrics["held_wall_s"] = time.perf_counter() - held
-            save_json(args.metrics, args._metrics, indent=2)

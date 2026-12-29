@@ -2,7 +2,6 @@
 
 import hashlib
 import os
-import pathlib
 import re
 import shutil
 import subprocess
@@ -14,11 +13,10 @@ from dubbing import core
 from dubbing.audio import ambience
 from dubbing.casting import voicecast
 from dubbing.casting.voicecast import load_voices, voice_wav
-from dubbing.core import HERE, HF_CACHE, load_json, out_dir, part_dir, report_result, save_json
+from dubbing.core import HERE, HF_CACHE, out_dir, report_result, save_json
 from dubbing.fileops import file_sha256, take_fingerprint
 from dubbing.languages import NAMES
 from dubbing.rendering import client, lengths, levels, pacing, planning
-from dubbing.rendering.generation import GenerationOutcome, UnknownTaskOutcome, require_settled_generation
 
 FILL_PASSES = 2  # re-timing passes after the natural-pace render; a third changed nothing in trials
 FRESH_ROLLS = 2  # more tries at a line's first take, or one QA asked for, when it runs past its room
@@ -26,37 +24,6 @@ FIRST_FITS = 4  # lines of a first render that may be asked for again before it 
 
 
 def cmd_generate(args):
-    work = part_dir(args.name)
-    path = getattr(args, "task_outcome", None)
-    args._generation = None
-    if getattr(args, "only", None) is None:
-        require_settled_generation(work)
-        if path is not None:
-            raise ValueError("--task-outcome requires --only")
-        return _cmd_generate(args)
-    if path is None:
-        ticket = GenerationOutcome.prepare(work)
-    else:
-        active = load_json(work / "shorttakes" / "active-generation.json", {})
-        if active.get("path") != str(pathlib.Path(path).resolve()):
-            raise UnknownTaskOutcome("Selected child does not own the prepared outcome")
-        ticket = active
-    generation = args._generation = GenerationOutcome(work, ticket)
-    error = None
-    try:
-        return _cmd_generate(args)
-    except BaseException as exception:
-        error = exception
-        if generation.unknown():
-            raise UnknownTaskOutcome(
-                f"Backend task outcome unknown; retain evidence and reconcile: {generation.path}"
-            ) from exception
-        raise
-    finally:
-        generation.finish(error)
-
-
-def _cmd_generate(args):
     render = PartRender(args)
     with ambience.render_bed(core.JOBS / render.job_id, render.mode, render.lines):
         done = render.render()
@@ -106,12 +73,12 @@ class PartRender(planning.RenderPlan):
 
     def quiet_starts(self, ids):
         """Silence the breath or click some takes begin with (lengths.quiet_start), before
-        they are measured and mixed. A converted take was gated already, and a take this
-        render didn't select stays as it is. Returns whether a take changed."""
+        they are measured and mixed. A converted take was gated already. Returns
+        whether a take changed."""
         changed = []
         for index, lid in enumerate(ids):
             wav = core.take_wav(self.job_id, lid, self.tgt)
-            if lid in self.protected or not wav.exists() or self.converted.get(lid) == take_fingerprint(wav):
+            if not wav.exists() or self.converted.get(lid) == take_fingerprint(wav):
                 continue
             if held := lengths.quiet_start(wav):
                 changed.append(f"L{index:02d} {held:.2f} s")
@@ -145,60 +112,11 @@ class PartRender(planning.RenderPlan):
     # ---- sending it ----
 
     def run(self, body):
-        """Send one pass to the backend and wait for it. A selected-only render keeps
-        its receipt current around the request and puts back any take it didn't select."""
-        args, work, job_id, tgt = self.args, self.work, self.job_id, self.tgt
-        started = time.perf_counter()
-        generation = args._generation
-        request_outcome = None
-        if generation is not None:
-            generation.preserve(
-                [self.rendered_path, work / "script.json", work / "generate-result.json"]
-                + [core.take_wav(job_id, lid, tgt, kind) for lid in body["segment_ids"] for kind in ("seg", "src")]
-            )
-            request_outcome = generation.start_request(body)
-        try:
-            r = requests.post(f"{client.API}/dub/generate/{job_id}", json=body, timeout=120)
-            if r.status_code >= 400:
-                raise RuntimeError(f"generate {r.status_code}: {r.text}")
-            task_id = r.json()["task_id"]
-            if generation is not None:
-                generation.task(request_outcome, task_id)
-            try:
-                result = client.wait_task(task_id, {"done"})
-            except client.BackendTaskError as error:
-                if generation is not None:
-                    generation.terminal(request_outcome, error.event)
-                raise
-            if generation is not None:
-                generation.terminal(request_outcome, result)
-            return result
-        finally:
-            metrics = getattr(args, "_metrics", None)
-            if metrics is not None:
-                metrics["backend_tasks"].append(
-                    {
-                        "seconds": time.perf_counter() - started,
-                        "regenerated_ids": body.get("regen_only"),
-                        "speeds": {i: s.get("speed", 1.0) for i, s in zip(body["segment_ids"], body["segments"])},
-                    }
-                )
-            changed = []
-            safe = request_outcome is None or request_outcome["status"] != "unknown"
-            for lid, (wav, baseline) in self.protected.items() if safe else ():
-                if not wav.exists() or wav.read_bytes() != baseline:
-                    # Preserve unexpected output too, but never leave an unselected
-                    # take silently changed by the backend's full-regeneration guard.
-                    if wav.exists():
-                        folder = work / "shorttakes" / "unexpected"
-                        folder.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(wav, folder / f"{lid}-{take_fingerprint(wav)}.wav")
-                    temp = wav.with_name(wav.name + ".restore.tmp")
-                    temp.write_bytes(baseline)
-                    temp.replace(wav)
-                    changed.append(lid)
-            if changed:
-                raise RuntimeError(f"backend changed unselected caches; originals restored: {changed}")
+        """Send one pass to the backend and wait for it."""
+        r = requests.post(f"{client.API}/dub/generate/{self.job_id}", json=body, timeout=120)
+        if r.status_code >= 400:
+            raise RuntimeError(f"generate {r.status_code}: {r.text}")
+        return client.wait_task(r.json()["task_id"], {"done"})
 
     # ---- the passes, in order ----
 
@@ -210,24 +128,14 @@ class PartRender(planning.RenderPlan):
         args = self.args
         prev_engine = client.use_tts_engine(args.engine)
         try:
-            if args._generation is not None:
-                args._generation.doc["previous_engine"] = prev_engine
-                args._generation.save()
             done, ids, synthesized, recovered_adjustment, stopped = self._passes()
-            can_remix = not self.forced_regeneration or (
-                not args.full and self.only is None and not self.pending_rerolls
-            )
-            if done is None and recovered_adjustment and can_remix:
+            if done is None and recovered_adjustment and not args.full and not self.pending_rerolls:
                 done, ids = self._remix_published()
             if done is None:
                 self._report_overflow(stopped)
             return self._convert_and_level(done, ids, synthesized)
         finally:
-            if (
-                prev_engine
-                and prev_engine != args.engine
-                and (args._generation is None or not args._generation.unknown())
-            ):
+            if prev_engine and prev_engine != args.engine:
                 client.use_tts_engine(prev_engine)
 
     def _passes(self):
@@ -266,8 +174,6 @@ class PartRender(planning.RenderPlan):
                 published = True
                 self.pending_rerolls = False
             except RuntimeError as e:
-                if args._generation is not None and args._generation.unknown():
-                    raise
                 if "dub_timing_overflow" not in str(e) or not self.script:
                     raise
                 # Failed attempts publish no takes. Keep the backend's validation
@@ -292,18 +198,8 @@ class PartRender(planning.RenderPlan):
                     print(f"  L{e.event['segment']:02d}: the take ran past its room; asking for another at {pace:g}")
             finally:
                 # Failed/cancelled attempts leave the last publication intact.
-                if args._generation is None or not args._generation.unknown():
-                    pacing.record_published_settings(
-                        self.rendered,
-                        settings,
-                        job_id,
-                        tgt,
-                        t0,
-                        regen,
-                        published=published,
-                        selected={ids[k] for k in self.only} if self.only is not None else None,
-                    )
-                if settings and (args._generation is None or not args._generation.unknown()):
+                pacing.record_published_settings(self.rendered, settings, job_id, tgt, t0, regen, published=published)
+                if settings:
                     save_json(self.rendered_path, self.rendered)
             print(f"    ({time.time() - t0:.0f} s)")
             synthesized |= regen is None or bool(regen)
@@ -319,7 +215,7 @@ class PartRender(planning.RenderPlan):
                     # doesn't count, so a different line's rejected re-timing in each
                     # pass can't use up the passes before the word re-rolls publish.
                     last += 1
-                if not mode["fill"] or n == last or (self.forced_regeneration and not recovered_adjustment):
+                if not mode["fill"] or n == last or ((args.full or self.reroll) and not recovered_adjustment):
                     break
                 if not any(core.take_wav(job_id, lid, tgt).exists() for lid in ids):
                     print("  no published takes to measure; revise the reported line before retrying")
@@ -366,7 +262,7 @@ class PartRender(planning.RenderPlan):
     def _fresh_take_rejected(self, e, ids):
         """Whether the rejected line is one QA queued for a fresh take. Takes of one
         line differ by a few tenths of a second, so the next roll may well fit."""
-        return self.only is None and self.pending_rerolls and self._rejected_line(e, ids) in self.reroll
+        return self.pending_rerolls and self._rejected_line(e, ids) in self.reroll
 
     def _fresh_take_pace(self, e, ids, settings):
         """The speed to ask of the next roll of a fresh take the backend measured too
@@ -390,7 +286,6 @@ class PartRender(planning.RenderPlan):
             lid is None
             or not self.mode["fill"]
             or self.american
-            or self.only is not None
             or self.first_tries[lid] >= FRESH_ROLLS
             or len(self.first_paces.keys() - {lid}) >= FIRST_FITS
             or "speed" in self.lines[e.event["segment"]]
@@ -414,7 +309,6 @@ class PartRender(planning.RenderPlan):
             and args.engine == "omnivoice"
             and not self.american
             and not args.full
-            and self.only is None
         ):
             return False
         lid = self._rejected_line(e, ids)
@@ -528,7 +422,6 @@ class PartRender(planning.RenderPlan):
             "client": {
                 "job_id": self.job_id,
                 "timing": args.timing,
-                "wav_kind": "slotted" if args.timing == "strict_slot" else "natural",
                 "policy": {
                     "timing": args.timing,
                     "overflow": args.overflow,
@@ -542,7 +435,7 @@ class PartRender(planning.RenderPlan):
         if publication:
             receipt["client"]["export"] = publication
         save_json(self.work / "generate-result.json", receipt, indent=2)
-        if self.script and self.queued and self.only is None:
+        if self.script and self.queued:
             (self.work / "reroll.json").unlink(missing_ok=True)
 
     def export(self):

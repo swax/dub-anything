@@ -1,6 +1,7 @@
 """Kept takes must be scored using the current language QA rules, and the CPU hears in int8."""
 
 import contextlib
+import hashlib
 import io
 import json
 import pathlib
@@ -225,6 +226,19 @@ class PitchTests(unittest.TestCase):
             self.assertEqual(flagged[0]["got"], "Yellow bear.")
             self.assertIn("match", printed)
             self.assertIn("pitch: 8 semitones", printed)
+
+
+class RollsKeyTests(unittest.TestCase):
+    def test_a_seed_and_its_profile_are_the_same_way_of_making_a_take(self):
+        settings = {"steps": 32, "effect": "broadcast"}
+        old = json.dumps({**settings, "speed": None, "seed": None}, sort_keys=True)
+        expected = "L0:" + hashlib.sha1(old.encode()).hexdigest()[:8]
+        self.assertEqual(lineqa.rolls_key("L0", settings), expected)
+        self.assertEqual(lineqa.rolls_key("L0", {**settings, "seed": 42, "seed_profile": "private-a"}), expected)
+        self.assertEqual(
+            lineqa.comparable_settings({**settings, "seed_profile": "private-a"}),
+            lineqa.comparable_settings({**settings, "seed_profile": "private-b"}),
+        )
 
 
 class EarTests(unittest.TestCase):

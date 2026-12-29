@@ -5,14 +5,13 @@ import re
 import secrets
 from collections import Counter
 
-import numpy as np
 import soundfile as sf
 
 from dubbing import core
 from dubbing.casting import voicecast
 from dubbing.casting.references import fallback_voice, line_refs, reference_settings, reference_signature
 from dubbing.casting.voicecast import load_voices, voice_wav
-from dubbing.core import bulk_of, load_json, part_dir, selected_indices
+from dubbing.core import bulk_of, load_json, part_dir
 from dubbing.fileops import take_fingerprint
 from dubbing.languages import LANGUAGES
 from dubbing.rendering import lengths, options, pacing, voice_profiles
@@ -56,28 +55,6 @@ def emo_refs(work, job_id, lines, ids, alpha):
     return refs
 
 
-def incremental_baseline(work, job_id, lines, target):
-    """Fail closed before a backend can widen selected-only regen to every line."""
-    receipt = load_json(work / "generate-result.json", {}).get("client", {})
-    if receipt.get("job_id") != job_id or receipt.get("wav_kind") != "natural":
-        raise ValueError("--only needs a completed natural-rate baseline from the current dub.py client")
-    voices = load_voices()
-    takes = []
-    for line in lines:
-        lid = voicecast.line_id(line, voices)
-        wav = core.take_wav(job_id, lid, target)
-        try:
-            info = sf.info(wav)
-            audio, _ = sf.read(wav, dtype="float32")
-            intact = info.frames > 0 and len(audio) == info.frames and np.isfinite(audio).all()
-        except (OSError, RuntimeError):
-            intact = False
-        if not intact:
-            raise ValueError(f"--only cannot repair an incomplete/corrupt baseline: {wav}")
-        takes.append((lid, wav))
-    return takes
-
-
 class RenderPlan:
     """The part, its take cache and the synthesis request for each pass.
 
@@ -95,15 +72,12 @@ class RenderPlan:
         self.tgt = core.langs(args.name)[1]
         self.script = script = load_json(work / "script.json")
         self.lines = script["lines"] if script else []
-        self.only = selected_indices(getattr(args, "only", None), len(self.lines))
         self.explicit_seed = getattr(args, "seed", None)
         audition = getattr(args, "no_export", False) and re.fullmatch(r"\.audition[a-z]{10}", work.suffix)
-        if self.explicit_seed is not None and (
-            (self.only is None and not audition) or not 0 <= self.explicit_seed < 2**31
-        ):
-            raise ValueError("--seed requires --only or an isolated audition and a seed from 0 through 2**31-1")
-        # A selected-only render puts back any unselected take the backend changes.
-        self.protected = self._protected_takes() if self.only is not None else {}
+        if self.explicit_seed is not None and not (audition and 0 <= self.explicit_seed < 2**31):
+            raise ValueError(
+                "--seed requires an isolated audition (cast.py audition) and a seed from 0 through 2**31-1"
+            )
         self.mode = mode = (
             options.render_mode(work, script, args, core.langs(args.name))
             if script
@@ -126,7 +100,6 @@ class RenderPlan:
         # or, when only the voice conversion garbled them, converted again.
         self.queued = load_json(work / "reroll.json", []) if script else []
         self.reroll = {r["id"] for r in self.queued if not r.get("reconvert") and not r.get("settled")}
-        self.forced_regeneration = args.full or self.only is not None or bool(self.reroll)
         self.pending_rerolls = bool(self.reroll)
         self.reconvert = {r["id"] for r in self.queued if r.get("reconvert")}
         self.fitting_paces = {}  # rejected automatic adjustments can reuse a validated published pace
@@ -138,19 +111,6 @@ class RenderPlan:
         for line in self.lines:
             if re.search(r"(\.\.\.|…)\s*$", line["text"]):
                 print(f"  warning {line['start']}: ends in '…'; the last word tends to get swallowed")
-
-    def _protected_takes(self):
-        """--only re-renders chosen lines of a part that is rendered, whole and intact."""
-        args, work, job_id, tgt = self.args, self.work, self.job_id, self.tgt
-        if args.full:
-            raise ValueError("--only cannot be combined with --full")
-        if not self.script or not load_json(work / "rendered.json"):
-            raise ValueError("--only requires an already rendered full-part baseline")
-        takes = incremental_baseline(work, job_id, self.lines, tgt)
-        counts = Counter(lid for lid, _ in takes)
-        if any(counts[takes[i][0]] != 1 for i in self.only):
-            raise ValueError("--only needs unique line ids; distinguish repeated text with the line's take field")
-        return {lid: (wav, wav.read_bytes()) for i, (lid, wav) in enumerate(takes) if i not in self.only}
 
     # ---- takes on disk ----
 
@@ -209,9 +169,9 @@ class RenderPlan:
 
     def _segments(self, first, voices, profile):
         """Each line as the backend takes it, its id, and the settings its take is made with."""
-        args, tgt, only = self.args, self.tgt, self.only
+        args, tgt = self.args, self.tgt
         segments, ids, settings = [], [], {}
-        for line_index, line in enumerate(self.lines):
+        for line in self.lines:
             # The take keeps its line's id (line_id), whatever text the engine gets.
             seg = {
                 "start": line["start"],
@@ -236,13 +196,11 @@ class RenderPlan:
             if args.engine != "omnivoice":
                 settings[lid]["engine"] = args.engine
             if args.engine == "omnivoice":
-                seed = (
-                    self.explicit_seed
-                    if (only is not None and line_index in only) or (only is None and self.explicit_seed is not None)
-                    else self.rendered.get(lid, {}).get("seed")
-                )
-                if self.explicit_seed is None and first and lid in self.reroll and seed is not None:
-                    seed = secrets.randbelow(2**31)
+                seed = self.explicit_seed
+                if seed is None:
+                    seed = self.rendered.get(lid, {}).get("seed")
+                    if first and lid in self.reroll and seed is not None:
+                        seed = secrets.randbelow(2**31)
                 if seed is not None:
                     seg["profile_id"] = profile(line["voice"], seed)
                     settings[lid]["seed"] = seed
@@ -371,7 +329,7 @@ class RenderPlan:
     def _to_synthesize(self, first, ids, settings, stuck):
         """Missing clips, clips made with other settings, or queued re-rolls;
         an empty list re-mixes cached speech without synthesizing anything."""
-        regen = [
+        return [
             i
             for i in ids
             if not core.take_wav(self.job_id, i, self.tgt).exists()
@@ -379,9 +337,3 @@ class RenderPlan:
             or i in stuck
             or self.rendered.get(i, {"steps": 16, "effect": "broadcast", "instruct": ""}) != settings[i]
         ]
-        if self.only is not None:
-            permitted = {ids[i] for i in self.only}
-            regen = [i for i in regen if i in permitted]
-            if first and self.explicit_seed is not None:
-                regen = [i for i in ids if i in permitted]
-        return regen

@@ -1,4 +1,4 @@
-"""Opt-in hooks must not widen regeneration or alter normal render defaults."""
+"""What `dub.py generate` asks the backend for, and what it does with a take that doesn't fit."""
 
 import argparse
 import contextlib
@@ -9,7 +9,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,7 +21,7 @@ sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 from dubbing import core
 from dubbing.casting import voicecast
-from dubbing.rendering import client, generation, lengths, levels, options, pacing, planning, renderer, voice_profiles
+from dubbing.rendering import client, lengths, levels, options, pacing, planning, renderer, voice_profiles
 
 
 class GainTests(unittest.TestCase):
@@ -149,7 +148,7 @@ class SeededProfileTests(unittest.TestCase):
                 self.assertEqual(len(created), 3)
 
 
-class IncrementalRenderTests(unittest.TestCase):
+class GenerateTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -164,22 +163,19 @@ class IncrementalRenderTests(unittest.TestCase):
         self.write("segments.json", {"job_id": "job"})
         self.write("script.json", {"lines": self.lines})
         self.write("rendered.json", {"L0": self.settings, "L2": self.settings})
-        self.write("generate-result.json", {"client": {"job_id": "job", "wav_kind": "natural"}})
+        self.write("generate-result.json", {"client": {"job_id": "job"}})
         for lid in ("L0", "L2"):
             sf.write(self.root / (lid + ".wav"), np.full(8000, 0.1), 16000)
         self.requests = []
-        self.widen = False
         self.previous_engine = "omnivoice"
         self.engine_requests = []
 
     def write(self, name, value):
         (self.work / name).write_text(json.dumps(value), encoding="utf-8")
 
-    def args(self, only=None, seed=None):
+    def args(self):
         return argparse.Namespace(
             name="part",
-            only=only,
-            seed=seed,
             full=False,
             engine="omnivoice",
             emo_alpha=0,
@@ -193,7 +189,7 @@ class IncrementalRenderTests(unittest.TestCase):
             tag="",
         )
 
-    def run_generate(self, args, wait=None, submit=None, *, fill=False, spans=None):
+    def run_generate(self, args, wait=None, *, fill=False, spans=None):
         def post(url, json, timeout):
             self.requests.append(json)
             return SimpleNamespace(status_code=200, json=lambda: {"task_id": "task"})
@@ -201,8 +197,6 @@ class IncrementalRenderTests(unittest.TestCase):
         def done(task, terminal):
             for lid in self.requests[-1].get("regen_only", []):
                 sf.write(self.root / (lid + ".wav"), np.full(8000, 0.2), 16000)
-            if self.widen:
-                sf.write(self.root / "L2.wav", np.full(8000, 0.3), 16000)
             return {"type": "done"}
 
         def engine(name):
@@ -238,7 +232,7 @@ class IncrementalRenderTests(unittest.TestCase):
             ) as seeded,
             patch.object(client, "use_tts_engine", side_effect=engine),
             patch.object(levels, "match_gains", return_value=[1, 1]),
-            patch.object(client.requests, "post", side_effect=submit or post),
+            patch.object(client.requests, "post", side_effect=post),
             patch.object(client, "wait_task", side_effect=wait or done),
             patch.object(client.requests, "get", side_effect=AssertionError("no export requested")),
             contextlib.redirect_stdout(io.StringIO()),
@@ -252,22 +246,16 @@ class IncrementalRenderTests(unittest.TestCase):
         self.assertEqual(self.requests[0]["regen_only"], [])
         self.assertEqual([s["profile_id"] for s in self.requests[0]["segments"]], ["original-a", "original-b"])
         self.assertFalse(any("seed" in s for s in core.load_json(self.work / "rendered.json").values()))
-        self.assertFalse((self.work / "shorttakes" / "active-generation.json").exists())
 
     def overflow(self, *args, **measured):
         event = {"type": "error", "segment": 0, "segment_id": "L0", "error_code": "dub_timing_overflow", **measured}
         raise client.BackendTaskError("task", event)
 
-    def test_a_silenced_start_is_mixed_again_and_an_unselected_take_is_left_alone(self):
+    def test_a_silenced_start_is_mixed_again(self):
         with patch.object(lengths, "quiet_start", side_effect=[0.4, 0]) as quiet:
             self.run_generate(self.args())
         self.assertEqual([call.args[0].name for call in quiet.call_args_list], ["L0.wav", "L2.wav"])
         self.assertEqual([r["regen_only"] for r in self.requests], [[], []])
-        self.requests.clear()
-        with patch.object(lengths, "quiet_start", return_value=0) as quiet:
-            self.run_generate(self.args("0", 42))
-        self.assertEqual([call.args[0].name for call in quiet.call_args_list], ["L0.wav"])
-        self.assertEqual(len(self.requests), 1)
 
     def test_rolled_back_slow_take_remixes_the_fitting_published_take(self):
         self.write("rendered.json", {"L0": self.settings, "L2": {**self.settings, "speed": 0.8}})
@@ -543,220 +531,21 @@ class IncrementalRenderTests(unittest.TestCase):
             self.run_generate(args, wait=self.overflow, fill=True)
         self.assertTrue(all("L0" in r["regen_only"] for r in self.requests))
 
-    def test_only_seeded_line_regenerates_and_other_metadata_survives(self):
-        other = {**self.settings, "marker": "must survive"}
-        self.write("rendered.json", {"L0": self.settings, "L2": other})
-        original = (self.root / "L2.wav").read_bytes()
-        self.run_generate(self.args("0", 42))
-        self.assertEqual(self.requests[0]["regen_only"], ["L0"])
-        self.assertEqual(self.requests[0]["segments"][0]["profile_id"], "private-42")
-        self.assertEqual((self.root / "L2.wav").read_bytes(), original)
-        self.assertEqual(core.load_json(self.work / "rendered.json")["L2"], other)
-        self.assertEqual(core.load_json(self.work / "rendered.json")["L0"]["seed"], 42)
-
-    def test_normal_remix_reuses_selected_seed_and_matching_metadata(self):
-        self.run_generate(self.args("0", 42))
-        self.requests.clear()
+    def test_a_remix_keeps_the_seed_a_take_was_made_with(self):
+        seeded = {**self.settings, "seed": 42, "seed_profile": "private-42"}
+        self.write("rendered.json", {"L0": seeded, "L2": self.settings})
         self.run_generate(self.args())
         self.assertEqual(self.requests[0]["regen_only"], [])
         self.assertEqual(self.requests[0]["segments"][0]["profile_id"], "private-42")
 
-    def test_unknown_or_slotted_baseline_fails_before_requests(self):
-        for receipt in ({}, {"client": {"job_id": "job", "wav_kind": "slotted"}}):
-            self.write("generate-result.json", receipt)
-            with self.assertRaises(ValueError):
-                self.run_generate(self.args("0", 42))
-        self.assertEqual(self.requests, [])
-
-    def test_corrupt_unselected_cache_cannot_widen_selected_regeneration(self):
-        (self.root / "L2.wav").write_bytes(b"not audio")
-        with self.assertRaises(ValueError):
-            self.run_generate(self.args("0", 42))
-        self.assertEqual(self.requests, [])
-
-    def test_only_cannot_be_combined_with_full(self):
-        args = self.args("0", 42)
-        args.full = True
-        with self.assertRaises(ValueError):
-            self.run_generate(args)
-
-    def test_unexpected_backend_widening_restores_and_archives_unselected_audio(self):
-        original = (self.root / "L2.wav").read_bytes()
-        self.widen = True
-        with self.assertRaisesRegex(RuntimeError, "unselected caches"):
-            self.run_generate(self.args("0", 42))
-        self.assertEqual((self.root / "L2.wav").read_bytes(), original)
-        unexpected = list((self.work / "shorttakes" / "unexpected").glob("L2-*.wav"))
-        self.assertEqual(len(unexpected), 1)
-        self.assertNotEqual(unexpected[0].read_bytes(), original)
-
-    def outcome(self):
-        active = core.load_json(self.work / "shorttakes" / "active-generation.json")
-        return generation.outcome_read(self.work, active["path"], active["attempt"])
-
-    def test_lost_stream_does_not_restore_over_live_late_writer(self):
-        original = (self.root / "L2.wav").read_bytes()
-        metadata = (self.work / "rendered.json").read_bytes()
-        release = threading.Event()
-        wrote = threading.Event()
-
-        def writer():
-            if release.wait(3):
-                (self.root / "L2.wav").write_bytes(b"late writer")
-                wrote.set()
-
-        thread = threading.Thread(target=writer)
-        self.addCleanup(thread.join, 3)
-        self.addCleanup(release.set)
-
-        def disconnect(*args):
-            (self.root / "L2.wav").write_bytes(b"partial writer")
-            thread.start()
-            raise client.requests.ConnectionError("connection lost")
-
+    def test_a_failed_render_gives_the_previous_engine_back(self):
         self.previous_engine = "previous-engine"
-        with self.assertRaises(generation.UnknownTaskOutcome):
-            self.run_generate(self.args("0", 42), wait=disconnect)
-        self.assertEqual((self.root / "L2.wav").read_bytes(), b"partial writer")
-        self.assertEqual((self.work / "rendered.json").read_bytes(), metadata)
-        self.assertEqual(self.engine_requests, ["omnivoice"])
-        doc = self.outcome()
-        self.assertEqual(doc["phase"], "unknown")
-        self.assertEqual(doc["requests"][0]["task_id"], "task")
-        self.assertEqual(doc["requests"][0]["body"]["segments"][0]["profile_id"], "private-42")
-        saved = {row["source"]: Path(row["path"]).read_bytes() for row in doc["before"]}
-        self.assertEqual(saved[str((self.root / "L2.wav").resolve())], original)
-        self.assertEqual(saved[str((self.work / "rendered.json").resolve())], metadata)
-        self.assertEqual(doc["previous_engine"], "previous-engine")
-        release.set()
-        self.assertTrue(wrote.wait(3))
-        for args in [self.args(), self.args("0", 43)]:
-            with self.assertRaises(generation.UnknownTaskOutcome):
-                self.run_generate(args)
-        self.assertEqual(len(self.requests), 1)
-        self.assertEqual((self.root / "L2.wav").read_bytes(), b"late writer")
-
-    def test_lost_post_response_or_task_id_remains_unknown(self):
-        def lost_post(*args, **kwargs):
-            raise client.requests.Timeout("POST response lost")
-
-        for submit in [
-            lost_post,
-            Mock(return_value=SimpleNamespace(status_code=200, json=lambda: {})),
-            Mock(return_value=SimpleNamespace(status_code=200, json=lambda: {"task_id": None})),
-        ]:
-            with self.subTest(submit=submit):
-                # A fresh isolated job for each uncertain POST.
-                self.work = self.root / ("post-" + str(len(list(self.root.glob("post-*")))))
-                self.work.mkdir()
-                self.write("segments.json", {"job_id": "job"})
-                self.write("script.json", {"lines": self.lines})
-                self.write("rendered.json", {"L0": self.settings, "L2": self.settings})
-                self.write("generate-result.json", {"client": {"job_id": "job", "wav_kind": "natural"}})
-                args = self.args("0", 42)
-                args.name = self.work.name
-                with self.assertRaises(generation.UnknownTaskOutcome):
-                    self.run_generate(args, submit=submit)
-                doc = self.outcome()
-                self.assertIsNone(doc["requests"][0]["task_id"])
-                self.assertEqual(doc["phase"], "unknown")
-                self.assertTrue(doc["before"])
-
-    def test_terminal_error_can_restore_protected_files_and_finish_command(self):
-        original = (self.root / "L2.wav").read_bytes()
-
-        def failed(*args):
-            (self.root / "L2.wav").write_bytes(b"unexpected terminal output")
-            raise client.BackendTaskError("task", {"type": "error", "error": "generation failed"})
-
-        with self.assertRaisesRegex(RuntimeError, "unselected caches"):
-            self.run_generate(self.args("0", 42), wait=failed)
-        self.assertEqual((self.root / "L2.wav").read_bytes(), original)
-        doc = self.outcome()
-        self.assertTrue(generation.outcome_terminal(doc))
-        self.assertFalse(doc["success"])
-        self.run_generate(self.args())  # Known quiescent failure does not block normal work.
-
-    def test_finished_first_request_is_not_finished_remix_command(self):
-        calls = []
-
-        def wait(*args):
-            calls.append(args)
-            if len(calls) == 1:
-                return {"type": "done"}
-            raise client.requests.ConnectionError("remix lost")
-
-        args = self.args("0", 42)
-        args.match_level = True
-        with self.assertRaises(generation.UnknownTaskOutcome):
-            self.run_generate(args, wait=wait)
-        doc = self.outcome()
-        self.assertEqual([r["status"] for r in doc["requests"]], ["done", "unknown"])
-        self.assertFalse(generation.outcome_terminal(doc))
-
-    def test_unconfirmed_overflow_message_cannot_trigger_next_fill(self):
-        def failure(*args):
-            raise RuntimeError("dub_timing_overflow connection lost")
-
-        with self.assertRaises(generation.UnknownTaskOutcome):
-            self.run_generate(self.args("0", 42), wait=failure)
-        self.assertEqual(len(self.requests), 1)
-
-    def test_receipt_failure_before_post_restores_previous_engine_and_keeps_files(self):
-        self.previous_engine = "previous-engine"
-        paths = list(self.work.glob("*.json")) + [self.root / "L0.wav", self.root / "L2.wav"]
-        before = {path: path.read_bytes() for path in paths}
-        original_save = generation.GenerationOutcome.save
-        failed = []
-
-        def fail_engine_checkpoint_once(outcome):
-            if "previous_engine" in outcome.doc and not failed:
-                failed.append(True)
-                raise OSError("engine checkpoint publication failed")
-            original_save(outcome)
-
-        with patch.object(generation.GenerationOutcome, "save", fail_engine_checkpoint_once):
-            with self.assertRaisesRegex(OSError, "engine checkpoint publication failed"):
-                self.run_generate(self.args("0", 42))
+        with self.assertRaisesRegex(RuntimeError, "stream closed"):
+            self.run_generate(self.args(), wait=Mock(side_effect=RuntimeError("stream closed")))
         self.assertEqual(self.engine_requests, ["omnivoice", "previous-engine"])
-        self.assertEqual(self.requests, [])
-        self.assertEqual({path: path.read_bytes() for path in paths}, before)
-        doc = self.outcome()
-        self.assertTrue(generation.outcome_terminal(doc))
-        self.assertFalse(doc["success"])
-        self.assertEqual(doc["requests"], [])
 
 
 class TaskEventTests(unittest.TestCase):
-    def test_checkpoint_retries_only_file_publication_and_fails_closed(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            work = Path(tmp)
-            ticket = generation.GenerationOutcome.prepare(work)
-            outcome = generation.GenerationOutcome(work, ticket)
-            original_replace = Path.replace
-            attempts = []
-
-            def briefly_locked(path, target):
-                attempts.append(target)
-                if len(attempts) < 3:
-                    raise PermissionError("brief sharing violation")
-                return original_replace(path, target)
-
-            with patch.object(Path, "replace", briefly_locked), patch.object(client.time, "sleep") as sleep:
-                outcome.save()
-            self.assertEqual(len(attempts), 3)
-            self.assertEqual(sleep.call_count, 2)
-            outcome.doc.update(phase="finished")
-            with (
-                patch.object(Path, "replace", side_effect=PermissionError("still locked")) as replace,
-                patch.object(client.time, "sleep"),
-            ):
-                with self.assertRaises(PermissionError):
-                    outcome.save()
-            self.assertEqual(replace.call_count, 4)
-            with self.assertRaises(generation.UnknownTaskOutcome):
-                generation.require_settled_generation(work)  # Old nonterminal receipt remains authoritative.
-
     def test_explicit_errors_are_runtime_compatible_terminal_evidence(self):
         for kind in ["error", "cancelled"]:
             event = {"type": kind, "error": "failure"}

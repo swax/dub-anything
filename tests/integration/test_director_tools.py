@@ -351,7 +351,7 @@ class Auditions(Job):
             fill=False,
             predict_speed=False,
         )
-        with self.assertRaisesRegex(ValueError, "--only"):
+        with self.assertRaisesRegex(ValueError, "isolated audition"):
             renderer.PartRender(args)
         args.name += ".auditionabcdefghij"
         work = core.part_dir(args.name)

@@ -365,19 +365,6 @@ def langs(name):
 _langs = {}
 
 
-def selected_indices(spec, count):
-    """Explicit zero-based line indices; absence keeps the normal full-part path."""
-    if spec is None:
-        return None
-    try:
-        selected = {int(value) for value in spec.split(",")}
-    except ValueError as error:
-        raise ValueError("--only needs comma-separated zero-based line indices") from error
-    if not selected or any(i < 0 or i >= count for i in selected):
-        raise ValueError("--only line index is outside this script")
-    return selected
-
-
 def said(line, src):
     """A line's original words: its field named for the source language."""
     return line.get(src) or ""

@@ -114,13 +114,11 @@ def published_remix_paces(ids, settings, rendered, rows, directed=()):
     return paces or None
 
 
-def record_published_settings(rendered, settings, job, target, started, regen, *, published, selected=None):
+def record_published_settings(rendered, settings, job, target, started, regen, *, published):
     """Associate settings with takes the backend successfully published."""
     if not published:
         return
     for lid, spec in settings.items():
-        if selected is not None and lid not in selected:
-            continue
         wav = core.take_wav(job, lid, target)
         if wav.exists() and (wav.stat().st_mtime >= started - 1 or (regen is not None and lid not in regen)):
             rendered[lid] = spec

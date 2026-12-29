@@ -52,7 +52,6 @@ from dubbing.core import (
     part_dir,
     report_result,
     save_json,
-    selected_indices,
     take_wav,
     whisper_setup,
 )
@@ -105,7 +104,7 @@ class Ear:
         return got
 
 
-def check(name, ear, show_all, reroll, only=None):
+def check(name, ear, show_all, reroll):
     work = part_dir(name)
     job = load_json(work / "segments.json")["job_id"]
     tgt = langs(name)[1]
@@ -141,8 +140,6 @@ def check(name, ear, show_all, reroll, only=None):
     voices = load_voices()
     actors = take_pitch.Actors(name, lines)
     for i, line in enumerate(lines):
-        if only is not None and i not in only:
-            continue
         lid = line_id(line, voices)
         wav, src = take_wav(job, lid, tgt), take_wav(job, lid, tgt, "src")
         if not wav.exists():
@@ -252,8 +249,7 @@ def check(name, ear, show_all, reroll, only=None):
         else ""
     )
     print(
-        f"{len(flagged)} of {len(lines) if only is None else len(only)} lines flagged "
-        f"({len(new)} takes heard{timing}, the rest as in earlier checks)"
+        f"{len(flagged)} of {len(lines)} lines flagged ({len(new)} takes heard{timing}, the rest as in earlier checks)"
     )
     save_json(heard_path, heard)
     if kept:
@@ -268,13 +264,9 @@ def check(name, ear, show_all, reroll, only=None):
         if converted:
             save_json(work / "converted.json", converted)
         print(f"put back {len(restored)} earlier takes: the next `scripts/dub.py generate {name}` re-mixes them")
-    if reroll and (flagged or only is not None):
-        queued = flagged
-        if only is not None:
-            selected_ids = {line_id(lines[i], voices) for i in only}
-            queued = [r for r in load_json(work / "reroll.json", []) if r["id"] not in selected_ids] + flagged
+    if reroll and flagged:
         # Settled lines are listed too (for the report) but get no fresh take.
-        save_json(work / "reroll.json", queued)
+        save_json(work / "reroll.json", flagged)
         again = sum(1 for f in flagged if f.get("reconvert"))
         settled = sum(1 for f in flagged if f.get("settled"))
         what = [
@@ -318,13 +310,11 @@ def main():
     ap.add_argument("names", nargs="+", metavar="name", help="one or more rendered parts (Whisper loads once)")
     ap.add_argument("--all", action="store_true", help="print every line, not just flagged ones")
     ap.add_argument("--reroll", action="store_true", help="queue flagged lines for fresh takes")
-    ap.add_argument("--only", help="check only these zero-based comma-separated indices; preserve other queued lines")
     args = ap.parse_args()
     ear = Ear()
     summary = {}
     for name in args.names:
         if len(args.names) > 1:
             print(f"=== {name}")
-        lines = load_json(part_dir(name) / "script.json")["lines"]
-        summary[name] = check(name, ear, args.all, args.reroll, selected_indices(args.only, len(lines)))
+        summary[name] = check(name, ear, args.all, args.reroll)
     report_result(parts=summary)
