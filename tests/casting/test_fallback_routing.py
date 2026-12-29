@@ -1,4 +1,4 @@
-"""Reference selection avoids expressive outliers and preserves source routing."""
+"""A line falls back to a reference of its own speaker, and changing it renews only the takes made from it."""
 
 import contextlib
 import io
@@ -11,90 +11,11 @@ import types
 import unittest
 from unittest.mock import patch
 
-import numpy as np
-
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
-from dubbing.casting import neutral_refs
-from dubbing import audio as audio_package
 from dubbing import core
 from dubbing.casting import references, voicecast
 from dubbing.jobs import directed_script
 from dubbing.rendering import lengths
-
-
-class NeutralRankingTests(unittest.TestCase):
-    def test_director_rejected_source_cannot_enter_the_automatic_shortlist(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = pathlib.Path(tmp)
-            work = root / "sample"
-            work.mkdir()
-            (root / "voices.json").write_text(json.dumps({"a": {}}), encoding="utf-8")
-            (work / "segments.json").write_text('{"job_id":"sample"}', encoding="utf-8")
-            lines = [
-                {"voice": "a", "start": 0, "end": 3.5, "ja": "Rejected.", "text": "Rejected.", "line_ref": False},
-                {"voice": "a", "start": 4, "end": 7.5, "ja": "Accepted.", "text": "Accepted."},
-            ]
-            (work / "script.json").write_text(json.dumps({"lines": lines}), encoding="utf-8")
-            draft = types.SimpleNamespace(SR=16000, decode_audio=lambda *args, **kwargs: np.zeros(8 * 16000))
-            with (
-                patch.object(core, "WORK", root),
-                patch.object(voicecast, "voice_sig", return_value="sig"),
-                patch.object(references, "unclean_windows", return_value=[(None, None), (None, None)]),
-                patch.object(neutral_refs, "measure", return_value={"pitch": 1, "effort": 1, "level": 1}),
-                patch.object(audio_package, "draft", draft, create=True),
-            ):
-                pool, candidates = neutral_refs.collect("a", ["sample"])
-            self.assertEqual(len(pool), 1)
-            self.assertEqual([c["text"] for c in candidates], ["Accepted."])
-
-    def test_a_jobs_parts_read_that_jobs_cast_without_dub_job(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = pathlib.Path(tmp)
-            job = root / "jobs" / "demo"
-            work = job / "parts" / "01"
-            work.mkdir(parents=True)
-            (job / "job.json").write_text('{"slug": "demo"}', encoding="utf-8")
-            (job / "voices.json").write_text(json.dumps({"a": {}}), encoding="utf-8")
-            (root / "voices.json").write_text("{}", encoding="utf-8")
-            (work / "segments.json").write_text('{"job_id":"demo-01"}', encoding="utf-8")
-            lines = [{"voice": "a", "start": 0, "end": 3.5, "ja": "Accepted.", "text": "Accepted."}]
-            (work / "script.json").write_text(json.dumps({"lines": lines}), encoding="utf-8")
-            draft = types.SimpleNamespace(SR=16000, decode_audio=lambda *args, **kwargs: np.zeros(8 * 16000))
-            with (
-                patch.object(core, "WORK", root),
-                patch.dict(core._job, {"slug": None}),
-                patch.dict("os.environ", {"DUB_JOB": ""}),
-                patch.object(voicecast, "voice_sig", return_value="sig"),
-                patch.object(references, "unclean_windows", return_value=[(None, None)]),
-                patch.object(neutral_refs, "measure", return_value={"pitch": 1, "effort": 1, "level": 1}),
-                patch.object(audio_package, "draft", draft, create=True),
-            ):
-                pool, candidates = neutral_refs.collect("a", ["demo-01"])
-            self.assertEqual([c["text"] for c in candidates], ["Accepted."])
-
-    def test_opposing_extremes_cannot_cancel_to_neutral(self):
-        norms = {k: (0.0, 1.0) for k in ("pitch", "effort", "level")}
-        ordinary = neutral_refs.score({"pitch": 0.2, "effort": -0.2, "level": 0.0}, 4, norms)
-        extremes = neutral_refs.score({"pitch": 4.0, "effort": -4.0, "level": 0.0}, 4, norms)
-        self.assertLess(ordinary["distance"], extremes["distance"])
-        self.assertEqual(extremes["largest_deviation"], 4)
-
-    def test_listener_benchmark_can_define_the_conversational_target(self):
-        norms = {k: (0.0, 1.0) for k in ("pitch", "effort", "level")}
-        target = {"pitch": -0.5, "effort": -0.7, "level": -0.2}
-        matched = neutral_refs.score(target, 4, norms, target)
-        raised = neutral_refs.score({"pitch": 1.5, "effort": 1.5, "level": 1.5}, 4, norms, target)
-        self.assertEqual(matched["distance"], 0)
-        self.assertLess(matched["distance"], raised["distance"])
-
-    def test_no_pitch_is_not_interpreted_as_neutral(self):
-        self.assertIsNone(
-            neutral_refs.score(
-                {"pitch": float("nan"), "effort": 0, "level": 0},
-                4,
-                neutral_refs.baseline([{k: 0 for k in ("pitch", "effort", "level")}]),
-            )
-        )
 
 
 class FallbackRoutingTests(unittest.TestCase):

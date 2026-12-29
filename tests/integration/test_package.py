@@ -55,7 +55,6 @@ class PackageLayoutTests(unittest.TestCase):
                 "media.py clip",
                 "media.py preview",
                 "media.py subs",
-                "cast.py neutral",
                 "audio.py separate",
             ):
                 with self.subTest(command=command):

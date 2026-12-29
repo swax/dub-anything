@@ -206,23 +206,13 @@ For narration, choose a complete clean sample in the narrator's register. A
 separate three-to-five-second narration fallback can serve a short rejected
 line while ordinary dialogue keeps its conversational fallback.
 
-### Rank clean samples
+### Add it to the cast
 
-`scripts/cast.py neutral speaker_1 episode-01 episode-02 --out work/jobs/<slug>/scratch/neutral.json`
-ranks complete, source-checked three-to-five-second phrases near four seconds.
-It needs at least eight clean phrases for a speaker-relative baseline. Pitch,
-pitch range, spectral balance, level, level range and a rough source-text rate
-contribute separate distances; large outliers receive an extra penalty. An
-optional `--benchmark work/jobs/<slug>/voices/approved.wav` compares candidates with a
-listener-approved reference instead of treating the statistical center as the
-desired performance. The report is a shortlist, not an emotion verdict.
-
-A character with fewer than eight clean phrases so far (a new show's first
-parts) can't be ranked. Choose the utterance yourself, check its bounds with
+`voices fallbacks` compares directed lines, so it can rank nothing in a new show's
+first parts. Choose the utterance yourself, check its bounds with
 `cast.py voices spans` and its speaker in a frame, and add it with
 `scripts/cast.py voices add speaker_1_fb episode-02 '[[18.2, 22.3]]' '<its words>'
---fallback-of speaker_1`: the same kind of entry (`register_of`, `register:
-conversation`), written in one locked step. `cast.py voices check` then transcribes
+--fallback-of speaker_1`. `cast.py voices check` then transcribes
 it. Prefer an utterance near the character's usual pace: the `qa.py fit` pace
 warning compares a reference with the character's lines.
 That warning needs five directed lines of the character, so a fallback chosen
@@ -236,12 +226,9 @@ job's own, which the scripts use from their next `dub.py write` on. Never
 build one from a line heard through a telephone or a wall: the effect would come
 with every line that falls back to it.
 
-After reviewing the source and complete phrase boundaries, add
-`--pick episode-02:18.20:22.30 --key speaker_1_neutral4` to build a separate
-reference. The tool verifies its transcript and speaker similarity before
-adding the key. In the script, use
+In the script, use
 `"render": {"line_ref": true, "ref_prefix": false, "fallback_voices":
-{"speaker_1": "speaker_1_neutral4"}}` alongside the other render settings.
+{"speaker_1": "speaker_1_fb"}}` alongside the other render settings.
 Clean lines retain their own source audio and cache identity. Fallback takes
 include the selected reference's fingerprint, so changing that reference
 regenerates those takes and recomputes their pace. `qa.py fit --predict` likewise

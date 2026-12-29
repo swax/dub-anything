@@ -32,7 +32,7 @@ without its extension. For example, the former `draft` tool is now
 | Former tool | Current command |
 |---|---|
 | `asr_words`, `vc` | `audio.py words`, `audio.py convert` |
-| `cast`, `neutral_refs` | `cast.py cluster`, `cast.py neutral` |
+| `cast` | `cast.py cluster` |
 | `cloud_offers`, `job_archive` | `cloud.py offers`, `cloud.py archive` |
 | `review_clip` | `media.py clip` |
 | `lineqa`, `qa` | `qa.py lines`, `qa.py transcribe` |
@@ -67,7 +67,7 @@ their consumers, such as the [player template](dubbing/media/preview.html).
 | Shared paths and files | [core.py](dubbing/core.py) locates jobs and takes. [fileops.py](dubbing/fileops.py) handles atomic writes, locks and hashes. |
 | [Jobs](dubbing/jobs/) | [Commands](dubbing/jobs/commands.py), [script validation](dubbing/jobs/directed_script.py), [scheduler](dubbing/jobs/scheduler.py), [part progress](dubbing/jobs/progress.py), [fingerprints](dubbing/jobs/fingerprints.py) and [delivery](dubbing/jobs/delivery.py) |
 | [Audio](dubbing/audio/) | [Drafts](dubbing/audio/draft.py), [window edges](dubbing/audio/edges.py), [second opinions](dubbing/audio/second.py), [ambience](dubbing/audio/ambience.py) and [Whisper compatibility](dubbing/audio/whisper_safe.py) |
-| [Casting](dubbing/casting/) | [Speaker embeddings](dubbing/casting/embeddings.py), [voice identities and take IDs](dubbing/casting/voicecast.py), [fallback candidates](dubbing/casting/neutral_refs.py), [references](dubbing/casting/references.py) and [registers](dubbing/casting/register.py) |
+| [Casting](dubbing/casting/) | [Speaker embeddings](dubbing/casting/embeddings.py), [voice identities and take IDs](dubbing/casting/voicecast.py), [references](dubbing/casting/references.py) and [registers](dubbing/casting/register.py) |
 | [Rendering](dubbing/rendering/) | [Part preparation](dubbing/rendering/part_setup.py), [voice profiles](dubbing/rendering/voice_profiles.py), [pace](dubbing/rendering/pacing.py) and [generation receipts](dubbing/rendering/generation.py) |
 | [QA](dubbing/qa/) | [Line checks](dubbing/qa/lineqa.py), [mix review](dubbing/qa/mix_review.py), [hearings](dubbing/qa/hearings.py), [timing](dubbing/qa/take_timing.py), [observations](dubbing/qa/observations.py), [decisions](dubbing/qa/decisions.py) and [short-take trials](dubbing/qa/trials.py) |
 | [Media](dubbing/media/) | [Cut planning](dubbing/media/split_points.py), [encoder selection](dubbing/media/video_encoding.py), [assembly](dubbing/media/assemble.py), [previews](dubbing/media/preview.py), [clips](dubbing/media/review_clip.py) and [packaging](dubbing/media/deliver.py) |
