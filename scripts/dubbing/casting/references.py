@@ -207,21 +207,21 @@ def window_judge(work, job_id, lines, second, dips, cast_lines):
     from dubbing.audio import draft, edges
     from dubbing.casting import embeddings
     from dubbing.casting.reference_review import speech_margins
+    from dubbing.rendering.lengths import speech_spans
 
     src = core.langs(core.part_name(work))[0]
     normalize = getattr(LANGUAGES[src], "normalize_source", lambda text: (text, []))
     # Spelling is not speech: a language that can read its text aloud (Japanese, as kana)
     # compares readings too, so 南条さん heard as なんじょうさん still matches.
     reading = getattr(LANGUAGES[src], "source_reading", None)
-    sr = draft.SR
+    sr = edges.SR
     vocals = core.JOBS / job_id / "vocals.wav"
     source = {"job": job_id, "size": vocals.stat().st_size, "mtime_ns": vocals.stat().st_mtime_ns}
-    audio = draft.decode_audio(str(vocals), sampling_rate=sr)
+    audio = edges.decode_audio(str(vocals), sampling_rate=sr)
     db = edges.frames_db(audio)
     # 50 ms: a turn change in fast dialogue often leaves no longer pause, and a
     # longer minimum would merge the two speakers into one span.
-    opts = draft.VadOptions(threshold=0.5, min_silence_duration_ms=50, speech_pad_ms=0)
-    spans = [(s["start"] / sr, s["end"] / sr) for s in draft.get_speech_timestamps(audio, opts)]
+    spans = speech_spans(vocals, {"threshold": 0.5, "min_silence_duration_ms": 50, "speech_pad_ms": 0})
     whisper, embed, embedded = models()
     voices = voicecast.load_voices()
     who = {v: voicecast.character(v, voices) for v in {line["voice"] for line in lines}}
@@ -229,7 +229,7 @@ def window_judge(work, job_id, lines, second, dips, cast_lines):
     for v in who:
         sig = (v, voicecast.voice_sig(v, voices))
         if sig not in embedded:
-            embedded[sig] = embed(draft.decode_audio(str(voicecast.voice_path(v)), sampling_rate=sr))
+            embedded[sig] = embed(edges.decode_audio(str(voicecast.voice_path(v)), sampling_rate=sr))
         cast[v] = embedded[sig]
     # Exclude this part's own lines: a line mustn't vouch for itself.
     cents = embeddings.cast_centroids(embed, set(who.values()), exclude=core.part_name(work)) if cast_lines else {}

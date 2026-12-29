@@ -17,6 +17,7 @@ from dubbing import casting as casting_package
 from dubbing import core
 from dubbing.casting import references
 from dubbing.languages import ja
+from dubbing.rendering import lengths
 
 
 class JapaneseTakeNumbersTests(unittest.TestCase):
@@ -155,10 +156,6 @@ class SourceWindowNumberTests(unittest.TestCase):
             side_effect=lambda audio: np.array([1.0, 0.0]) if audio.mean() < 0.25 else np.array([0.0, 1.0])
         )
         self.draft = types.SimpleNamespace(
-            SR=self.sr,
-            decode_audio=lambda path, sampling_rate: sf.read(path, dtype="float32")[0],
-            VadOptions=lambda **kwargs: kwargs,
-            get_speech_timestamps=lambda *args: [],
             whisper_on_gpu=lambda: False,
             WhisperModel=self.model,
             transcribe=self.transcribe,
@@ -173,11 +170,13 @@ class SourceWindowNumberTests(unittest.TestCase):
         self.enterContext(patch.object(casting_package, "embeddings", self.draft, create=True))
         self.enterContext(patch.object(audio_package, "whisper_safe", self.draft, create=True))
         self.enterContext(patch.object(audio_package, "draft", self.draft, create=True))
-        self.enterContext(
-            patch.object(
-                audio_package, "edges", types.SimpleNamespace(frames_db=lambda audio: np.zeros(20)), create=True
-            )
+        edges = types.SimpleNamespace(
+            SR=self.sr,
+            decode_audio=lambda path, sampling_rate: sf.read(path, dtype="float32")[0],
+            frames_db=lambda audio: np.zeros(20),
         )
+        self.enterContext(patch.object(audio_package, "edges", edges, create=True))
+        self.speech = self.enterContext(patch.object(lengths, "speech_spans", return_value=[]))
 
     def write_source(self):
         sf.write(self.source, self.audio, self.sr)
@@ -336,7 +335,7 @@ class SourceWindowNumberTests(unittest.TestCase):
             self.assertEqual(self.check()[0], (None, None))
 
     def test_numeric_equivalence_does_not_override_a_clipped_source_window(self):
-        self.draft.get_speech_timestamps = lambda *args: [{"start": 0, "end": self.sr}]
+        self.speech.return_value = [[0, 1]]
         self.assertEqual(self.check()[0], ("speech runs on past the window's end", None))
 
     def test_policy_version_changes_japanese_keys_but_not_other_languages(self):

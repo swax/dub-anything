@@ -47,10 +47,6 @@ class FitReferenceCastTests(unittest.TestCase):
             mode = {"line_ref": True, "dips": True, "cast_lines": True, "fill": True}
             model = Mock(return_value=object())
             draft = types.SimpleNamespace(
-                SR=sr,
-                decode_audio=lambda path, sampling_rate: sf.read(path, dtype="float32")[0],
-                VadOptions=lambda **kwargs: kwargs,
-                get_speech_timestamps=lambda audio, options: [],
                 whisper_on_gpu=lambda: False,
                 WhisperModel=model,
                 transcribe=lambda *args, **kwargs: [{"said": "Example source."}],
@@ -64,6 +60,7 @@ class FitReferenceCastTests(unittest.TestCase):
                 patch.object(casting_package, "embeddings", draft, create=True),
                 patch.object(audio_package, "whisper_safe", draft, create=True),
                 patch.object(audio_package, "draft", draft, create=True),
+                patch.object(lengths, "speech_spans", return_value=[]),
             ):
                 ids = [voicecast.line_id(line) for line in lines]
                 # Generation compares both speakers: the second window belongs to

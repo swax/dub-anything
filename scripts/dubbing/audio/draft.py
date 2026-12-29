@@ -51,14 +51,11 @@ import argparse
 import re
 
 from dubbing.audio import edges
+from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper
 from dubbing.casting import embeddings
 from dubbing.core import langs, load_json, part_dir, save_json, vocals_wav
 from dubbing.languages import LANGUAGES, NAMES
 from dubbing.rendering.lengths import SOURCE_VAD, speech_spans
-
-# casting/references.py takes the decoder and the speech test from here.
-from dubbing.audio.whisper_safe import WhisperModel, decode_audio, hold_gpu_for_whisper  # noqa: F401
-from faster_whisper.vad import VadOptions, get_speech_timestamps  # noqa: F401
 
 SR = embeddings.SR
 EARLY = 0.35  # typical Whisper lead when no VAD span is near
