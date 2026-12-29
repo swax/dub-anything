@@ -15,6 +15,7 @@ sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
 from dubbing import audio as audio_package
 from dubbing import casting as casting_package
 from dubbing import core
+from dubbing.audio import edges  # noqa: F401  (loads whisper_safe now, or it would take the place of the test's)
 from dubbing.casting import references, voicecast
 from dubbing.rendering import lengths
 
