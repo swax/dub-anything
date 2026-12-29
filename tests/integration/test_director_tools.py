@@ -280,7 +280,6 @@ class FinishedMixes(Job):
         with (
             patch.object(sys, "argv", ["qa.py transcribe", self.name, "--save"]),
             patch.object(sys.stdout, "reconfigure", create=True),
-            patch.object(qa, "whisper_setup"),
             patch.object(qa.subprocess, "run"),
             patch.object(qa, "review", side_effect=review),
             patch("dubbing.audio.whisper_safe.WhisperModel"),

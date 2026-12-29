@@ -65,9 +65,7 @@ import numpy as np
 from dubbing.casting.references import DIP_DB, bare, end_dip
 from dubbing.core import langs, load_json, part_dir, read_text, save_text_unchanged, vocals_wav
 from dubbing.rendering.lengths import speech_spans
-
-# Load the job cache settings before faster-whisper imports huggingface_hub.
-from faster_whisper.audio import decode_audio
+from dubbing.audio.whisper_safe import decode_audio
 
 SR, HOP = 16000, 80  # 5 ms frames
 GAP = 4  # frames: the voice has stopped once it stays under the threshold this long (20 ms)

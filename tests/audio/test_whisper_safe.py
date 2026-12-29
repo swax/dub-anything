@@ -1,16 +1,49 @@
 """Degenerate Whisper windows must never reach native alignment unguarded."""
 
+import ctypes
 import os
 import pathlib
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
-from dubbing.core import whisper_setup
+import av
 
-whisper_setup()
-from dubbing.audio.whisper_safe import BaseWhisperModel, WhisperModel, whisper_cpu_threads  # noqa: E402
+sys.path.insert(1, str(pathlib.Path(__file__).resolve().parents[2] / "scripts"))
+from dubbing import PACKAGE
+from dubbing.audio import whisper_safe
+from dubbing.audio.whisper_safe import BaseWhisperModel, WhisperModel, whisper_cpu_threads
+
+
+class SetupTests(unittest.TestCase):
+    def test_loads_cudnn8_globally_on_linux(self):
+        # CTranslate2 asks for libcudnn_ops_infer.so.8 by name, which Linux finds only once it's loaded.
+        with tempfile.TemporaryDirectory() as prefix:
+            lib = pathlib.Path(prefix, "lib", "python3.11", "site-packages", "cudnn8_compat", "nvidia", "cudnn", "lib")
+            lib.mkdir(parents=True)
+            for name in ("libcudnn_ops_infer.so.8", "libcudnn.so.8", "__init__.py"):
+                (lib / name).touch()
+            with patch("sys.platform", "linux"), patch("sys.prefix", prefix), patch("ctypes.CDLL") as cdll:
+                whisper_safe.load_cudnn8()
+        loaded = [(pathlib.Path(c.args[0]).name, c.kwargs.get("mode")) for c in cdll.call_args_list]
+        self.assertEqual(
+            loaded, [("libcudnn.so.8", ctypes.RTLD_GLOBAL), ("libcudnn_ops_infer.so.8", ctypes.RTLD_GLOBAL)]
+        )
+
+    def test_audio_opens_with_a_pyav_that_dropped_an_argument(self):
+        def newer(path, mode="r"):
+            return path, mode
+
+        with patch.object(whisper_safe, "av_open", newer):
+            self.assertEqual(av.open("take.wav", mode="r", metadata_errors="ignore"), ("take.wav", "r"))
+            with self.assertRaises(TypeError):
+                av.open("take.wav", unknown=1)
+
+    def test_every_script_decodes_through_the_wrapper(self):
+        for path in PACKAGE.rglob("*.py"):
+            if path.name != "whisper_safe.py":
+                self.assertNotIn("from faster_whisper.audio import", path.read_text(encoding="utf-8"), path.name)
 
 
 class CpuPoolTests(unittest.TestCase):

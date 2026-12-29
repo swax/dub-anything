@@ -53,17 +53,14 @@ from dubbing.core import (
     report_result,
     save_json,
     take_wav,
-    whisper_setup,
 )
+from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper, qa_compute_type
 from dubbing.fileops import take_fingerprint as file_sha
 from dubbing.languages import LANGUAGES
 from dubbing.casting.references import off_pitch_file
 from dubbing.casting.voicecast import line_id, load_voices
 from dubbing.qa import take_pitch
 from dubbing.rendering import lengths
-
-whisper_setup()
-from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper, qa_compute_type  # noqa: E402
 
 
 def rank(take):

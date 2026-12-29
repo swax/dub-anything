@@ -73,7 +73,7 @@ from dubbing.casting.voicecast import (
     voice_path,
     voice_wav,
 )
-from dubbing.core import JOBS, adopt_job, langs, load_json, part_dir, said, script_files, whisper_setup
+from dubbing.core import JOBS, adopt_job, langs, load_json, part_dir, said, script_files
 
 SR = 16000
 FALLBACK = (2.7, 5.3)  # seconds: a complete utterance, long enough to clone and to set a pace
@@ -81,7 +81,7 @@ FALLBACK = (2.7, 5.3)  # seconds: a complete utterance, long enough to clone and
 
 def speech(clip):
     """Where the VAD hears speech in a clip's separated vocals: (start, end) pairs in seconds."""
-    from faster_whisper.audio import decode_audio
+    from dubbing.audio.whisper_safe import decode_audio
     from faster_whisper.vad import VadOptions, get_speech_timestamps
 
     seg = load_json(part_dir(clip) / "segments.json")
@@ -281,10 +281,7 @@ def drop(keys):
 
 
 def check(keys):
-    whisper_setup()
-    from faster_whisper.audio import decode_audio
-
-    from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper
+    from dubbing.audio.whisper_safe import WhisperModel, decode_audio, hold_gpu_for_whisper
 
     hold_gpu_for_whisper()
 
@@ -309,7 +306,7 @@ def check(keys):
 
 
 def sim(keys):
-    from faster_whisper.audio import decode_audio
+    from dubbing.audio.whisper_safe import decode_audio
 
     from dubbing.casting import embeddings
 
@@ -324,7 +321,7 @@ def sim(keys):
 
 
 def score(clip, ranges):
-    from faster_whisper.audio import decode_audio
+    from dubbing.audio.whisper_safe import decode_audio
 
     from dubbing.casting import embeddings
 

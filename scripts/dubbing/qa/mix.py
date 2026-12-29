@@ -15,7 +15,7 @@ import tempfile
 
 import soundfile as sf
 
-from dubbing.core import langs, load_json, out_dir, part_dir, save_json, segments_of, whisper_setup
+from dubbing.core import langs, load_json, out_dir, part_dir, save_json, segments_of
 from dubbing.fileops import file_sha256
 from dubbing.languages import LANGUAGES
 
@@ -169,7 +169,6 @@ def main():
     args = ap.parse_args()
     if args.save and args.tag:
         ap.error("--save keeps the hearings of the part's own mix, not of a tagged one")
-    whisper_setup()
     from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper, qa_compute_type
 
     name = args.name

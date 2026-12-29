@@ -1,6 +1,5 @@
 """Unit tests for macOS cross-platform support and fallbacks."""
 
-import ctypes
 import os
 import pathlib
 import runpy
@@ -83,20 +82,6 @@ class PlatformPathTests(FixedHomeTests):
         ):
             self.assertEqual(core.cache_root(), pathlib.Path("/mock/LocalAppData/OmniVoice"))
             self.assertEqual(core.default_cache_dir(), "/hf")
-
-    def test_whisper_setup_loads_cudnn8_globally_on_linux(self):
-        # CTranslate2 asks for libcudnn_ops_infer.so.8 by name, which Linux finds only once it's loaded.
-        with tempfile.TemporaryDirectory() as prefix:
-            lib = pathlib.Path(prefix, "lib", "python3.11", "site-packages", "cudnn8_compat", "nvidia", "cudnn", "lib")
-            lib.mkdir(parents=True)
-            for name in ("libcudnn_ops_infer.so.8", "libcudnn.so.8", "__init__.py"):
-                (lib / name).touch()
-            with patch("sys.platform", "linux"), patch("sys.prefix", prefix), patch("ctypes.CDLL") as cdll:
-                core.whisper_setup()
-        loaded = [(pathlib.Path(c.args[0]).name, c.kwargs.get("mode")) for c in cdll.call_args_list]
-        self.assertEqual(
-            loaded, [("libcudnn.so.8", ctypes.RTLD_GLOBAL), ("libcudnn_ops_infer.so.8", ctypes.RTLD_GLOBAL)]
-        )
 
 
 class BackendPlatformTests(FixedHomeTests):

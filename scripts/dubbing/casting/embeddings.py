@@ -155,7 +155,7 @@ class PartVectors:
         key = f"{start:.3f}-{end:.3f}"
         if key not in self.kept:
             if self.audio is None:
-                from faster_whisper.audio import decode_audio
+                from dubbing.audio.whisper_safe import decode_audio
 
                 self.audio = decode_audio(str(self.wav), sampling_rate=SR)
             vector = self.embed(self.audio[int(start * SR) : int(end * SR)])
@@ -176,7 +176,7 @@ def cast_centroids(embed, keys, exclude=None, per_voice=30):
     act as a registry that grows with each part (longest lines first, up to
     `per_voice`). A character's fallback references count as the
     character."""
-    from faster_whisper.audio import decode_audio
+    from dubbing.audio.whisper_safe import decode_audio
 
     voices, parts, samples = load_voices(), {}, {}
     base = {k: character(k, voices) for k in voices}

@@ -87,7 +87,7 @@ after installing the fork and before starting the backend.
 On macOS, PyTorch on Apple Silicon uses Metal / MPS acceleration. On Windows and
 Linux, `uv sync` installs CUDA 12.8 PyTorch. VoiceStudio's `scripts/setup.py` adds
 the cuDNN 8 libraries that faster-whisper needs next to PyTorch's cuDNN 9. The
-scripts load them before Whisper runs (`core.whisper_setup`); on Linux without
+scripts load them before Whisper runs (`whisper_safe.py`); on Linux without
 them, Whisper on the GPU fails with "Could not load library libcudnn_ops_infer.so.8".
 
 The pinned backend honors source-language hints during dubbing transcription.

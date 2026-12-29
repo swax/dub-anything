@@ -1,4 +1,4 @@
-"""Whisper word alignment without CTranslate2's short-window native crash.
+"""faster-whisper with what it needs here to load, to decode and to align words.
 
 CTranslate2 before 4.8.1 divides by zero when an alignment window has fewer
 than two mel frames. A trailing Whisper segment can reach this even in a long
@@ -6,15 +6,51 @@ recording. Keep the existing CUDA/cuDNN setup and discard only those timings.
 See https://github.com/OpenNMT/CTranslate2/pull/2065.
 """
 
+import ctypes
 import logging
 import os
+import pathlib
+import sys
 from numbers import Integral
 
-from faster_whisper import WhisperModel as BaseWhisperModel
-
+from dubbing import core  # noqa: F401 (it names the model cache before huggingface_hub is imported)
 from dubbing.runtime import cpus
 
+import av
+from faster_whisper import WhisperModel as BaseWhisperModel
+from faster_whisper.audio import decode_audio as decode_audio
+
 LOG = logging.getLogger(__name__)
+av_open = av.open
+
+
+def open_media(*args, **kwargs):
+    """av.open for PyAV 19 too, which dropped an argument that decode_audio still passes."""
+    try:
+        return av_open(*args, **kwargs)
+    except TypeError:
+        kwargs.pop("metadata_errors", None)
+        return av_open(*args, **kwargs)
+
+
+av.open = open_media
+
+
+def load_cudnn8():
+    """Preload the cuDNN 8 libraries CTranslate2 needs on CUDA (PyTorch ships
+    cuDNN 9; the backend does the same in backend/core/cudnn8.py)."""
+    if sys.platform == "win32":
+        lib = pathlib.Path(sys.prefix) / "Lib" / "site-packages" / "cudnn8_compat" / "nvidia" / "cudnn" / "bin"
+        if lib.is_dir():
+            load_cudnn8.cookie = os.add_dll_directory(str(lib))  # must stay alive
+            for dll in sorted(lib.glob("cudnn*64_8.dll")):
+                ctypes.CDLL(str(dll))
+        return
+    # Linux: the loader finds a library CTranslate2 asks for by name once it is
+    # loaded globally; each one finds its own dependencies beside it ($ORIGIN).
+    for lib in pathlib.Path(sys.prefix).glob("lib/python3*/site-packages/cudnn8_compat/nvidia/cudnn/lib"):
+        for so in sorted(lib.glob("libcudnn*.so.8")):
+            ctypes.CDLL(str(so), mode=ctypes.RTLD_GLOBAL)
 
 
 def whisper_on_gpu():
@@ -55,6 +91,7 @@ class WhisperModel(BaseWhisperModel):
         device = args[1] if len(args) > 1 else kwargs.get("device", "auto")
         if not cpu_threads and (device == "cpu" or (device == "auto" and not whisper_on_gpu())):
             cpu_threads = whisper_cpu_threads()
+        load_cudnn8()
         super().__init__(*args, cpu_threads=cpu_threads, **kwargs)
 
     def find_alignment(self, tokenizer, text_tokens, encoder_output, num_frames, median_filter_width=7):

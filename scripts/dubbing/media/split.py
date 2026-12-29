@@ -46,7 +46,7 @@ def frame_duration(video):
 
 def heard(video):
     """The full mix, mono at SR."""
-    from faster_whisper.audio import decode_audio
+    from dubbing.audio.whisper_safe import decode_audio
 
     return decode_audio(str(video), sampling_rate=SR)
 

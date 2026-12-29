@@ -24,7 +24,7 @@ SOURCE_VAD = {"threshold": 0.5, "min_silence_duration_ms": 120, "speech_pad_ms":
 
 def speech_spans(wav, options):
     """CPU Silero speech spans in seconds."""
-    from faster_whisper.audio import decode_audio
+    from dubbing.audio.whisper_safe import decode_audio
     from faster_whisper.vad import VadOptions, get_speech_timestamps
 
     audio = decode_audio(str(wav), sampling_rate=16000)

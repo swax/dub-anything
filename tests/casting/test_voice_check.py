@@ -35,13 +35,12 @@ class VoiceCheckTests(unittest.TestCase):
         model = Mock()
         model.transcribe.return_value = ([], None)
         with (
-            patch.object(voices, "whisper_setup"),
             patch.object(voices, "load_voices", side_effect=lambda: cast.copy()),
             patch.object(voices, "voice_wav", return_value="guest.wav"),
             patch.object(voices, "langs", return_value=("ja", "en")),
             patch("dubbing.audio.whisper_safe.hold_gpu_for_whisper", side_effect=lambda: cast.update(guest=queued)),
             patch("dubbing.audio.whisper_safe.WhisperModel", return_value=model),
-            patch("faster_whisper.audio.decode_audio", side_effect=decode),
+            patch("dubbing.audio.whisper_safe.decode_audio", side_effect=decode),
             contextlib.redirect_stdout(text),
         ):
             voices.check(["guest"])

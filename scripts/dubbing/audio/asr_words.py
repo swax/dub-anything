@@ -18,14 +18,12 @@ import argparse
 import pathlib
 import sys
 
-from dubbing.core import langs, part_dir, use_job, whisper_setup
+from dubbing.core import langs, part_dir, use_job
 from dubbing.casting.voicecast import load_voices
 from dubbing.rendering.lengths import SOURCE_VAD
-
-whisper_setup()  # VoiceStudio's downloaded Whisper + cuDNN 8
-from faster_whisper.vad import VadOptions, get_speech_timestamps  # noqa: E402
-from dubbing.audio import edges  # noqa: E402
-from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper  # noqa: E402
+from dubbing.audio import edges
+from dubbing.audio.whisper_safe import WhisperModel, hold_gpu_for_whisper
+from faster_whisper.vad import VadOptions, get_speech_timestamps
 
 USAGE = "usage: scripts/audio.py words <clip> <t0> <t1> [<t0> <t1> ...] [<clip> <t0> <t1> ...]"
 

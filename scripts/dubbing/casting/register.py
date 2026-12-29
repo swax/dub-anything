@@ -12,8 +12,8 @@ changes. Without clips it checks every directed part of the job (core.script_fil
 import argparse
 
 import numpy as np
-from faster_whisper.audio import decode_audio
 
+from dubbing.audio.whisper_safe import decode_audio
 from dubbing.casting.voicecast import character, line_id, load_voices
 from dubbing.core import JOBS, langs, load_json, part_dir, said, script_files, take_wav
 

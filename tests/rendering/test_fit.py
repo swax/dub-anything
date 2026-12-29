@@ -97,7 +97,7 @@ class ActorEndpointTests(unittest.TestCase):
             VadOptions=lambda **kwargs: kwargs,
             get_speech_timestamps=lambda *args: detected,
         )
-        with patch.dict(sys.modules, {"faster_whisper.audio": audio, "faster_whisper.vad": vad}):
+        with patch.dict(sys.modules, {"dubbing.audio.whisper_safe": audio, "faster_whisper.vad": vad}):
             return lengths.actor_spans("sample", lines)
 
     def test_checked_endpoint_recovers_missed_announcement_and_timing_report(self):

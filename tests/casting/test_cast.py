@@ -60,7 +60,7 @@ class PartVectorTests(unittest.TestCase):
         ):
             self.enterContext(patched)
         audio = np.arange(6 * cast.embeddings.SR, dtype=np.float32)
-        self.decode = self.enterContext(patch("faster_whisper.audio.decode_audio", return_value=audio))
+        self.decode = self.enterContext(patch("dubbing.audio.whisper_safe.decode_audio", return_value=audio))
 
     def direct(self, *windows):
         lines = [{"voice": "hero", "start": a, "end": b} for a, b in windows]

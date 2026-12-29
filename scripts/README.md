@@ -81,11 +81,10 @@ third-party imports so cloud and setup tools can use standard Python.
 When deploying code manually, include the full `scripts/dubbing/` tree
 alongside the commands.
 
-Whisper tools import `WhisperModel` from `scripts/dubbing/audio/whisper_safe.py`. Keep that
-wrapper when adding a transcription tool: a trailing window with fewer than two
-mel frames can crash older CTranslate2 builds during word alignment. The wrapper
-omits timings for that unusable window and leaves ordinary word timings alone,
-without changing the machine's CUDA/cuDNN dependencies.
+Import `WhisperModel` and `decode_audio` from `scripts/dubbing/audio/whisper_safe.py`,
+not from faster-whisper: it loads cuDNN 8, keeps audio decoding with PyAV 19, and
+omits the word timings of a trailing window with fewer than two mel frames, which
+can crash older CTranslate2 builds.
 
 Keep take IDs and file fingerprints stable across tools. A changed ID can
 invalidate an existing render. Resolve a voice profile once per render pass

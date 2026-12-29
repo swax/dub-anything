@@ -19,9 +19,7 @@ from scipy.spatial.distance import squareform
 
 from dubbing.casting import embeddings
 from dubbing.core import JOBS, adopt_job, langs, load_json, part_dir, said
-
-# Load the job cache settings before faster-whisper imports huggingface_hub.
-from faster_whisper.audio import decode_audio
+from dubbing.audio.whisper_safe import decode_audio
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 

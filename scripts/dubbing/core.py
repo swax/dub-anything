@@ -248,62 +248,9 @@ def default_cache_dir():
 # Same resolution as VoiceStudio's backend/core/config.py.
 JOBS = default_data_dir() / "dub_jobs"
 HF_CACHE = default_cache_dir()
-# Here, not only in whisper_setup(): huggingface_hub reads it once, on import, and
-# faster-whisper imports it (through ctranslate2) before a script calls whisper_setup().
+# huggingface_hub reads it once, on import, and faster-whisper imports that.
 os.environ.setdefault("HF_HUB_CACHE", HF_CACHE)
 rocm_env()
-
-
-def patch_av_open():
-    """PyAV 19.0.0 removed the metadata_errors argument from av.open(), which
-    faster-whisper's decode_audio still passes. Compatibility wrapper."""
-    try:
-        import av
-
-        orig_open = av.open
-        if getattr(orig_open, "_dub_metadata_compat", False):
-            return
-
-        def _compat_open(*args, **kwargs):
-            if "metadata_errors" in kwargs:
-                try:
-                    return orig_open(*args, **kwargs)
-                except TypeError:
-                    kwargs.pop("metadata_errors", None)
-                    return orig_open(*args, **kwargs)
-            return orig_open(*args, **kwargs)
-
-        _compat_open._dub_metadata_compat = True
-        av.open = _compat_open
-    except Exception:
-        pass
-
-
-patch_av_open()
-
-
-def whisper_setup():
-    """Prepare a standalone faster-whisper: reuse VoiceStudio's downloaded models
-    and preload the cuDNN 8 libraries CTranslate2 needs on CUDA (PyTorch ships
-    cuDNN 9; the backend does the same in backend/core/cudnn8.py)."""
-    patch_av_open()
-    os.environ.setdefault("HF_HUB_CACHE", HF_CACHE)
-    if sys.platform == "darwin":
-        return
-    import ctypes
-
-    if sys.platform == "win32":
-        lib = pathlib.Path(sys.prefix) / "Lib" / "site-packages" / "cudnn8_compat" / "nvidia" / "cudnn" / "bin"
-        if lib.is_dir():
-            whisper_setup.cookie = os.add_dll_directory(str(lib))  # must stay alive
-            for dll in sorted(lib.glob("cudnn*64_8.dll")):
-                ctypes.CDLL(str(dll))
-        return
-    # Linux: the loader finds a library CTranslate2 asks for by name once it is
-    # loaded globally; each one finds its own dependencies beside it ($ORIGIN).
-    for lib in pathlib.Path(sys.prefix).glob("lib/python3*/site-packages/cudnn8_compat/nvidia/cudnn/lib"):
-        for so in sorted(lib.glob("libcudnn*.so.8")):
-            ctypes.CDLL(str(so), mode=ctypes.RTLD_GLOBAL)
 
 
 def out_dir(doc):

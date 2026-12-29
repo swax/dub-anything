@@ -35,12 +35,12 @@ import torch
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
 from dubbing.casting import embeddings
 from dubbing.audio import draft, whisper_safe
+from dubbing.audio.whisper_safe import decode_audio
 from dubbing.casting import register as R
 from dubbing.core import langs, load_json, part_dir, take_wav
 from dubbing.rendering.lengths import speech_length
 from dubbing.casting.voicecast import line_id, load_voices
 from dubbing.runtime.gpulock import hold_gpu
-from faster_whisper.audio import decode_audio
 
 SR = 16000
 MAIN_PART = re.compile(r"^[^-]+-\d+$")  # <show>-NN; A/B copies carry a further suffix

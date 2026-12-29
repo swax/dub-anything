@@ -635,7 +635,7 @@ class JobLayoutTests(unittest.TestCase):
 
         wav = self.lend_hero()
         clip = np.ones(2 * embeddings.SR, dtype=np.float32)
-        with patch("faster_whisper.audio.decode_audio", return_value=clip) as decode:
+        with patch("dubbing.audio.whisper_safe.decode_audio", return_value=clip) as decode:
 
             def embed(samples):
                 np.testing.assert_array_equal(samples, clip)
