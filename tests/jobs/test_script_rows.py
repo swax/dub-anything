@@ -57,6 +57,11 @@ class BuildTests(unittest.TestCase):
         self.assertIs(script["render"]["ref_prefix"], False)
         self.assertIs(script["render"]["predict_speed"], False)
 
+    def test_a_fallback_of_another_register_serves_a_voice_without_a_conversation(self):
+        calm = {"anna": CAST["anna"], "anna_calm": CAST["anna_calm"]}
+        self.assertEqual(script_rows.fallbacks({"anna", "ben"}, calm), {"anna": "anna_calm"})
+        self.assertEqual(script_rows.fallbacks({"anna"}, calm | CAST), {"anna": "anna_fb"})
+
     def test_a_script_without_lines_keeps_the_original_audio(self):
         self.assertEqual(script_rows.build("# promos\n", PAIR, CAST), {"lines": []})
 

@@ -235,12 +235,12 @@ def row(text, source, drafted=None):
 
 
 def fallbacks(used, cast):
-    """Each used voice's clean conversational reference in the cast, by voice: the job's
-    own before a borrowed one (load_voices lists its own first)."""
+    """Each used voice's fallback reference in the cast, by voice: a conversation before
+    any other register, the job's own before a borrowed one (load_voices lists its own first)."""
     found = {}
-    for key, spec in cast.items():
+    for key in sorted(cast, key=lambda key: cast[key].get("register") != "conversation"):
         base = character(key, cast)
-        if base != key and base in used and spec.get("register") == "conversation":
+        if base != key and base in used:
             found.setdefault(base, key)
     return found
 
