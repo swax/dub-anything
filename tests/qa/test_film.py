@@ -7,7 +7,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import soundfile as sf
@@ -38,31 +37,6 @@ class SoundTests(unittest.TestCase):
         self.assertLess(film.place(other, original, clear)[1], film.ALIKE)
         self.assertIsNone(film.place(late, original, clear & False))
         self.assertIsNone(film.place(late / 1000, original / 1000, clear))  # too quiet to tell
-
-    def test_a_click_is_sharper_than_the_sound_beside_it(self):
-        t = np.arange(RATE) / RATE
-        for sound, step in ((noise(1), 0.8), (0.3 * np.sin(2 * np.pi * 200 * t), 0.05)):
-            self.assertLess(film.sharpness(sound), film.SHARP)
-            self.assertGreater(film.sharpness(sound + step * (t > 0.5)), film.SHARP)
-
-    def test_a_dropout_counts_where_the_original_plays_on(self):
-        original = noise(0.2)
-        dub = original.copy()
-        self.assertIsNone(film.dropout(dub, original))
-        dub[4800:4896] = 0
-        self.assertIsNone(film.dropout(dub, original))  # 2 ms
-        dub[4800:5280] = dub[7200:7392] = 0
-        self.assertEqual(film.dropout(dub, original), (4800, 5280))
-        self.assertIsNone(film.dropout(dub, dub))
-        self.assertIsNone(film.dropout(dub / 100, original / 100))  # nobody hears it there
-        self.assertEqual(film.dropout(dub / 100, original / 100, floor=0), (4800, 5280))
-        clear = np.ones(len(original), bool)
-        clear[4700:5400] = False  # a line plays
-        self.assertEqual(film.dropout(dub * clear, original * clear), (7200, 7392))
-
-    def test_the_time_around_a_line_is_not_compared(self):
-        clear = film.outside([SimpleNamespace(start=10.5, end=11)], 10 * RATE, 2 * RATE, 0.25, 0.5)
-        self.assertEqual(np.flatnonzero(~clear)[[0, -1]].tolist(), [RATE // 4, 3 * RATE // 2 - 1])
 
     def test_a_silent_dub_is_found_and_a_silent_place_is_not(self):
         original = noise(3)

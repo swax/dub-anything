@@ -6,69 +6,16 @@ The second argument may also be a script.json timed directly to the input.
 """
 
 import argparse
-from dataclasses import dataclass
-import json
-import math
 from pathlib import Path
 import subprocess
 
 import numpy as np
 
+from dubbing.media.film_parts import windows
 from dubbing.media.review_clip import probe
 
 RATE, FRAME, HOP = 16000, 1024, 256
 SHORT_TAIL = 0.05  # s: an encoded track can end this much before the picture, and a last line with it
-
-
-@dataclass(frozen=True)
-class Window:
-    start: float
-    end: float
-    label: str
-    voice: str
-    attenuation: float
-
-
-def read(path):
-    return path.read_text(encoding="utf-8-sig")
-
-
-def split_parts(job, manifest=None):
-    """A job's parts as (name, start in the film, script.json). These are the split's actual offsets, never
-    the requested length or subtitle times."""
-    if manifest is None:
-        manifest = job / "bulk/split/parts.json"
-        if not manifest.exists() and (job / "media/split/parts.json").exists():
-            manifest = job / "media/split/parts.json"
-    slug = json.loads(read(job / "job.json"))["slug"]
-    result = []
-    for i, part in enumerate(json.loads(read(manifest))["parts"], 1):
-        name = f"{slug}-{i:02}"
-        if part["name"] != name or not math.isfinite(part["start"]) or part["start"] < 0:
-            raise ValueError(f"expected split entry for {name} with a valid offset")
-        result.append((name, part["start"], job / "parts" / f"{i:02}" / "script.json"))
-    return result
-
-
-def windows(source, manifest=None):
-    """The dialogue windows of a job, or of one script.json, in the time of the film."""
-    if source.is_dir():
-        scripts = split_parts(source, manifest)
-    else:
-        if manifest is not None:
-            raise ValueError("--manifest requires a job directory")
-        scripts = [(source.stem, 0, source)]
-    result = []
-    for name, offset, path in scripts:
-        for i, line in enumerate(json.loads(read(path))["lines"]):
-            label = f"{name} L{i:02}"
-            start, end = line["start"], line["end"]
-            if not (0 <= start < end and math.isfinite(end)) or round(end * RATE) - round(start * RATE) < FRAME:
-                raise ValueError(f"{label}: expected a finite dialogue window of at least 64 ms")
-            result.append(Window(start + offset, end + offset, label, line["voice"], line.get("attenuate_db", 0)))
-    if not result:
-        raise ValueError("no dialogue windows")
-    return result
 
 
 def levels(samples):

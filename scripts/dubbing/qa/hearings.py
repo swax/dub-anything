@@ -20,6 +20,7 @@ from dubbing import core
 from dubbing.fileops import take_fingerprint
 from dubbing.languages import LANGUAGES
 from dubbing.languages.latin import RUDE_WORD
+from dubbing.media import film_parts
 from dubbing.qa import mix_review
 from dubbing.qa import mix as qa
 from dubbing.casting.voicecast import line_id, load_voices
@@ -55,7 +56,7 @@ def level_flags(name, lines):
     """{line index: how its level in the mix differs from the original's}, for the ones worth
     a look, and how the typical line does."""
     order = sorted(range(len(lines)), key=lambda i: lines[i]["start"])
-    cues = mix_review.windows(core.part_dir(name) / "script.json")
+    cues = film_parts.windows(core.part_dir(name) / "script.json")
     cues = [cues[i] for i in order]
     original = mix_review.measure(core.segments_of(name)["video"], 0, cues)
     dub = mix_review.measure(qa.mix_file(name), 0, cues)

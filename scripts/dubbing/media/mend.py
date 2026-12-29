@@ -26,8 +26,7 @@ from dubbing.audio.joins import ALIKE, EDGE, FADE, SMEAR, match, mono, over
 from dubbing.jobs.job_state import film_time
 from dubbing.media import aac
 from dubbing.media.aac import RATE, SAMPLES
-from dubbing.qa.film import choose, flaw, outside
-from dubbing.qa.mix_review import split_parts, windows
+from dubbing.media.film_parts import choose, flaw, outside, split_parts, windows
 
 AROUND = 120  # packets before and after a join to work on: 2.6 s
 RATES = (256, 224, 192, 176, 160, 144, 128, 112, 96, 80, 64, 56, 48, 40, 32, 24)  # kb/s for a packet, best first

@@ -19,7 +19,7 @@ sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "scripts"))
 from dubbing.audio import joins
 from dubbing.audio.voice_free import RATE, decode
 from dubbing.media import assemble
-from dubbing.qa import film as check
+from dubbing.media.film_parts import flaw
 
 LOST = 700  # samples that a part's export lost
 
@@ -61,7 +61,7 @@ class JoinTests(unittest.TestCase):
         second[:200] *= np.linspace(0, 1, 200)[:, None]
         broken = np.concatenate([first, np.zeros((LOST, 2)), second])
         around = slice(2 * RATE - RATE // 2, 2 * RATE + RATE // 2)
-        self.assertIn("14 ms of silence", check.flaw(broken[around].sum(axis=1), self.sound[around].sum(axis=1))[0])
+        self.assertIn("14 ms of silence", flaw(broken[around].sum(axis=1), self.sound[around].sum(axis=1))[0])
         out, said, kinds = self.join(first, second)
         np.testing.assert_allclose(out, self.sound, atol=1e-6)
         self.assertEqual(kinds, [".flac", ".flac"])
@@ -172,7 +172,7 @@ class AssemblyTests(unittest.TestCase):
         for at in (2 * RATE, 4 * RATE):
             around = slice(at - RATE // 2, at + RATE // 2)
             ours, theirs = (x[around].sum(axis=1) for x in (out, sound))
-            self.assertIsNone(check.flaw(ours, theirs))
+            self.assertIsNone(flaw(ours, theirs))
             self.assertLess(np.abs(out[at - 960 : at + 960] - sound[at - 960 : at + 960]).max(), 0.02)
 
 
