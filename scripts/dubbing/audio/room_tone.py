@@ -11,7 +11,6 @@ The assembly puts back what is missing (restore): noise with the spectrum and le
 of the scene's own quietest moments, only inside the windows whose background has
 lost it. The quietest moments come from the original around the line, pauses in the
 actor's speech included, so a scene full of talk has some too. Noise repeats nothing
-and actor's speech included, so a scene full of talk has some too. Noise repeats nothing
 and holds no words. The takes, the background and everything between the lines stay
 as they are, so nothing renders again.
 
@@ -20,9 +19,8 @@ passing. Where the original gets much quieter than that room inside the window i
 nothing is added and the window is listed as not steady: carry the sound on from a
 stretch nearby with render.ambience (docs/directing/ambience.md).
 
-Windows with a repair of the director's own are left to it: an entry of the script's
-"room_tone" list (docs/directing/package.md), a "voice_free" stretch or a
-render.ambience edit. An empty "room_tone" list turns this off for the part.
+Windows with a repair of the director's own are left to it: a "voice_free" stretch or a
+render.ambience edit. An empty "room_tone" list in the script turns this off for the part.
 """
 
 import argparse
@@ -105,7 +103,13 @@ def windows(lines):
     return [tuple(w) for w in out]
 
 
-def off(script):
+def off(name, script):
+    """Whether a part gets no room tone: it has no lines, or its script says so."""
+    if script.get("room_tone"):
+        raise SystemExit(
+            f'{name}: "room_tone" can only be [], which turns the repair off. '
+            "Carry a sound on with render.ambience (docs/directing/ambience.md)"
+        )
     return not script.get("lines") or script.get("room_tone") == []
 
 
@@ -113,9 +117,7 @@ def missing(original, background, script, rate):
     """The windows whose background has lost the room, as two lists: those to fill, and those
     where it isn't steady enough for noise. Each window is (start, end, room dB, background dB,
     what's missing: power per Hz for mid and side, by band)."""
-    if off(script):
-        return [], []
-    own = [script.get("room_tone"), script.get("voice_free"), script.get("render", {}).get("ambience")]
+    own = [script.get("voice_free"), script.get("render", {}).get("ambience")]
     taken = [(s["start"], s["end"]) for repairs in own for s in repairs or []]
     at, room, bins = spectra(original, rate)
     _, bed, _ = spectra(background, rate)
@@ -183,7 +185,7 @@ def restore(mix_path, name, script):
 
     from dubbing.audio.voice_free import RATE, decode
 
-    if off(script):
+    if off(name, script):
         return mix_path
     if not (audio := stems(name)):
         print(f"  {mix_path.stem}: its stems are gone, so no room tone is put back")
@@ -205,7 +207,7 @@ def main():
     ap.add_argument("part", nargs="+")
     for name in ap.parse_args().part:
         script = core.load_json(core.part_dir(name) / "script.json") or {}
-        if off(script):
+        if off(name, script):
             print(f"{name}: " + ("turned off in its script" if script.get("lines") else "no lines"))
             continue
         audio = stems(name)

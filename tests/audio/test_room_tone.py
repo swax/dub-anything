@@ -82,13 +82,18 @@ class RoomToneTests(unittest.TestCase):
         self.assertEqual(self.found(unsteady=True), [])
 
     def test_the_directors_own_repairs_come_first(self):
-        self.assertEqual(self.found(room_tone=[]), [])  # turned off
-        kept = self.found(room_tone=[{"source_start": 0.1, "start": 6.1, "end": 6.9, "gain_db": 0}])
-        self.assertEqual([w[0] for w in kept], [3.0])
         kept = self.found(voice_free=[{"start": 5.5, "end": 8}])
         self.assertEqual([w[0] for w in kept], [3.0])
         kept = self.found(render={"ambience": [{"start": 3.5, "end": 4}]})
         self.assertEqual([w[0] for w in kept], [6.0])
+
+    def test_a_list_of_copies_is_refused_and_an_empty_one_turns_the_repair_off(self):
+        copies = {"room_tone": [{"source_start": 0.1, "start": 6.1, "end": 6.9, "gain_db": 0}]}
+        for lines in (LINES, []):
+            with self.assertRaisesRegex(SystemExit, r"clip-01: .* can only be \[\]"):
+                room_tone.restore(Path("clip-01.en.mp4"), "clip-01", {"lines": lines, **copies})
+        self.assertTrue(room_tone.off("clip-01", {"lines": LINES, "room_tone": []}))
+        self.assertFalse(room_tone.off("clip-01", {"lines": LINES}))
 
     def test_a_mix_is_copied_only_when_something_is_added(self):
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as said:

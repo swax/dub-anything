@@ -39,7 +39,6 @@ read SRT alone), the transcript's .srt and, with signs or layout, the styled
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
-import math
 import pathlib
 import re
 import subprocess
@@ -99,9 +98,7 @@ def part_audio(part, doc, script, target):
 
 def repaired(name, mix, script):
     """A part's mix with the repairs that need no new render. One left in the original stays as it is."""
-    if not script["lines"]:
-        return mix
-    if script.get("voice_free"):
+    if script["lines"] and script.get("voice_free"):
         mix = voice_free.write(mix, vocals_wav(name), script)
     return room_tone.restore(mix, name, script)
 
@@ -120,39 +117,11 @@ def offset_sign(sign, offset):
     return shifted
 
 
-def part_audio_chain(index, duration, script):
-    """Mix optional, hand-selected room tone under a dub without altering the takes."""
-    chain = f"[{index + 1}:a:0]atrim=duration={duration:.3f},asetpts=PTS-STARTPTS,apad=whole_dur={duration:.3f}"
-    fills = script.get("room_tone", [])
-    if not isinstance(fills, list):
-        raise ValueError("room_tone must be a list")
-    if not fills:
-        return chain + f"[a{index}];"
-    # Use an undubbed stretch of this very mix. Never loop a background
-    # conversation or let an offset move the dialogue or the next part.
-    labels = [f"room{index}_{i}" for i in range(len(fills))]
-    chain += f",asplit={len(fills) + 1}[dry{index}]" + "".join(f"[{k}]" for k in labels) + ";"
-    speech = script.get("lines", []) + script.get("captions", [])
-    for name, fill in zip(labels, fills):
-        if not isinstance(fill, dict):
-            raise ValueError("each room_tone entry must be an object")
-        values = [fill.get(k) for k in ("source_start", "start", "end", "gain_db")]
-        if not all(type(v) in (int, float) and math.isfinite(v) for v in values):
-            raise ValueError("room_tone needs finite source_start, start, end and gain_db")
-        src, a, b, db = values
-        length = b - a
-        if not (0 <= a < b <= duration and length >= 0.1 and 0 <= src <= duration - length and db <= 0):
-            raise ValueError("room_tone needs in-part windows of at least 0.1 s and nonpositive gain_db")
-        if any(min(src + length, l["end"]) > max(src, l["start"]) for l in speech):
-            raise ValueError("room_tone source overlaps dialogue or a caption")
-        fade = min(0.16, length / 3)
-        chain += (
-            f"[{name}]atrim=start={src:.6f}:duration={length:.6f},asetpts=PTS-STARTPTS,"
-            f"afade=t=in:d={fade:.6f},afade=t=out:st={length - fade:.6f}:d={fade:.6f},"
-            f"volume={db:.3f}dB,adelay={round(1000 * a)}:all=1[{name}wet];"
-        )
-    chain += f"[dry{index}]" + "".join(f"[{k}wet]" for k in labels)
-    return chain + f"amix=inputs={len(fills) + 1}:duration=first:normalize=0[a{index}];"
+def part_audio_chain(index, duration):
+    """A part's mix, cut or padded to its place in the film."""
+    return (
+        f"[{index + 1}:a:0]atrim=duration={duration:.3f},asetpts=PTS-STARTPTS,apad=whole_dur={duration:.3f}[a{index}];"
+    )
 
 
 @dataclass
@@ -179,7 +148,7 @@ def collect_tracks(source, parts, src, tgt, subtitles_only):
             raise SystemExit(f"{p['name']}: no script.json yet")
         if not subtitles_only:
             duration = p["end"] - p["start"]
-            audio_chains.append(part_audio_chain(len(mixes), duration, script))
+            audio_chains.append(part_audio_chain(len(mixes), duration))
             mix, whole = part_audio(p, doc, script, tgt), out_dir(doc) / f"{p['name']}.whole.flac"
             mixes.append((p["name"], script, joins.Part(mix, p["start"], duration, script["lines"], whole)))
         off = p["start"] - t0

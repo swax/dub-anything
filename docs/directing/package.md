@@ -37,24 +37,8 @@ It adds nothing in a room too quiet to miss, nor in a place louder than
 marks a window where the original itself gets 10 dB quieter than that in a pause.
 The separator took a chant, music or passing traffic there, and nothing is added:
 [carry it on](ambience.md#a-chant-or-song-that-stops-under-a-line). When you can hear the mix, listen there
-across a pause between English lines. An optional top-level
-`room_tone` list in a part's `script.json` restores short stretches from
-elsewhere in the part. Leave it out unless you have heard a dropout and a
-suitable source. Windows under an entry are left to it, and an empty list turns
-the automatic repair off for the part.
-
-```json
-{"room_tone": [{"source_start": 3.5, "start": 12.6, "end": 14.8, "gain_db": -14}]}
-```
-
-This takes 2.2 seconds from the same rendered part at 3.5 seconds and fades
-it in and out under 12.6–14.8 seconds. The source must be clear of scripted
-lines and captions. Listen for other recognizable words, laughs, distinct
-effects or music before reusing it. Each entry needs at least 0.1 seconds
-inside the part and a gain of 0 dB or lower. The dry mix stays at full level.
-Check for clipping and repetition. Preview with `media.py assemble <slug> --parts
-N-N --out <scratch-path>.mp4` and listen on both sides of the edit.
-Changing only room tone requires reassembly, with no speech regeneration.
+across a pause between English lines. `"room_tone": []` in a part's `script.json`
+turns the repair off for the part.
 
 ### A song under the dialogue
 

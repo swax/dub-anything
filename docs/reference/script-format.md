@@ -247,9 +247,8 @@ singer doesn't flicker in and out. It changes the delivery and renders nothing (
 ## Room tone
 
 Assembly puts the sound of the room back under lines whose background has lost it.
-A top-level `"room_tone": [{source_start, start, end, gain_db}]` list copies it from elsewhere in
-the part for the windows it names, and `"room_tone": []` turns the repair off for the
-part (see [Package](../directing/package.md#room-tone)).
+A top-level `"room_tone": []` turns that off for the part (see
+[Package](../directing/package.md#room-tone)).
 
 ## Signs
 
