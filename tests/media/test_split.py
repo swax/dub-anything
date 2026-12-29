@@ -126,7 +126,7 @@ class CutPlanTests(unittest.TestCase):
         for part in core.load_json(root / "sample-parts/parts.json")["parts"]:
             begin, length = (round(t * RATE) for t in (part["start"], part["end"] - part["start"]))
             own = decode(part["file"])
-            self.assertLess(abs(len(own) - length), 100)
+            self.assertLess(abs(len(own) - length), 1024)  # FFmpeg 8 plays the last packet whole
             for ms in range(5, 100):  # the encoder needs the first few to settle
                 here = slice(ms * RATE // 1000, (ms + 1) * RATE // 1000)
                 miss = np.sqrt(np.mean((own[here] - sound[begin:][here]) ** 2))

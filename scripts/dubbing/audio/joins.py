@@ -68,6 +68,15 @@ def over(count, first, last):
     return np.clip(np.minimum(n - first + outer, last + outer - n) / (outer - inner), 0, 1)[:, None]
 
 
+def ends(path):
+    """Where a file's sound ends (s), as the file has it; None where it doesn't say. FFmpeg 8 plays the silence
+    that fills the last packet of an MP4, older versions stop here."""
+    cmd = ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=start_time,duration",
+           "-of", "csv=p=0", str(path)]  # fmt: skip
+    said = subprocess.run(cmd, capture_output=True, encoding="utf-8", check=True).stdout.strip().split(",")
+    return None if "N/A" in said else sum(map(float, said))
+
+
 def piece(path, start, seconds):
     """A file's sound from a time on (samples x channels), silent where it has none, and how many samples it lacks.
     By its timestamps: read from the middle, a file's sound may start up to a packet late."""
@@ -75,7 +84,9 @@ def piece(path, start, seconds):
            "-map", "0:a:0", "-af", f"aresample={RATE}:first_pts=0", "-ac", "2", "-f", "f32le", "-"]  # fmt: skip
     raw = subprocess.run(cmd, capture_output=True, check=True).stdout
     count = round(seconds * RATE)
-    sound = np.frombuffer(raw, "<f4").reshape(-1, 2).astype(np.float64)[:count]
+    end = ends(path)
+    own = count if end is None else min(count, max(0, round((end - start) * RATE)))
+    sound = np.frombuffer(raw, "<f4").reshape(-1, 2).astype(np.float64)[:own]
     lost = count - len(sound)
     return np.concatenate([sound, np.zeros((lost, 2))]), lost
 

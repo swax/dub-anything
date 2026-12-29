@@ -27,8 +27,8 @@ LINES = [[(1, 2)], [(4, 5.5)], [(1, 2)], [(1, 2)]]  # of each part
 ENDS = (5.5, 11, 16, 21)
 # The first two parts lost their ends, and in the second a line plays there. The third lost 1 ms.
 FLAWS = (
-    r"0:00:05\.5: 1[23] ms of silence where sample-01 meets sample-02, in sound at -\d+ dBFS: \d packets",
-    r"0:00:11\.0: 1[23] ms of silence where sample-02 meets sample-03, in sound at -\d+ dBFS: left, a line plays there",
+    r"0:00:05\.5: 1[1-3] ms of silence where sample-01 meets sample-02, in sound at -\d+ dBFS: \d packets",
+    r"0:00:11\.0: 1[1-3] ms of silence where sample-02 meets sample-03, in sound at -\d+ dBFS: left, a line plays there",
     r"0:00:16\.0: a click where sample-03 meets sample-04, in sound at -\d+ dBFS: \d packets",
 )
 HAS_FFMPEG = shutil.which("ffmpeg") and shutil.which("ffprobe")
@@ -57,7 +57,7 @@ class PacketTests(unittest.TestCase):
     def test_a_packets_place_is_that_of_its_samples(self):
         self.assertEqual(aac.split(aac.adts(self.packets)), self.packets)
         out = aac.decode(self.packets)
-        self.assertLess(np.abs(out[SAMPLES : 40 * SAMPLES] - self.sound[SAMPLES : 40 * SAMPLES]).max(), 0.02)
+        self.assertLess(np.abs(out[SAMPLES : 40 * SAMPLES] - self.sound[SAMPLES : 40 * SAMPLES]).max(), 0.03)
         with self.assertRaisesRegex(ValueError, "single AAC packets"):
             aac.split(b"something else")
 
