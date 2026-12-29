@@ -1,7 +1,45 @@
-"""How numbers are written in Chinese characters (yue.py)."""
+"""What the languages written in Chinese characters, without spaces, share (ja.py, yue.py,
+zh.py), and how Chinese writes numbers in them (yue.py)."""
 
+import difflib
 import re
 import unicodedata
+
+MATCH = 0.8  # characters are finer than words: one misheard in a short line costs more
+STOPS = "、。，！？；：!?…）】」』"
+
+
+def two_lines(text):
+    """A subtitle cue's text. There are no spaces to wrap at, so a long line is broken in
+    two at the punctuation (else the character) nearest its middle."""
+    if len(text) <= 22 or "\n" in text:
+        return text
+    mid = len(text) / 2
+    breaks = [i + 1 for i, c in enumerate(text[:-1]) if c in STOPS + " \u3000" and text[i + 1] not in STOPS]
+    cut = min(breaks, key=lambda i: abs(i - mid)) if breaks else round(mid)
+    if abs(cut - mid) > len(text) / 4:
+        cut = round(mid)
+    return text[:cut].rstrip() + "\n" + text[cut:].lstrip()
+
+
+def compare_characters(want, got, written, negation):
+    """Check a take for qa.py lines, character by character: (notes, similarity). want and
+    got are the line and the transcript as they are said, `written` the two texts to count
+    the forms of `negation` in. Notes: leading junk, the match, a flipped negation."""
+    notes = []
+    k = got.find(want[:3]) if len(want) >= 3 else -1
+    if 1 < k <= 8:
+        notes.append(f"leading extra: '{got[:k]}'")
+    ratio = difflib.SequenceMatcher(None, want, got).ratio()
+    if not got:
+        notes.append("silent or unintelligible")
+    elif ratio < MATCH:
+        notes.append(f"match {ratio:.2f}")
+    negations = [len(negation.findall(text)) for text in written]
+    if got and negations[0] != negations[1]:
+        notes.append("negation differs")
+    return notes, ratio
+
 
 DIGITS = str.maketrans("零〇一二兩两三四五六七八九", "0012223456789")
 NUMBER = re.compile(

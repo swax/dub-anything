@@ -2,10 +2,10 @@
 target for dubs from English (docs/languages/ja.md). Written without spaces, it
 is compared by its reading in kana (kana.py) and wrapped by hand in subtitles."""
 
-import difflib
 import re
 
 from . import kana
+from .hanzi import compare_characters, two_lines as subtitle  # noqa: F401
 
 NAME, ISO3, NATIVE = "Japanese", "jpn", "日本語"
 
@@ -57,7 +57,6 @@ def speakable(text):
 
 PUNCT = re.compile(r"[\s、。,.!?！？…・「」『』()（）ー〜~\-—:：;；\"'’“”]")
 NEGATION = re.compile(r"ない|なかっ|ません")
-MATCH = 0.8  # kana are finer than words: one misheard mora in a short line costs more
 
 
 def compare(want, got):
@@ -67,20 +66,9 @@ def compare(want, got):
     number heard as another, and English heard in the take (the actor's original
     leaking from the per-line reference)."""
     want_k, got_k = (PUNCT.sub("", r) for r in kana.readings([want, got]))
-    notes = []
-    head = want_k[:3]
-    k = got_k.find(head) if len(head) == 3 else -1
-    if 1 < k <= 8:
-        notes.append(f"leading extra: '{got_k[:k]}'")
-    ratio = difflib.SequenceMatcher(None, want_k, got_k).ratio()
-    if not got_k:
-        notes.append("silent or unintelligible")
-    elif ratio < MATCH:
-        notes.append(f"match {ratio:.2f}")
     # Negative endings are written in kana: counted in the text, as readings run words together
     # (ほな、行って reads ほないって).
-    if got_k and len(NEGATION.findall(want)) != len(NEGATION.findall(got)):
-        notes.append("negation differs")
+    notes, ratio = compare_characters(want_k, got_k, (want, got), NEGATION)
     # Numbers the script writes in digits or kanji (a number spelled in kana is compared by its reading only).
     want_numbers, got_numbers = (kana.normalize_source_numbers(t)[1] for t in (want, got))
     if got_k and want_k != got_k and want_numbers and sorted(want_numbers) != sorted(got_numbers):
@@ -104,17 +92,3 @@ TITLES = {
 # Arial has no Japanese; Yu Gothic ships with Windows (other systems fall back to a font that has it).
 FONT = "Yu Gothic"
 READING_CPS = 7  # characters a second a subtitle can be read at in comfort
-
-
-def subtitle(text):
-    """A subtitle cue's text. Japanese has no spaces to wrap at, so a long line is
-    broken in two at the punctuation (else the character) nearest its middle."""
-    if len(text) <= 22 or "\n" in text:
-        return text
-    mid = len(text) / 2
-    stops = "、。！？!?…）」』"
-    breaks = [i + 1 for i, c in enumerate(text[:-1]) if c in stops + " 　" and text[i + 1] not in stops]
-    cut = min(breaks, key=lambda i: abs(i - mid)) if breaks else None
-    if cut is None or abs(cut - mid) > len(text) / 4:
-        cut = round(mid)
-    return text[:cut].rstrip() + "\n" + text[cut:].lstrip()

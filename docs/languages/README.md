@@ -67,8 +67,9 @@ reads Japanese as hiragana for `ja.py`. Korean has spaces, but recognisers place
 them differently, so `ko.py` compares transcripts by syllables, as `ja.py` does by kana.
 Chinese's `zh.py` compares characters with punctuation, spacing and width aside;
 it preserves simplified/traditional variants and homophones for review.
-`hanzi.py` is QA's reading of numbers in digits or Chinese characters (三點五 as
-3.5), for `yue.py`.
+`hanzi.py` has what `ja.py`, `yue.py` and `zh.py` share, written without spaces: a
+subtitle broken in two at its punctuation and `compare_characters`, QA's check by
+character, besides `yue.py`'s numbers in digits or characters (三點五 as 3.5).
 
 A language that is only a source (`fr.py`, `ko.py`, `zh.py`) defines every name but
 `compare`; the package won't load a pair whose target lacks it.

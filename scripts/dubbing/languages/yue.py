@@ -3,12 +3,11 @@ Compare transcripts by characters: recognisers don't agree on word spacing.
 Traditional Cantonese characters are preserved.
 """
 
-import difflib
 import re
 import sys
 import unicodedata
 
-from .hanzi import normalize_numbers
+from .hanzi import compare_characters, normalize_numbers, two_lines as subtitle  # noqa: F401
 
 NAME, ISO3, NATIVE = "Cantonese", "yue", "粵語"
 
@@ -51,7 +50,6 @@ def units(text):
 
 VOICES = ("actor",)
 JOIN = ""
-MATCH = 0.8
 # 咪 alone can mean "don't"; 係咪 is a yes/no question, not a negation.
 NEGATION = re.compile(r"唔|冇|(?<!係)咪|未|莫|毋|無|不|非|別|没|沒")
 
@@ -64,21 +62,10 @@ def compare(want, got):
     """Compare desired Cantonese text with transcription from QA."""
     want_normal, want_numbers = normalize_numbers(want)
     got_normal, got_numbers = normalize_numbers(got)
-    want_s, got_s = units(want_normal), units(got_normal)
-    notes = []
-    head = want_s[:3]
-    k = got_s.find(head) if len(head) == 3 else -1
-    if 1 < k <= 8:
-        notes.append(f"leading extra: '{got_s[:k]}'")
-    ratio = difflib.SequenceMatcher(None, want_s, got_s).ratio()
-    if not got_s:
-        notes.append("silent or unintelligible")
-    elif ratio < MATCH:
-        notes.append(f"match {ratio:.2f}")
-    # Keep punctuation here: "係。咪去" contains a negative imperative, not 係咪.
-    if got_s and len(NEGATION.findall(want_normal)) != len(NEGATION.findall(got_normal)):
-        notes.append("negation differs")
-    if got_s and want_numbers != got_numbers:
+    # Negations are counted with the punctuation: "係。咪去" contains a negative imperative, not 係咪.
+    written = (want_normal, got_normal)
+    notes, ratio = compare_characters(*map(units, written), written, NEGATION)
+    if units(got) and want_numbers != got_numbers:
         notes.append(f"number differs: {want_numbers} -> {got_numbers}")
     return notes, ratio
 
@@ -95,21 +82,3 @@ TITLES = {
 }
 FONT = "PingFang HK" if sys.platform == "darwin" else "Microsoft JhengHei"
 READING_CPS = 9  # characters a second a subtitle can be read at in comfort
-
-
-def subtitle(text):
-    """Wrap a long unspaced cue near its middle, preferably at punctuation."""
-    if len(text) <= 22 or "\n" in text:
-        return text
-    mid = len(text) / 2
-    stops = "，。！？；：、!?…）】」』"
-    best, best_dist = None, float("inf")
-    for i, c in enumerate(text):
-        if c in stops:
-            dist = abs((i + 1) - mid)
-            if dist < best_dist:
-                best, best_dist = i + 1, dist
-    if best is not None and best_dist < len(text) * 0.35:
-        return text[:best].rstrip() + "\n" + text[best:].lstrip()
-    cut = int(round(mid))
-    return text[:cut] + "\n" + text[cut:]

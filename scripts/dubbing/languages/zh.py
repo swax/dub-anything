@@ -5,6 +5,8 @@ Simplified and traditional spellings are kept as written, not transliterated.
 
 import unicodedata
 
+from .hanzi import two_lines as subtitle  # noqa: F401
+
 NAME, ISO3, NATIVE = "Chinese", "zho", "中文"
 
 # ---- heard: the source ----
@@ -65,16 +67,3 @@ TITLES = {
 }
 FONT = "Microsoft YaHei"
 READING_CPS = 9  # characters a second a subtitle can be read at in comfort
-
-
-def subtitle(text):
-    """Wrap a long unspaced cue near its middle, preferably at punctuation."""
-    if len(text) <= 22 or "\n" in text:
-        return text
-    mid = len(text) / 2
-    stops = "，。！？；：、!?…）】」』"
-    breaks = [i + 1 for i, c in enumerate(text[:-1]) if c in stops + " 　" and text[i + 1] not in stops]
-    cut = min(breaks, key=lambda i: abs(i - mid)) if breaks else round(mid)
-    if abs(cut - mid) > len(text) / 4:
-        cut = round(mid)
-    return text[:cut].rstrip() + "\n" + text[cut:].lstrip()
